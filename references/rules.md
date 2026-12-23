@@ -1,0 +1,170 @@
+# Where every rule comes from
+
+Each limit the app uses, what it rests on, and one example worked by hand. The app itself does not show sources; this file is the answer when someone asks "why 5 mm?".
+
+Checked on 2026-12-22. `tests/test_rules.py` fails when a limit in the code is missing here or has another value, so the two cannot drift apart.
+
+**What the basis means**
+
+| Basis | Meaning | May it fail a board? |
+|---|---|---|
+| Published | A standard, a datasheet or a manufacturer's guide states it | Yes |
+| Formula | Follows from physics; the source for the formula is given | Yes |
+| Design goal | A common aim, but a choice. Another engineer may choose differently | No, it can only ask you to look |
+| Estimate | Used because the design does not say. No source gives it as a limit | No. A result that rests on it is "not checked" |
+| Internal | How finely the software looks, not a rule about boards | No |
+
+## Limits in the code
+
+| Name | Value | Basis | Source | Example |
+|---|---|---|---|---|
+| `pdn.ESL` | `{'1206': 1e-09, '1210': 1e-09}` | Published | [AMD UG483][ug483] p. 19-20: 0.5 nH for 0603 and 0805, 1 nH for 1210. 1206 is treated like 1210 | 100 nF with 0.5 nH resonates at 1 / (2π√(LC)) = 22.5 MHz |
+| `pdn.RIPPLE` | `0.05` | Design goal | [AMD UG483][ug483] p. 14 and [AMD UG863][ug863] define target impedance as ripple × voltage / current step; [Intel AN 750][an750] used 5% in its example | 3.3 V, 5%: 165 mV |
+| `pdn.STEP` | `0.5` | Design goal | Same sources; AN 750 used 50% | A 355 mA chip switches 178 mA, so the target is 165 mV / 178 mA = 0.93 Ω |
+| `pdn.DROP` | `0.03` | Design goal | No standard sets it. What a chip really needs is its supply range, which is checked separately | 3.3 V falls 99 mV to 3.2 V, still above the 3.0 V an ESP32-S3 needs |
+| `pdn.RISE` | `20.0` | Design goal | IPC-2221 gives the current for a rise you choose. [Altium's guide][altium-ipc] uses 20 °C | See `checks.IPC_SPREAD` |
+| `pdn.TOP` | `50000000.0` | Estimate | Above some tens of MHz the package and die decide ([AMD UG483][ug483] p. 15-20), and their data is not in a layout | The plot stops at 50 MHz |
+| `auto.EFFICIENCY` | `0.9` | Estimate | [TI SLVA477][slva477] p. 2 suggests 90% when the curve is not known | 1 W out, 0.11 W of heat |
+| `analyse.BOARD_LIMIT` | `85.0` | Design goal | The top of the industrial range many parts are sold for. Your parts may allow more or less | |
+| `analyse.COPPER_RISE` | `20.0` | Design goal | As `pdn.RISE` | |
+| `highspeed.OPEN_EYE` | `0.5` | Design goal | No common figure: every receiver has its own mask | |
+| `highspeed.VIA_NEAR` | `5.08` | Published | [TI SPRAAR7][spraar7]: a ground via within 200 mil of a signal via | 200 × 0.0254 = 5.08 mm |
+| `layers.SAME` | `0.1` | Published | [JLCPCB][jlc]: thickness tolerance ±10% from 1.0 mm up, so smaller differences are no contradiction | 1.6 mm may be 1.44 to 1.76 mm |
+| `layers.HOLE` | `1.3` | Internal | A 0.8 mm via with 0.25 mm clearance opens 1.3 mm in a plane; that is no split | 0.8 + 2 × 0.25 |
+| `layers.CLEAR` | `0.5` | Internal | Clearance a plane keeps around the signal's own via | |
+| `layers.STEP` | `0.3` | Internal | Distance between looks along a track | |
+| `checks.IPC_SPREAD` | `0.3` | Estimate | Spread of the IPC-2221 fit. The formula: I = k ΔT^0.44 A^0.725, k = 0.048 outside, 0.024 inside, A in square mils ([DigiKey][digikey-ipc]) | 1 mm × 35 µm outside, 20 °C: A = 54.3 mil², I = 0.048 × 3.74 × 18.1 = 3.2 A |
+| `checks.MODEL` | `0.2` | Estimate | Our own error against 19 measured boards, see [README](README.md) | |
+| `checks.COARSE` | `1.4` | Internal | Second grid, used to measure the solver's own error | |
+| `copper.RHO_20C` | `1.724e-05` | Published | Annealed copper in Ω·mm, 1.724 × 10⁻⁸ Ω·m, as listed by [HyperPhysics][hyper] | 100 mm × 1 mm × 35 µm: 49 mΩ |
+| `copper.TCR` | `0.00393` | Published | Annealed copper, CRC Handbook as listed by [HyperPhysics][hyper] | 60 °C above 20 °C: 24% more resistance |
+| `copper.MAX_CELLS` | `700000` | Internal | Memory limit | |
+| `network.ROUGH` | `1.3` | Estimate | Extra loss of rough foil at some GHz. Depends on the foil, which a board file does not state | |
+| `network.TAND` | `0.02` | Estimate | Ordinary FR-4, used only when the stackup gives no loss tangent | |
+
+## High-speed links
+
+Impedance and tolerance, and the mismatch allowed inside a pair. A mismatch in mils is converted at 6.5 to 7 ps per mm.
+
+| Link | Impedance | Mismatch | Basis | Source |
+|---|---|---|---|---|
+| USB 3 | 90 Ω ±15% | 1 ps | Published | [TI SLLA414][slla414] p. 4 for the impedance, [TI SPRACP4][spracp4] for 1 ps |
+| PCI Express | 85 Ω ±15% | 1 ps | Published | [TI SPRACP4][spracp4]: 72.5 to 97.5 Ω. Older designs aim for 100 Ω |
+| SATA | 100 Ω ±15% | 1 ps | Published | [TI SPRAAR7][spraar7]: 85 to 115 Ω, 5 mil |
+| HDMI | 100 Ω ±15% | 44 ps | Published | [TI SLLA414][slla414] p. 4: 0.15 of a bit; 0.15 / 3.4 Gbit/s = 44 ps |
+| DisplayPort | 100 Ω ±10% | 20 ps | Published | [TI SLLA414][slla414] p. 4. TI recommends about 1 ps. An older [NXP note][an10798] allows ±20% |
+| MIPI | 100 Ω ±15% | 13 ps | Published | [TI SPRACP4][spracp4]: 1/50 of a bit; 667 ps / 50 = 13 ps |
+| SGMII | 100 Ω ±15% | 2 ps | Published | [TI SPRACP4][spracp4] p. 28: 85 to 115 Ω |
+| Ethernet | 100 Ω ±10% | 3.4 ps | Published | [TI SNLA387][snla387]: 20 mil for gigabit |
+| USB 2 | 90 Ω ±15% | 8.5 ps | Published | [TI SLLA414][slla414] p. 3 for the impedance, [TI SPRAAR7][spraar7] for 50 mil |
+| LVDS | 100 Ω ±10% | none | Design goal | 100 Ω is the usual termination. No tolerance was found, so it never fails |
+| 10G Ethernet | 100 Ω ±10% | none | Design goal | No open source found for the tolerance, so it never fails |
+| DDR clock or strobe | 100 Ω ±10% | none | Design goal | [TI SPRABI1][sprabi1] asks for 50 Ω single lines and no tolerance; the pair figure is an aim, so it never fails |
+| CAN | 120 Ω, shown only | none | Published | [TI SLLA270][slla270]: it describes the cable, so the board is not judged by it |
+| RS-485 | 120 Ω, shown only | none | Published | [TI SLLA272][slla272]: as CAN |
+| Quad SPI, DDR data, SD or eMMC, RGMII, Fast clock | 50 Ω | none | Design goal | An aim for short single lines. The speeds are estimates from the net's name, so these never fail on impedance |
+
+- **Reflection, 15 dB for links of 1 Gbit/s and more.** Published: [TI SPRACP4][spracp4] p. 29. Only asks you to look. 15 dB is 10^(-15/10) = 3% of the power.
+- **Crosstalk, 5% of the swing.** Published goal: [TI SPRACP4][spracp4] p. 29 asks for less than -25 dB, which is 5.6%. Estimated with 1 / (1 + (D/H)²), from H. Johnson, *High-Speed Digital Design*, 1993, p. 192, times the share of the bit it can act in. Tracks 0.6 mm apart, 0.2 mm over the plane: 1 / (1 + 9) = 10% at most.
+- **Stub.** Formula: an open branch absorbs where it is a quarter wave long. 10 mm at εr 3.2: 299.8 / (4 × 10 × 1.79) = 4.2 GHz.
+
+## Layers and return paths
+
+All of these only ask you to look.
+
+- **Fast signals beside a solid ground plane, not a power plane, not across a split.** Published: [TI SPRAAR7][spraar7] p. 6-8, [TI SLLA414][slla414] p. 6-8. If a split cannot be avoided, both describe stitching capacitors.
+- **Every supply plane next to a ground plane.** Published: [AMD UG483][ug483] p. 31-32.
+- **Capacitance of a plane pair.** Formula: ε0 εr / d. 0.1 mm of εr 4.0 gives 8.854 × 4.0 / 0.1 / 10 = 35 pF per cm², and UG483 states 35 pF per cm² for 4 mil.
+- **Same build from both sides, even copper.** Published: [Eurocircuits][warp] asks for a symmetrical build and copper spread as evenly as possible. It quotes IPC-6012: at most 0.75% bow and twist with surface-mount parts, 1.5% otherwise. Neither gives a limit for the difference in copper, so the app shows the number and does not judge it.
+
+## Power and capacitors
+
+- **No distance in mm for a decoupling capacitor.** The first version said 4 mm. That had no source and was removed. [AMD UG483][ug483] p. 35-36 puts the useful radius of a 100 nF capacitor at about λ/40 of its resonance, which is centimetres. [Raspberry Pi][hw2040] p. 8 and [ST AN4488][an4488] p. 9 say "close" without a number. The app now works out the inductance of the path and compares it with what the capacitor has by itself.
+- **Inductance of a path over a plane.** Formula: µ0 × length × height / effective width. 10 mm at 0.2 mm height, 0.5 mm wide: 4π×10⁻⁷ × 0.01 × 0.2 / 0.9 × 1.2 = 3.4 nH.
+- **100 nF at each supply pin.** Published for ESP32, STM32 and RP2040 in their hardware guides. Only for these can a missing capacitor fail.
+- **Input capacitor of a switching regulator as close as possible.** Published: [TI SLYT614][slyt614], [TI SNVA021][snva021]. Neither gives a distance, so the app shows the loop and does not judge it.
+- **Track and pour heating, voltage drop.** Formula: Ohm's law with copper at 1.724 × 10⁻⁸ Ωm ([HyperPhysics][hyper]). 100 mm × 1 mm × 35 µm: 49 mΩ, so 1 A drops 49 mV.
+- **Heat into still air.** Formula: Nu = 0.54 Ra^¼ and 0.15 Ra^⅓ for the upper face, 0.27 Ra^¼ for the lower ([overview][nusselt]). [TI AN-2020][an2020] p. 9-11 describes the same balance for boards.
+
+## Radio
+
+- **50 Ω feed.** Published: [Espressif's layout guide][esp-layout]. Within 10% is a design goal.
+- **Copper under a module's antenna.** Published for Espressif modules: the antenna needs free space around it ([layout guide][esp-layout]). Only for these can it fail, and only from 10% covered.
+- **Ground vias along a line within λ/20, lines shorter than λ/20 ignored, 1 dB loss.** Design goals. λ/20 is a rule of thumb, so it only asks you to look. At 2.44 GHz and εr 4.3, λ = 59 mm and λ/20 = 3 mm.
+- **Harmonics, measured emissions.** Not judged. Only a test lab can.
+- **Frequencies up to at least 1 GHz.** Published: [47 CFR 15.33(b)(1)][fcc], for clocks of 1.705 to 108 MHz.
+- **openEMS set-up.** Published: [openEMS mesh guide][openems]: neighbouring cells differ by 1.5 at most, cells no larger than λ/10 (the app uses λ/20).
+
+## Chips and regulators
+
+"At most" is the absolute limit of the supply pins. The real current is lower, so a layout that carries it is safe.
+
+| Part | Supply | Current | Also checked | Source |
+|---|---|---|---|---|
+| ESP32-S3 | 3.0-3.6 V | 355 mA peak (module) | Supply of 500 mA or more | [datasheet][s3] p. 64-66, [WROOM-1][wroom] p. 27-28 |
+| ESP32-C6 | 3.0-3.6 V | 354 mA peak | Supply of 500 mA or more | [datasheet][c6] p. 55, 67 |
+| ESP32-C3 | 3.0-3.6 V | 335 mA peak | | [datasheet][c3] p. 57 |
+| ESP32 | 2.3-3.6 V | 500 mA, the supply it asks for | Supply of 500 mA or more | [datasheet][esp32] p. 19, 51 |
+| STM32F405/407 | 1.8-3.6 V | at most 240 mA | | [datasheet][f405] p. 83 |
+| STM32F103 | 2.0-3.6 V | at most 150 mA | | [datasheet][f103] p. 37 |
+| STM32G071 | 1.7-3.6 V | at most 100 mA | | [datasheet][g071] p. 55-56 |
+| STM32H743 | 1.62-3.6 V | at most 620 mA | | [datasheet][h743] p. 104-105 |
+| RP2040 | 1.62-3.63 V | not given | | [datasheet][rp2040] p. 599 |
+| ATmega328P | up to 5.5 V | at most 200 mA | | [datasheet][m328] p. 2 |
+| MCP73833/4 | 3.75-6 V | 1000 V / R | R 1-20 kΩ, input 1 µF, output 1 µF up to 250 mA, 4.7 µF above | [datasheet][mcp73833] p. 4, 11, 17 |
+| MCP73831/2 | 3.75-6 V | 1000 V / R | R 2-67 kΩ, 4.7 µF on both sides | [datasheet][mcp73831] p. 3, 11, 15 |
+| TPS7A20 | 1.6-6 V | 300 mA out | 0.145 V dropout, 1 µF on both sides | [datasheet][tps7a20] |
+| LM1117 | up to 15 V | 800 mA out | 1.2 V dropout, 10 µF at the output | [datasheet][lm1117] |
+| AP2112 | 2.5-6 V | 600 mA out | 0.4 V dropout, 1 µF on both sides | [datasheet][ap2112] |
+
+Example: a MCP73833 with 12.7 kΩ charges at 1000 / 12.7 = 79 mA.
+
+- **USB-C, 5.1 kΩ ±20% from each CC pin to ground.** Published: [ST AN5225][an5225] p. 10, 19. 4.08 to 6.12 kΩ passes.
+
+## Manufacturers
+
+Limits in `makers.py` were read from each manufacturer's own page on the date noted there. A page can change, so compare before ordering.
+
+[ug483]: https://www.xilinx.com/support/documentation/user_guides/ug483_7Series_PCB.pdf
+[ug863]: https://docs.amd.com/r/en-US/ug863-versal-pcb-design/Target-Impedance
+[an750]: https://www.intel.com/content/www/us/en/docs/programmable/683155/current/calculating-ztarget.html
+[altium-ipc]: https://resources.altium.com/p/ipc-2221-calculator-pcb-trace-current-and-heating
+[slva477]: https://www.ti.com/lit/pdf/slva477
+[spraar7]: https://www.ti.com/lit/pdf/spraar7
+[spracp4]: https://www.ti.com/lit/pdf/spracp4
+[slla414]: https://www.ti.com/lit/pdf/slla414
+[slla270]: https://www.ti.com/lit/pdf/slla270
+[slla272]: https://www.ti.com/lit/pdf/slla272
+[sprabi1]: https://www.ti.com/lit/pdf/sprabi1
+[snla387]: https://www.ti.com/lit/pdf/snla387
+[slyt614]: https://www.ti.com/lit/pdf/slyt614
+[snva021]: https://www.ti.com/lit/pdf/snva021
+[an2020]: https://www.ti.com/lit/pdf/snva419
+[an10798]: https://www.nxp.com/docs/en/application-note/AN10798.pdf
+[an4488]: https://www.st.com/resource/en/application_note/an4488-getting-started-with-stm32f4xxxx-mcu-hardware-development-stmicroelectronics.pdf
+[an5225]: https://www.st.com/resource/en/application_note/an5225-introduction-to-usb-typec-power-delivery-for-stm32-mcus-and-mpus-stmicroelectronics.pdf
+[hw2040]: https://pip-assets.raspberrypi.com/categories/814-rp2040/documents/RP-008279-DS-2-hardware-design-with-rp2040.pdf
+[rp2040]: https://pip-assets.raspberrypi.com/categories/814-rp2040/documents/RP-008371-DS-3-rp2040-datasheet.pdf
+[jlc]: https://jlcpcb.com/capabilities/pcb-capabilities
+[warp]: https://www.eurocircuits.com/warp-twist/
+[digikey-ipc]: https://www.digikey.com/en/resources/conversion-calculators/conversion-calculator-pcb-trace-width
+[hyper]: https://hyperphysics.gsu.edu/hbase/Tables/rstiv.html
+[nusselt]: https://en.wikipedia.org/wiki/Nusselt_number
+[fcc]: https://www.law.cornell.edu/cfr/text/47/15.33
+[openems]: https://docs.openems.de/en/latest/concepts/mesh.html
+[s3]: https://documentation.espressif.com/esp32-s3_datasheet_en.pdf
+[c6]: https://documentation.espressif.com/esp32-c6_datasheet_en.pdf
+[wroom]: https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf
+[esp-layout]: https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/pcb-layout-design.html
+[c3]: https://www.espressif.com/sites/default/files/documentation/esp32-c3_datasheet_en.pdf
+[esp32]: https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf
+[f405]: https://www.st.com/resource/en/datasheet/stm32f405rg.pdf
+[f103]: https://www.st.com/resource/en/datasheet/stm32f103c8.pdf
+[g071]: https://www.st.com/resource/en/datasheet/stm32g071cb.pdf
+[h743]: https://www.st.com/resource/en/datasheet/stm32h743zi.pdf
+[m328]: https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7810-Automotive-Microcontrollers-ATmega328P_Datasheet.pdf
+[mcp73833]: https://ww1.microchip.com/downloads/en/DeviceDoc/22005b.pdf
+[mcp73831]: https://ww1.microchip.com/downloads/en/DeviceDoc/20001984g.pdf
+[tps7a20]: https://www.ti.com/lit/gpn/TPS7A20
+[lm1117]: https://www.ti.com/lit/gpn/lm1117
+[ap2112]: https://www.diodes.com/assets/Datasheets/AP2112.pdf

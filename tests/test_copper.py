@@ -1,0 +1,135 @@
+"""The copper solver against closed-form resistance."""
+import math
+import tempfile
+import unittest
+from pathlib import Path
+
+from boards import board, pad, seg, spin, via, zone
+from pcbverify.copper import RHO_20C as RHO, NetModel, SolveError
+from pcbverify.kicad import read_board
+
+T = 0.035
+
+
+def solve(body, scale=1.0, src="A", dst="B", temp=20):
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d, "b.kicad_pcb")
+        p.write_text(board(body), encoding="utf-8")
+        b = read_board(p)
+    m = NetModel(b, "P", temp, b.thickness, 0.020, scale)
+    return m.solve([q for q in b.pads if q.ref == src], {"L": ([q for q in b.pads if q.ref == dst], 1.0)}), m
+
+
+class Closed(unittest.TestCase):
+    def near(self, got, want, rel):
+        self.assertLess(abs(got / want - 1), rel, f"got {got * 1e3:.4f} mohm, expected {want * 1e3:.4f}")
+
+    def test_track_pad_edge_to_pad_edge(self):
+        r, _ = solve(pad("A", 0, 0) + pad("B", 30, 0) + seg(0, 0, 30, 0))
+        self.near(r.drop["L"], RHO * 29 / T, 1e-6)
+
+    def test_temperature(self):
+        r, _ = solve(pad("A", 0, 0) + pad("B", 30, 0) + seg(0, 0, 30, 0), temp=60)
+        self.near(r.drop["L"], RHO * 29 / T * 1.1572, 1e-6)
+
+    def test_t_junction_mid_segment(self):
+        r, _ = solve(pad("A", 0, 0) + pad("B", 10, 10) + seg(0, 0, 20, 0) + seg(10, 0, 10, 10))
+        self.near(r.drop["L"], RHO * (9.5 + 9.5) / T, 1e-6)
+
+    def test_parallel_tracks_share(self):
+        body = pad("A", 0, 0, 1, 9) + pad("B", 30, 0, 1, 9)
+        r, _ = solve(body + seg(0, -3, 30, -3) + seg(0, 3, 30, 3, 2))
+        self.near(r.drop["L"], RHO * 29 / T / 3, 1e-6)
+
+    def test_two_vias_in_parallel(self):
+        body = pad("A", 0, 0) + pad("B", 30, 0, layers='"B.Cu"')
+        body += seg(0, 0, 15, 0) + seg(15, 0, 30, 0, layer="B.Cu") + via(15, 0)
+        one, _ = solve(body)
+        barrel = RHO * 1.565 / (math.pi * .020 * (.3 - .020))
+        self.near(one.drop["L"], RHO * 29 / T + barrel, 1e-6)
+
+    def test_pour_strip_any_width(self):
+        for w in (0.37, 1.0, 3.37):
+            pts = [(0, -w / 2), (40, -w / 2), (40, w / 2), (0, w / 2)]
+            r, _ = solve(pad("A", 0, 0, 1, 5) + pad("B", 40, 0, 1, 5) + zone(pts))
+            self.near(r.drop["L"], RHO * 39 / (w * T), 0.01)
+
+    def test_pour_strip_at_an_angle(self):
+        for deg in (17, 45):
+            pts = spin([(0, -1), (40, -1), (40, 1), (0, 1)], deg)
+            bx, by = spin([(40, 0)], deg)[0]
+            r, _ = solve(pad("A", 0, 0, 1, 4, pr=-deg) + pad("B", bx, by, 1, 4, pr=-deg) + zone(pts))
+            self.near(r.drop["L"], RHO * 39 / (2 * T), 0.05)
+
+    def test_spreading_between_round_pads_on_a_disc(self):
+        # Method of images: insulated disc of radius R, pads of radius a at +-b.
+        R, b, a = 20, 5, 1.0
+        pts = [(R * math.cos(k * math.pi / 90), R * math.sin(k * math.pi / 90)) for k in range(180)]
+        c = R * R / b
+        want = RHO / (math.pi * T) * (math.acosh(b / a) + math.log((c + b) / (c - b)))
+        r, _ = solve(pad("A", -b, 0, 2 * a, 2 * a, shape="circle") +
+                     pad("B", b, 0, 2 * a, 2 * a, shape="circle") + zone(pts))
+        self.near(r.drop["L"], want, 0.04)
+
+    def test_track_buried_in_pour_is_not_counted_twice(self):
+        pts = [(0, -1), (40, -1), (40, 1), (0, 1)]
+        ends = pad("A", 0, 0, 1, 5) + pad("B", 40, 0, 1, 5)
+        plain, _ = solve(ends + zone(pts))
+        both, _ = solve(ends + zone(pts) + seg(0, 0, 40, 0, 0.5))
+        self.near(both.drop["L"], plain.drop["L"], 0.02)
+
+    def test_shares_add_up_to_the_drop(self):
+        body = pad("A", 0, 0) + pad("B", 30, 0) + seg(0, 0, 12, 0, .5) + seg(12, 0, 30, 0, 2)
+        r, m = solve(body)
+        el, pours = m.shares("L")
+        self.assertAlmostEqual(sum(el.values()) + sum(pours.values()), r.drop["L"], 9)
+
+    def test_break_is_open(self):
+        r, _ = solve(pad("A", 0, 0) + pad("B", 30, 0) + seg(0, 0, 14, 0) + seg(16, 0, 30, 0))
+        self.assertIn("L", r.broken)
+
+    def curve(self, radius, width, step_deg, joggle=0.0):
+        """A quarter circle drawn as short straight pieces, with a straight lead at each end."""
+        n = round(90 / step_deg)
+        pts = [(radius * math.sin(math.radians(90 * k / n)), radius * (1 - math.cos(math.radians(90 * k / n))))
+               for k in range(n + 1)]
+        path = [(-20, 0)] + pts + [(radius, radius + 20)]
+        body = pad("A", -20, 0) + pad("B", radius, radius + 20)
+        body += "".join(seg(*a, *b, width) for a, b in zip(path, path[1:]))
+        want = RHO * (sum(math.dist(a, b) for a, b in zip(path, path[1:])) - 1) / (width * T)
+        return solve(body)[0].drop["L"], want
+
+    def test_wide_curve_of_short_pieces_keeps_its_length(self):
+        # Pieces shorter than half the width overlap their neighbours; that is not a short circuit.
+        for radius, width, step in ((3, 1, 6), (5, 4, 5), (10, 8, 3), (20, 0.5, 6)):
+            with self.subTest(radius=radius, width=width):
+                got, want = self.curve(radius, width, step)
+                self.near(got, want, 1e-6)
+
+    def test_track_end_that_only_overlaps_still_connects(self):
+        body = pad("A", 0, 0) + pad("B", 20, 5) + seg(0, 0, 20, 0, 1) + seg(20, 0.4, 20, 5, 1)
+        r, _ = solve(body)
+        self.assertNotIn("L", r.broken)
+        self.near(r.drop["L"], RHO * (19.5 + 4.1) / T, 0.03)
+
+    def test_via_on_a_wide_track_of_short_pieces(self):
+        pts = [(k * 0.5, 0) for k in range(61)]
+        body = pad("A", 0, 0) + pad("B", 30, 0) + "".join(seg(*a, *b, 4) for a, b in zip(pts, pts[1:]))
+        plain = solve(body)[0].drop["L"]
+        self.near(plain, RHO * 29 / (4 * T), 1e-6)
+        self.assertGreater(solve(body + via(15.2, 0))[0].drop["L"], plain * 0.97)
+
+    def test_gap_in_pour_is_open(self):
+        z = zone([(0, -1), (19.8, -1), (19.8, 1), (0, 1)]) + zone([(20.2, -1), (40, -1), (40, 1), (20.2, 1)])
+        r, _ = solve(pad("A", 0, 0, 1, 3) + pad("B", 40, 0, 1, 3) + z)
+        self.assertIn("L", r.broken)
+
+    def test_unfilled_zone_is_refused(self):
+        with self.assertRaises(SolveError) as e:
+            solve(pad("A", 0, 0) + pad("B", 30, 0) + seg(0, 0, 30, 0) +
+                  zone([(0, -1), (40, -1), (40, 1)], filled=False))
+        self.assertEqual(e.exception.status, "out_of_domain")
+
+
+if __name__ == "__main__":
+    unittest.main()

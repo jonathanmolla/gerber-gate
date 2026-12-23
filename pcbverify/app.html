@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PCB Verify</title>
+<style>
+:root{--bench:#e4e8e6;--panel:#fafbfa;--ink:#17221e;--dim:#55645d;--rule:#cbd3cf;--mask:#0f5a41;--mask-deep:#0a4633;--copper:#d9965a;--pour:#1b6e51;--silk:#f3f5ef;
+--fail:#b3261e;--unsure:#8a5a00;--pass:#17694a;--act:#0f5a41;--act-ink:#fff;--grid:#dfe4e1;--s1:#257de0;--s2:#f47230;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bench:#1b211f;--panel:#232b28;--ink:#e7ece9;--dim:#a3b0aa;--rule:#3a4540;--fail:#ff9a91;--unsure:#efc067;--pass:#82d4ab;--act:#d9965a;--act-ink:#22160b;--grid:#36413c;--s1:#338ced;--s2:#e76624;color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100vh;background:var(--bench);color:var(--ink);font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--rule);background:var(--panel);border-radius:4px;padding:.4rem .8rem}
+button:hover{border-color:var(--dim)}
+button.main{background:var(--act);color:var(--act-ink);border-color:var(--act);font-weight:600}
+button.text{border:0;background:none;padding:.2rem 0;text-decoration:underline;text-underline-offset:3px}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--copper);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+.dim{color:var(--dim)}
+
+#start{height:100%;display:grid;place-items:center;padding:2rem}
+#drop{position:relative;width:min(46rem,100%);min-height:24rem;background:var(--mask);color:var(--silk);border-radius:18px;display:flex;flex-direction:column;justify-content:center;gap:1rem;padding:4rem 5rem;outline:2px dashed transparent;outline-offset:-14px}
+#drop.over{outline-color:var(--copper);background:var(--mask-deep)}
+#drop i{position:absolute;width:26px;height:26px;border-radius:50%;background:var(--bench);border:6px solid var(--copper);box-sizing:content-box}
+#drop i:nth-of-type(1){left:18px;top:18px}#drop i:nth-of-type(2){right:18px;top:18px}#drop i:nth-of-type(3){left:18px;bottom:18px}#drop i:nth-of-type(4){right:18px;bottom:18px}
+#drop h1{font-size:2.3rem;line-height:1.15;font-weight:650}
+#drop button{align-self:flex-start;background:var(--copper);border-color:var(--copper);color:#22160b;font-weight:600;padding:.6rem 1.1rem}
+#drop p{max-width:34rem}
+#startmsg{min-height:1.5rem}
+#drop .pick{display:flex;flex-direction:column;gap:.4rem;align-items:flex-start}
+
+#work{height:100%;display:grid;grid-template-columns:12.5rem minmax(0,1fr) 30rem;grid-template-rows:auto minmax(0,1fr)}
+header{grid-column:1/-1;display:flex;gap:1.2rem;align-items:baseline;padding:.7rem 1.2rem;background:var(--panel);border-bottom:1px solid var(--rule)}
+header h1{font-size:1.15rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header .dim{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stage{position:relative;overflow:hidden;min-height:0}
+#map{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+#map.drag{cursor:grabbing}
+#tools{position:absolute;left:1rem;bottom:1rem;display:flex;gap:.4rem;flex-wrap:wrap}
+#tools button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+#panel{background:var(--panel);border-left:1px solid var(--rule);overflow:auto;padding:1.2rem}
+.base{fill:var(--mask)}.edge{fill:none;stroke:var(--silk);stroke-width:.25}
+.pour{fill:var(--pour)}.track{fill:none;stroke:#3f9a77;stroke-linecap:round}.pad{fill:var(--copper)}
+.side-b{opacity:.45}.side-i{opacity:.35}.holes{fill:var(--bench)}
+#map.bottom .side-f{opacity:.15}#map.bottom .side-b{opacity:1}
+#map.over .base{fill:#14201b}#map.over .pour,#map.over .track,#map.over .pad{fill:#2c3b34}#map.over .track{fill:none;stroke:#33443c}#map.over .side-b,#map.over .side-f,#map.over .side-i{opacity:.5}
+#over{pointer-events:none}#over .p{fill:none;stroke-linecap:round}#over text{font-weight:600;fill:#fff;paint-order:stroke;stroke:#14201b;stroke-width:.25em;text-anchor:middle}
+#marks circle{fill:none;stroke:#fff;vector-effect:non-scaling-stroke;stroke-width:5}
+#marks circle+circle{stroke:#d3271c;stroke-width:3}
+#marks .unsure circle+circle{stroke:#e0a020}#marks .ok circle+circle{stroke:#2a9d6d}
+
+h2{font-size:1.2rem}h3{font-size:1rem}
+label{display:block}label>span{display:block}
+input[type=text],input[type=number],select{width:100%;border:1px solid var(--dim);border-radius:4px;background:var(--bench);padding:.35rem .5rem}
+.row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+.error{color:var(--fail);font-weight:600}
+.note{background:var(--bench);padding:.7rem .9rem;border-radius:4px}
+nav{background:var(--panel);border-right:1px solid var(--rule);padding:.8rem 0;overflow:auto;display:flex;flex-direction:column}
+nav button{border:0;background:none;border-radius:0;text-align:left;padding:.5rem 1rem;display:grid;grid-template-columns:1fr auto;gap:.5rem;align-items:baseline}
+nav button:hover{background:var(--bench)}
+nav button[aria-current=true]{background:var(--bench);box-shadow:inset 4px 0 var(--copper);font-weight:600}
+nav small{font-size:.8rem;font-weight:400}
+nav hr{width:calc(100% - 2rem);border:0;border-top:1px solid var(--rule);margin:.6rem 1rem}
+#opts{padding:0 1rem;display:flex;flex-direction:column;gap:.7rem;font-size:.88rem}
+#opts button{display:block;width:100%;border:1px solid var(--rule);border-radius:4px;padding:.35rem .6rem;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;font-size:.88rem;margin-top:.6rem}
+th{text-align:left;font-weight:600;color:var(--dim);border-bottom:1px solid var(--dim);padding:.3rem .5rem .3rem 0;vertical-align:bottom}
+td{border-bottom:1px solid var(--rule);padding:.35rem .5rem .35rem 0;vertical-align:top;overflow-wrap:anywhere}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.pick{cursor:pointer}tr.pick:hover,tr.on{background:var(--bench)}tr.on td:first-child{box-shadow:inset 3px 0 var(--copper)}
+td button.text{text-align:left}
+figure{margin:1.1rem 0 0}figcaption{font-weight:600}figcaption+p{font-size:.88rem}
+.chart{width:100%;display:block;overflow:visible;margin-top:.3rem}
+.chart text{font-size:11px;fill:var(--dim)}.chart .lab{fill:var(--ink)}
+.chart .g{stroke:var(--grid)}.chart .ax{stroke:var(--dim)}.chart .cur{stroke:var(--dim);stroke-dasharray:3 3}
+.stream{fill:none;stroke:#fff;stroke-linecap:round}
+.moving .stream{animation:run 1s linear infinite}@keyframes run{to{stroke-dashoffset:calc(var(--d)*-1)}}
+.heads{fill:#fff}
+.stack text{font-size:12px;fill:var(--ink)}.stack .sm{font-size:11px;fill:var(--dim)}.stack g{cursor:pointer}.stack .cu{fill:var(--copper)}.stack .die{fill:var(--grid)}.stack .sel{fill:none;stroke:var(--ink);stroke-width:2}
+.key{display:inline-block;width:18px;height:4px;vertical-align:middle;margin-right:.4rem}
+#labels input{padding:.2rem .35rem}#labels td{vertical-align:middle}
+.chart path.l{fill:none;stroke-width:2;stroke-linejoin:round}.chart .lim{stroke:var(--ink);stroke-dasharray:6 4;fill:none}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--panel);padding:.25rem .5rem;border-radius:4px;font-size:.82rem;white-space:pre;z-index:9;font-variant-numeric:tabular-nums}
+#legend{position:absolute;right:1rem;bottom:1rem;background:var(--panel);border:1px solid var(--rule);border-radius:4px;padding:.5rem .7rem;font-size:.84rem;width:15rem}
+#legend i{display:block;height:10px;border-radius:2px;margin:.3rem 0 .1rem}#legend div{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+#legend label{display:flex;gap:.4rem;align-items:center;margin-top:.4rem}#legend select{padding:.15rem}
+dialog{border:1px solid var(--rule);border-radius:8px;background:var(--panel);color:var(--ink);width:min(44rem,94vw);max-height:90vh;padding:1.4rem}
+dialog::backdrop{background:#0008}
+.lims{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.6rem;margin:1rem 0}
+
+#verdict{font-size:1.7rem;line-height:1.2;font-weight:650}
+.FAIL{color:var(--fail)}.INCONCLUSIVE{color:var(--unsure)}.PASS{color:var(--pass)}.NOT{color:var(--dim)}
+.find{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--rule);border-radius:0;background:none;padding:.65rem .2rem}
+button.find:hover{background:var(--bench)}
+.find.on{background:var(--bench);box-shadow:inset 4px 0 var(--copper);padding-left:.8rem}
+.find strong{overflow-wrap:anywhere}.find p{overflow-wrap:anywhere}
+.find .num{font-variant-numeric:tabular-nums}
+details summary{cursor:pointer;margin-top:1.4rem;font-weight:600}
+#busy{display:flex;flex-direction:column;gap:.8rem}
+progress{width:100%;accent-color:var(--copper)}
+@media(max-width:70rem){#work{grid-template-columns:10rem minmax(0,1fr) 24rem}}
+@media(max-width:56rem){body{height:auto}#work{height:auto;grid-template-columns:1fr;grid-template-rows:auto auto 50vh auto}#panel{border-left:0;border-top:1px solid var(--rule)}#drop{padding:4rem 2.2rem}header{flex-wrap:wrap}nav{display:grid;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));border-right:0}nav hr{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main id="start">
+  <section id="drop" aria-label="Open a board">
+    <i></i><i></i><i></i><i></i>
+    <h1>Drop your board here</h1>
+    <p>KiCad (.kicad_pcb), Altium (.PcbDoc) or Eagle (.brd). Drop the whole project folder to include the schematic and your parts list.</p>
+    <button id="pick">Choose a board</button>
+    <div id="startmsg" role="status"></div>
+    <p>Have part numbers in the design or in a BOM. Without them the layout can be checked, but not whether the circuit is right.</p>
+    <p>Your files stay on this computer, and the app never changes them.</p>
+  </section>
+</main>
+
+<div id="work" hidden>
+  <header><h1 id="name"></h1><span class="dim" id="facts"></span><button id="another">Open another board</button></header>
+  <nav id="nav" aria-label="Analyzers"><div id="tabs" style="display:contents"></div><hr>
+    <div id="opts">
+      <label><span>Manufacturer</span><select id="maker"></select></label><button id="makers">Edit limits</button>
+      <div><span>Parts list</span><button id="bom">Add a BOM</button></div>
+      <label><span>Air around it (°C)</span><input type="number" step="any" id="ambient" value="25"></label>
+      <button id="again" hidden>Check again</button>
+    </div></nav>
+  <section id="stage" aria-label="Board drawing">
+    <svg id="map" role="img" aria-label="Drawing of the board"><g id="board"></g><g id="over"></g><g id="marks"></g></svg>
+    <div id="tools"><button id="top" aria-pressed="true">Top</button><button id="bottom" aria-pressed="false">Bottom</button><button id="fit">Fit board</button></div>
+    <div id="legend" hidden></div>
+  </section>
+  <aside id="panel">
+    <div class="note" id="imported" hidden style="margin-bottom:1rem"></div>
+    <section id="busy" hidden><h2 id="busytitle">Checking the board</h2><progress></progress><p id="step" role="status"></p><p class="dim" id="time"></p></section>
+    <section id="result" hidden>
+      <div id="view"></div>
+    </section>
+  </aside>
+</div>
+<dialog id="dlg" aria-labelledby="dlgt"><h2 id="dlgt">Manufacturing limits</h2><p class="dim" id="dlgs"></p>
+  <label style="margin-top:.8rem"><span>Name</span><input type="text" id="dlgn" maxlength="40"></label>
+  <div class="lims" id="lims"></div><p class="dim">In millimetres. Leave a limit empty and it is reported as not checked.</p><p class="error" id="dlge" role="alert"></p>
+  <div class="row" style="margin-top:.8rem"><button class="main" id="dlgsave">Save as my manufacturer</button><button id="dlgdel">Delete</button><button id="dlgx">Close</button></div></dialog>
+<div id="tip" hidden></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id), key = new URLSearchParams(location.search).get("key");
+history.replaceState(null, "", "/?key=" + encodeURIComponent(key));
+let board = null, view = null, home = null, last = null;
+
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k === "class" ? e.className = v : k.startsWith("on") ? e.addEventListener(k.slice(2), v) : k in e ? e[k] = v : e.setAttribute(k, v);
+  e.append(...kids.filter(k => k !== null && k !== undefined && k !== ""));
+  return e;
+}
+async function call(path, body, headers = {}) {
+  let r;
+  try { r = await fetch(path, {method: body === undefined ? "GET" : "POST", headers: {"X-Key": key, ...headers}, body: body === undefined || body instanceof Blob ? body : JSON.stringify(body)}); }
+  catch { throw new Error("The app has stopped. Close this window and start it again."); }
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.message);
+  return d;
+}
+async function wait(show) {
+  const t0 = Date.now();
+  for (;;) {
+    const j = await call("/api/job");
+    if (j.state === "done") return j.data;
+    if (j.state === "error") throw new Error(j.message);
+    show(j.step || "", Math.round((Date.now() - t0) / 1000));
+    await new Promise(f => setTimeout(f, 400));
+  }
+}
+setInterval(() => call("/api/job").catch(() => {}), 20000);
+
+/* open */
+const say = (...x) => $("startmsg").replaceChildren(...x);
+async function opened(p) {
+  try {
+    const r = await p;
+    if (r.cancelled) return say();
+    if (r.choose) return say(el("div", {class: "pick"}, el("p", {}, "There is more than one board. Which one?"), ...r.choose.map(n => el("button", {onclick: () => opened(call("/api/upload/open", {name: n}))}, n))));
+    show(await wait((s, t) => say(s + (t > 3 ? ` (${t} s)` : ""))));
+  } catch (e) { say(e.message); }
+  finally { $("pick").disabled = false; }
+}
+$("pick").onclick = () => { $("pick").disabled = true; say("Choose a file in the window that opened."); opened(call("/api/pick", {})); };
+async function files(entry, at = "") {
+  if (entry.isFile) return [[at + entry.name, await new Promise((a, b) => entry.file(a, b))]];
+  if (entry.name.startsWith(".") || entry.name.endsWith("-backups")) return [];
+  const rd = entry.createReader(), out = [];
+  for (;;) {
+    const some = await new Promise((a, b) => rd.readEntries(a, b));
+    if (!some.length) return out;
+    for (const e of some) out.push(...await files(e, at + entry.name + "/"));
+  }
+}
+for (const t of ["dragover", "drop"]) addEventListener(t, e => e.preventDefault());
+$("start").addEventListener("dragover", () => $("drop").classList.add("over"));
+$("start").addEventListener("dragleave", () => $("drop").classList.remove("over"));
+$("start").addEventListener("drop", async e => {
+  $("drop").classList.remove("over");
+  const items = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (!items.length) return;
+  try {
+    say("Reading what you dropped");
+    const all = (await Promise.all(items.map(i => files(i)))).flat().filter(([n]) => /\.(kicad_(pcb|pro|sch|dru|mod|sym|wks)|pcbdoc|brd|asc|pcb|cpa|csv|tsv|xlsx)$|-table$/i.test(n));
+    await call("/api/upload/start", {});
+    let k = 0;
+    for (const [n, f] of all) { say(`Reading ${++k} of ${all.length}`); await call("/api/upload/file", f, {"X-Name": encodeURIComponent(n)}); }
+    await opened(call("/api/upload/open", {}));
+  } catch (x) { say(x.message); }
+});
+$("another").onclick = () => { $("work").hidden = true; $("start").hidden = false; say(); $("pick").focus(); };
+
+/* check, options */
+const NS = "http://www.w3.org/2000/svg";
+function svg(tag, props = {}, ...kids) { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) e.setAttribute(k, v); e.append(...kids); return e; }
+let makers = [], tab = "overview", chosen = {}, stale = false;
+function panel(id) { for (const k of ["busy", "result"]) $(k).hidden = k !== id; $("panel").scrollTop = 0; }
+async function check() {
+  lock(true); clearOver(); $("marks").replaceChildren(); $("busytitle").textContent = "Analyzing the board"; panel("busy");
+  try {
+    await call("/api/check", {maker: $("maker").value, ambient: $("ambient").value});
+    last = await wait((s, t) => { $("step").textContent = s; $("time").textContent = `${t} s. Most boards take about a minute, large ones a few.`; });
+    stale = false; $("again").hidden = true; chosen = {}; panel("result"); go2(tab);
+  } catch (x) { panel("result"); $("view").replaceChildren(el("p", {class: "error"}, x.message), el("button", {onclick: check, style: "margin-top:.8rem"}, "Try again")); }
+  finally { lock(false); }
+}
+function lock(on) { for (const k of ["maker", "makers", "bom", "ambient", "again", "another"]) $(k).disabled = on; for (const b of $("tabs").children) b.disabled = on; }
+function changed() { stale = true; $("again").hidden = false; }
+async function loadMakers(pick) {
+  const d = await call("/api/makers"), now = pick || $("maker").value || "JLCPCB"; makers = d;
+  $("maker").replaceChildren(...d.makers.map(m => el("option", {value: m.name}, m.name)));
+  $("maker").value = d.makers.some(m => m.name === now) ? now : "JLCPCB";
+}
+$("maker").onchange = changed; $("ambient").oninput = changed; $("again").onclick = check;
+$("bom").onclick = async () => {
+  $("bom").disabled = true;
+  try { const r = await call("/api/bom", {}); if (!r.cancelled) { $("bom").textContent = `${r.name} (${r.parts} parts)`; $("bom").disabled = false; return check(); } } catch (e) { alert(e.message); }
+  $("bom").disabled = false;
+};
+$("makers").onclick = () => {
+  const m = makers.makers.find(m => m.name === $("maker").value);
+  $("dlgs").textContent = m.own ? "These are your own limits." : `${m.name} for a board with ${makers.layers} layers, from ${m.source}. Change what you need and save it under your own name.`;
+  $("dlgn").value = m.own ? m.name : `My ${m.name}`; $("dlge").textContent = ""; $("dlgdel").hidden = !m.own;
+  $("lims").replaceChildren(...Object.entries(makers.fields).map(([k, t]) => { const i = el("input", {type: "number", step: "any", min: "0", value: m.limits[k] ?? ""}); i.dataset.k = k; return el("label", {}, el("span", {}, t), i); }));
+  $("dlg").showModal();
+};
+$("dlgx").onclick = () => $("dlg").close();
+$("dlgsave").onclick = async () => {
+  const name = $("dlgn").value.trim(), m = makers.makers.find(m => m.name === $("maker").value), limits = {thick: m.limits.thick};
+  for (const i of $("lims").querySelectorAll("input")) limits[i.dataset.k] = i.validity.badInput ? "x" : i.value;
+  try { await call("/api/makers", {name, limits}); await loadMakers(name); changed(); $("dlg").close(); } catch (e) { $("dlge").textContent = e.message; }
+};
+$("dlgdel").onclick = async () => { try { await call("/api/makers", {name: $("maker").value, remove: true}); await loadMakers("JLCPCB"); changed(); $("dlg").close(); } catch (e) { $("dlge").textContent = e.message; } };
+
+async function show(b) {
+  board = b; last = null; tab = "overview";
+  $("start").hidden = true; $("work").hidden = false; say();
+  $("name").textContent = b.name;
+  $("facts").textContent = `${b.layers} copper layers, ${b.size[0]} × ${b.size[1]} mm, ${b.parts} parts, ${b.nets} nets` + (b.schematic ? "" : ", no schematic") + (b.kicad ? "" : ". KiCad was not found, so its rules cannot run.");
+  $("bom").textContent = b.bom || "Add a BOM";
+  const c = b.import.find(c => c.name === "Counts match the original");
+  $("imported").hidden = !b.converted;
+  $("imported").textContent = b.converted ? "Converted for checking. " + (c ? c.verdict === "PASS" ? "Its parts, nets and vias match the original." : "Some counts differ from the original: " + c.note : "Compare it with the original before trusting a pass.") : "";
+  $("board").innerHTML = b.picture.svg; $("marks").replaceChildren(); home = b.picture.box; fit();
+  $("tabs").replaceChildren(...Object.entries(TABS).map(([k, t]) => { const x = el("button", {onclick: () => go2(k)}, t[0], el("small", {})); x.dataset.k = k; return x; }));
+  try { await loadMakers(); } catch (e) { return $("view").replaceChildren(e.message); }
+  check();
+}
+
+/* sections */
+const TABS = {
+  overview: ["Overview", null, overview], parts: ["Circuit and parts", ["circuit", "bom", "schematic", "ir", "import", "person"], wiring], layers: ["Layers", ["layers"], layers], highspeed: ["High speed", ["highspeed"], highspeed], rf: ["Radio and antennas", ["rf"], radio], power: ["Power delivery", ["pdn", "power"], power],
+  flow: ["Current flow", ["current"], flow], heat: ["Heat map", ["thermal"], heat], making: ["Manufacturing", ["jlcpcb", "rules", "files"], making], facts: ["What it is based on", null, facts]};
+const RANK = {FAIL: 0, INCONCLUSIVE: 1, "NOT CHECKED": 2, PASS: 3}, WORD = {FAIL: "Failed", INCONCLUSIVE: "Look at this", "NOT CHECKED": "Not checked", PASS: "Passed"};
+const of = k => last.checks.filter(c => TABS[k][1] && TABS[k][1].includes(c.suite));
+const count = (cs, v) => cs.filter(c => c.verdict === v).length;
+const tally = cs => [count(cs, "FAIL") && `${count(cs, "FAIL")} failed`, count(cs, "INCONCLUSIVE") && `${count(cs, "INCONCLUSIVE")} to look at`].filter(Boolean).join(", ");
+/* no failures: "OK" only when nothing was left unconfirmed */
+const fine = cs => { const p = count(cs, "PASS"), n = count(cs, "NOT CHECKED"); return p && !n ? ["OK", "PASS"] : p ? ["Partly checked", "NOT"] : n ? ["Not checked", "NOT"] : ["", "NOT"]; };
+const cls = v => v.split(" ")[0];
+const word = v => el("span", {class: cls(v)}, WORD[v]);
+function go2(k) {
+  tab = k;
+  for (const b of $("tabs").children) {
+    const cs = of(b.dataset.k), f = count(cs, "FAIL"), u = count(cs, "INCONCLUSIVE");
+    b.setAttribute("aria-current", b.dataset.k === k); b.lastChild.className = f ? "FAIL" : u ? "INCONCLUSIVE" : fine(cs)[1];
+    b.lastChild.textContent = !TABS[b.dataset.k][1] ? "" : f ? `${f} failed` : u ? `${u} to see` : fine(cs)[0];
+  }
+  clearOver(); marks(null); $("panel").scrollTop = 0;
+  $("view").replaceChildren(...TABS[k][2]().filter(Boolean));
+}
+const fmt = v => Math.abs(v) >= 100 ? v.toFixed(0) : String(+v.toPrecision(3));
+function numbers(c) { return c.value === null ? "" : fmt(c.value) + (c.u ? " ± " + fmt(c.u) : "") + " " + c.unit + (c.limit === null ? "" : `, limit ${fmt(c.limit)}`); }
+function item(c) {
+  const body = [el("strong", {}, c.name), " ", el("span", {class: "num"}, numbers(c)), ...[c.where, c.note, c.fix && "Fix: " + c.fix].filter(Boolean).map(t => el("p", {class: t.startsWith("Fix: ") ? "" : "dim"}, t))];
+  if (!c.xy) return el("div", {class: "find"}, ...body);
+  const b = el("button", {class: "find", title: "Show on the board", onclick: () => { document.querySelectorAll(".find.on").forEach(x => x.classList.remove("on")); b.classList.add("on"); go(c); }}, ...body);
+  return b;
+}
+function findings(cs, open = ["FAIL", "INCONCLUSIVE"]) {
+  return el("div", {}, ...Object.keys(RANK).map(v => {
+    const mine = cs.filter(c => c.verdict === v);
+    if (!mine.length) return null;
+    const groups = new Set(mine.map(c => c.suite)), kids = [];
+    for (const [g, title] of Object.entries(last.groups)) { const some = mine.filter(c => c.suite === g); if (some.length) { if (groups.size > 1) kids.push(el("h3", {style: "margin-top:.8rem"}, title)); kids.push(...some.map(item)); } }
+    return el("details", {open: open.includes(v)}, el("summary", {class: cls(v)}, `${WORD[v]} (${mine.length})`), ...kids);
+  }).filter(Boolean));
+}
+const head = (t, d) => el("div", {}, el("h2", {}, t), el("p", {class: "dim"}, d));
+const table = (cols, rows, pick) => el("table", {}, el("thead", {}, el("tr", {}, ...cols.map(c => el("th", {class: c[1] ? "n" : ""}, c[0])))), el("tbody", {}, ...rows.map(r => {
+  const t = el("tr", {}, ...r.cells.map((c, i) => el("td", {class: cols[i][1] ? "n" : ""}, i === 0 && r.act ? el("button", {class: "text", type: "button"}, c) : c)));
+  if (r.act) { t.className = "pick" + (r.on ? " on" : ""); t.onclick = r.act; }
+  return t;
+})));
+
+function overview() {
+  const all = last.checks, keys = Object.keys(TABS).filter(k => TABS[k][1]);
+  const v = last.verdict, worst = all.filter(c => c.verdict === "FAIL").slice(0, 8);
+  const hs = last.data.highspeed.filter(l => l.need && l.fastest), rf = last.data.rf.antennas || [], h = last.data.heat;
+  const facts = [["Fast links simulated", last.data.highspeed.length ? `${last.data.highspeed.length}` + (hs.length ? `; the weakest carries ${rate(Math.min(...hs.map(l => l.fastest)))}` : "") : "none found"],
+    ["Radios and antennas", rf.length ? rf.map(a => a.ref).join(", ") : "none found"], ["Hottest part", h && h.parts.length ? `${h.parts[0].ref}, about ${fmt(h.parts[0].c)} °C` : "not known"], ["Parts identified", `${last.data.parts.filter(p => p.mpn).length} of ${last.data.parts.filter(p => !p.socket).length}`], ["Supplies solved", String(last.data.power.rails.length)]];
+  const blind = last.data.parts.filter(p => !p.mpn && !p.socket);
+  return [el("p", {id: "verdict", class: cls(v)}, {FAIL: "Not ready: something failed", INCONCLUSIVE: blind.length ? "Not verified: some chips are not identified" : "No failures, but look at some things first", PASS: "Everything checked passed"}[v]),
+    blind.length ? el("div", {class: "note", style: "margin:.8rem 0"}, el("p", {}, `${blind.map(p => p.ref).slice(0, 8).join(", ")}${blind.length > 8 ? ` and ${blind.length - 8} more` : ""}: the design does not say which parts these are. Their circuits cannot be checked, and results that depend on them are not confirmed.`),
+      el("div", {class: "row", style: "margin-top:.6rem"}, el("button", {class: "main", onclick: () => $("bom").click()}, "Add a BOM"), el("button", {onclick: () => go2("parts")}, "Type part numbers"))) : null,
+    el("p", {class: "dim"}, `Checked against ${last.maker}.` + (last.bom ? ` Parts from ${last.bom}.` : "")),
+    el("div", {class: "row", style: "margin-top:.8rem"}, el("button", {onclick: () => act("/api/report")}, "Save report"), board.converted ? null : el("button", {disabled: v === "FAIL", title: v === "FAIL" ? "Fix the failures first" : "", onclick: () => act("/api/export")}, "Export files")),
+    el("p", {id: "did", role: "status", style: "margin-top:.5rem;overflow-wrap:anywhere"}),
+    table([["At a glance"], [""]], facts.map(f => ({cells: f}))),
+    table([["Analyzer"], ["Result"]], keys.map(k => ({cells: [TABS[k][0], el("span", {class: count(of(k), "FAIL") ? "FAIL" : count(of(k), "INCONCLUSIVE") ? "INCONCLUSIVE" : fine(of(k))[1]}, tally(of(k)) || fine(of(k))[0] || "Nothing to check")], act: () => go2(k)}))),
+    worst.length ? el("h3", {style: "margin-top:1.4rem"}, "Fix first") : null, ...worst.map(item)];
+}
+const amps = a => a < 1 ? `${fmt(a * 1000)} mA` : `${fmt(a)} A`;
+const rate = g => g >= 1 ? `${fmt(g)} Gbit/s` : `${fmt(g * 1000)} Mbit/s`;
+const COLORS = {s1: "var(--s1)", s2: "var(--s2)"};
+
+function highspeed() {
+  const L = last.data.highspeed, i = chosen.highspeed ?? L.findIndex(l => l.f), l = L[i];
+  if (!L.length) return [head("High speed", "No fast links were found on this board. They are recognised by their net names, such as USB_DP or PCIE_TX0_P."), findings(of("highspeed"))];
+  const out = [head("High speed", "Each link is followed through its tracks, vias and series parts, and simulated to find the fastest data rate its layout can carry."),
+    table([["Link"], ["Needs", 1], ["Carries", 1], ["Ohm", 1], ["Result"]], L.map((x, k) => ({cells: [`${x.name}`, x.need ? rate(x.need) : "", x.fastest ? rate(x.fastest) : x.fastest === 0 ? "too slow" : "", x.zmean ? fmt(x.zmean) : "", word(x.verdict)], on: k === i, act: () => { chosen.highspeed = k; go2("highspeed"); }})))];
+  if (l) {
+    out.push(el("h3", {style: "margin-top:1.4rem"}, `${l.kind}: ${l.name}`), el("p", {class: "dim"}, l.from ? `${l.from} to ${l.to}, ${fmt(l.mm)} mm.` + (l.skew !== undefined && l.nets.length > 1 ? ` The halves differ by ${fmt(l.skew)} ps.` : "") : "Only one end of it is on this board."));
+    if (l.pulse) out.push(eye(l));
+    if (l.heights) out.push(chart({title: "Worst-case eye against data rate", note: "Without equalisation. The dashed line is a common design goal, half open.", x: l.heights.map(h => h[0]), logx: true, lines: [{name: "Eye opening", y: l.heights.map(h => 100 * h[1])}], limit: [50, "50%"], xl: "Gbit/s", yl: "% open", y0: 0, y1: 100, mark: l.need && [l.need, "needs"]}));
+    if (l.f) out.push(chart({title: "Transmission and reflection", note: "Transmission should stay near 0 dB. Reflection should stay low.", x: l.f, lines: [{name: "Transmission", y: l.s21}, {name: "Reflection", y: l.s11}], xl: "GHz", yl: "dB", y0: -40, y1: 0}));
+    if (l.profile && l.profile.length > 1) out.push(steps(l));
+    if (l.path) path(l.path, l.nets);
+  }
+  out.push(findings(of("highspeed"))); return out;
+}
+function steps(l) {
+  let at = 0; const x = [], y = [];
+  for (const [z, d] of l.profile) { x.push(at, at + d); y.push(z, z); at += d; }
+  const want = l.ohms || 50;
+  return chart({title: "Impedance of the track pieces", note: `Target ${want} ohm. Pieces are in file order, which is not always the order along the route.`, x, lines: [{name: "Impedance", y}], limit: [want, `${want} ohm`], xl: "mm of track", yl: "ohm", y0: Math.min(want * .6, ...y), y1: Math.max(want * 1.4, ...y)});
+}
+function eye(l) {
+  /* the simulated single pulse, summed over random bit patterns */
+  const p = l.pulse, N = 16, W = 460, H = 170, bits = 90, s = svg("svg", {class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Eye diagram"});
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, b = Array.from({length: bits}, () => rnd() > .5 ? 1 : -1);
+  const v = t => { let a = 0; for (let k = 0; k < bits; k++) { const i = t - k * N + 32; if (i >= 0 && i < p.length) a += b[k] * p[i]; } return a; };
+  let d = "";
+  for (let k = 10; k < bits - 2; k++) for (let i = 0; i <= 2 * N; i++) d += (i ? "L" : "M") + (30 + (W - 40) * i / (2 * N)).toFixed(1) + " " + (H / 2 - v(k * N + i - N) * H * .36).toFixed(1);
+  s.append(svg("line", {class: "g", x1: 30, x2: W - 10, y1: H / 2, y2: H / 2}), svg("path", {d, fill: "none", stroke: COLORS.s1, "stroke-width": 1.2, opacity: .45}), txt(30, H - 2, "0"), txt(W / 2 + 10, H - 2, `one bit is ${fmt(1000 / l.need)} ps`, "middle"));
+  return el("figure", {}, el("figcaption", {}, `Eye diagram at ${rate(l.need)}`), el("p", {class: "dim"}, "Simulated with random bits, for the layout alone. The open middle is what the receiver has to work with."), s);
+}
+function txt(x, y, t, a = "start", c = "") { const e = svg("text", {x, y, "text-anchor": a, class: c}); e.textContent = t; return e; }
+
+function radio() {
+  const d = last.data.rf, L = d.lines || [], i = chosen.rf ?? L.findIndex(l => l.f), l = L[i], A = d.antennas || [];
+  const out = [head("Radio and antennas", "Radios, their feed lines and antennas, and copper that could act as an antenna without being meant to.")];
+  if (A.length) out.push(table([["Antenna or radio"], ["What it is"], ["Works near", 1]], A.map(a => ({cells: [a.ref, `${a.kind}${a.what ? ", " + a.what : ""}`, a.hz >= 1e9 ? fmt(a.hz / 1e9) + " GHz" : fmt(a.hz / 1e6) + " MHz"], act: () => zoom(a.at)}))));
+  if (L.length) out.push(table([["Feed line"], ["Length", 1], ["Ohm", 1], ["Loss", 1], ["Result"]], L.map((x, k) => ({cells: [x.name, `${fmt(x.mm)} mm`, x.zmean ? fmt(x.zmean) : "", x.loss !== undefined ? `${fmt(x.loss)} dB` : "", word(x.verdict)], on: k === i, act: () => { chosen.rf = k; go2("rf"); }}))));
+  if (l) {
+    out.push(el("p", {class: "dim", style: "margin-top:.8rem"}, `${l.name}: ${l.from || "no radio recognised"} to ${l.to || "no antenna recognised"}.` + (l.parts.length ? ` Parts on it: ${l.parts.join(", ")}.` : "")));
+    if (l.f) out.push(chart({title: "Feed line with its matching parts", note: `Between 50 ohm ends. The dotted line marks ${fmt(l.hz / 1e9)} GHz.`, x: l.f, lines: [{name: "Transmission", y: l.s21}, {name: "Reflection", y: l.s11}], xl: "GHz", yl: "dB", y0: -40, y1: 0, mark: [l.hz / 1e9, "band"]}));
+    if (l.path) path(l.path, l.nets);
+  }
+  for (const a of A) spot(a.at, a.ref);
+  if (d.clocks && d.clocks.length) out.push(table([["Clock"], ["Receive band it can disturb"], ["Harmonics"]], d.clocks.filter(c => c.hz >= 5e6).map(c => ({cells: [`${c.clock}, ${fmt(c.hz / 1e6)} MHz`, c.band, c.at.slice(0, 3).join(", ")]}))));
+  out.push(findings(of("rf"))); return out;
+}
+
+function power() {
+  const P = last.data.power, i = chosen.power ?? 0, p = P.pdn[i], short = n => n.split("/").pop();
+  const out = [head("Power delivery", "How much current each supply can carry through its copper, and whether its capacitors keep it steady when the chips switch.")];
+  if (P.rails.length) out.push(table([["Supply"], ["Volts", 1], ["Needs", 1], ["Can carry", 1], ["Limited by"]], P.rails.map(r => ({cells: [short(r.net), r.volts ? fmt(r.volts) : "?", last.data.flow.sure[r.net] ? amps(r.need) : "not known", r.can > 50 ? "over 50 A" : amps(r.can), r.why]}))), el("p", {class: "dim"}, "The need is shown once every part on that supply is identified and its current is known. What a supply can carry ends at a 3% voltage drop or 20 °C of copper heating, both common design goals."));
+  if (P.pdn.length) {
+    const s = el("select", {"aria-label": "Supply", onchange: e => { chosen.power = +e.target.value; go2("power"); }}, ...P.pdn.map((r, k) => el("option", {value: k}, short(r.net)))); s.value = i;
+    out.push(el("div", {style: "margin-top:1.2rem"}, s), chart({title: `Impedance of ${short(p.net)}`, note: "Below the dashed line, the voltage stays within 5% when half the peak current switches at once. That is a common design goal; the datasheets of your chips decide what they need.", x: p.f.map(f => f / 1e6), logx: true, logy: true, lines: [{name: "Impedance", y: p.z.map(z => z * 1000)}], limit: [p.target * 1000, "target"], xl: "MHz", yl: "mohm"}));
+  }
+  out.push(findings(of("power"))); return out;
+}
+
+const RAMP = {heat: ["#3a1605", "#8f3a0e", "#f47230", "#ffb68c", "#fff0e6"], flow: ["#0e3d7e", "#1b64be", "#338ced", "#84b9f3", "#e4f0fe"]};
+function ramp(k, a) { const r = RAMP[k], x = Math.max(0, Math.min(.9999, a)) * (r.length - 1), i = Math.floor(x), h = s => [1, 3, 5].map(j => parseInt(s.slice(j, j + 2), 16)), p = h(r[i]), q = h(r[i + 1]); return `rgb(${p.map((v, j) => Math.round(v + (q[j] - v) * (x - i)))})`; }
+function legend(title, k, lo, hi, ...more) { $("legend").hidden = false; $("legend").replaceChildren(el("strong", {}, title), el("i", {style: `background:linear-gradient(90deg,${RAMP[k].join(",")})`}), el("div", {}, el("span", {}, lo), el("span", {}, hi)), ...more); }
+function clearOver() { $("over").replaceChildren(); $("over").classList.remove("moving"); only(null); $("legend").hidden = true; map.classList.remove("over"); map.onmousemove = null; $("tip").hidden = true; }
+let peak = 100; const dense = j => 1 + Math.log10(Math.max(j, peak / 300) / peak) / Math.log10(300);     /* the top 2.5 decades */
+
+/* joins the solver's pieces into routes that run the way the current does */
+function chains(ts) {
+  const id = (t, k) => `${t[k]},${t[k + 1]},${t[5]},${t[8]}`, from = {}, into = {}, out = [], used = new Set();
+  for (const t of ts) { (from[id(t, 0)] ||= []).push(t); into[id(t, 2)] = (into[id(t, 2)] || 0) + 1; }
+  const go = t => {
+    const r = [t]; used.add(t);
+    for (;;) { const n = from[id(r[r.length - 1], 2)]; if (!n || n.length > 1 || used.has(n[0]) || into[id(n[0], 0)] > 1) return r; r.push(n[0]); used.add(n[0]); }
+  };
+  for (const t of ts) if (!used.has(t) && (into[id(t, 0)] !== 1 || from[id(t, 0)].length > 1)) out.push(go(t));
+  for (const t of ts) if (!used.has(t)) out.push(go(t));
+  return out.map(r => [[r[0][0], r[0][1]], ...r.map(t => [t[2], t[3]])]);
+}
+/* follows the solved field through a pour */
+function streams(cells) {
+  const at = new Map(cells.map(c => [`${c[0]},${c[1]},${c[2]},${c[5]}`, c])), seen = new Set(), out = [];
+  for (const c of [...cells].sort((a, b) => Math.hypot(b[3], b[4]) - Math.hypot(a[3], a[4]))) {
+    const cell = (x, y) => `${Math.round(x)},${Math.round(y)},${c[2]},${c[5]}`, taken = `${Math.round(c[0] / 2)},${Math.round(c[1] / 2)},${c[2]},${c[5]}`;
+    if (seen.has(taken)) continue;
+    const walk = s => { const p = []; let x = c[0], y = c[1]; for (let k = 0; k < 60; k++) { const f = at.get(cell(x, y)), j = f && Math.hypot(f[3], f[4]); if (!j) break; x += s * .5 * f[3] / j; y += s * .5 * f[4] / j; const q = `${Math.round(x / 2)},${Math.round(y / 2)},${c[2]},${c[5]}`; if (k > 4 && seen.has(q)) break; p.push([x, y]); } return p; };
+    const r = [...walk(-1).reverse(), [c[0], c[1]], ...walk(1)];
+    for (const [x, y] of r) seen.add(`${Math.round(x / 2)},${Math.round(y / 2)},${c[2]},${c[5]}`);
+    if (r.length > 4) out.push(r);
+  }
+  return out;
+}
+function heads(route, every, s) {
+  let d = "", left = every / 2;
+  for (let i = 1; i < route.length; i++) {
+    const [x, y] = route[i - 1], dx = route[i][0] - x, dy = route[i][1] - y, L = Math.hypot(dx, dy); if (!L) continue;
+    const u = dx / L, v = dy / L;
+    for (let a = left; a <= L; a += every) { const X = x + u * a, Y = y + v * a; d += `M${(X + u * s).toFixed(2)} ${(Y + v * s).toFixed(2)}L${(X - u * s - v * s * .8).toFixed(2)} ${(Y - v * s + u * s * .8).toFixed(2)}L${(X - u * s + v * s * .8).toFixed(2)} ${(Y - v * s - u * s * .8).toFixed(2)}z`; }
+    left = L < left ? left - L : every - (L - left) % every;
+  }
+  return d;
+}
+const layerName = k => k === 0 ? "Top" : k === board.layers - 1 ? "Bottom" : `Inner ${k}`;
+
+function flow() {
+  const F = last.data.flow, out = [head("Current flow", "How direct current moves through your copper. The white marks travel the way the current does: out along a supply, and back through ground. Bright copper is crowded.")];
+  if (F.nets.length) {
+    map.classList.add("over");
+    const main = [...F.nets].filter(n => F.ends[n]).sort((a, b) => F.ends[b].to.reduce((s, t) => s + t[3], 0) - F.ends[a].to.reduce((s, t) => s + t[3], 0));
+    const pick = chosen.flow ?? "", on = x => !pick || x[x.length - 1] === pick, face = map.classList.contains("bottom") ? board.layers - 1 : 0, lay = chosen.layer ?? "all";
+    const seen = l => lay === "all" || (lay === "side" ? l === face : l === +lay), g = svg("g"), S = Math.max(home[2], home[3]), name = n => n.split("/").pop();
+    const T = F.tracks.filter(t => on(t) && seen(t[5])), P = F.pours.filter(p => on(p) && seen(p[2]));
+    peak = Math.max(.01, ...F.tracks.filter(on).map(t => t[7]), ...F.pours.filter(on).map(p => Math.hypot(p[3], p[4])));
+    for (const p of P) g.append(svg("rect", {x: p[0] - .5, y: p[1] - .5, width: 1.02, height: 1.02, fill: ramp("flow", dense(Math.hypot(p[3], p[4]))), opacity: .85}));
+    for (const t of T) g.append(svg("path", {class: "p", d: `M${t[0]} ${t[1]}L${t[2]} ${t[3]}`, stroke: ramp("flow", dense(t[7])), "stroke-width": t[4]}));
+    const top = Math.max(.001, ...F.vias.filter(on).map(v => v[2])), V = F.vias.filter(v => on(v) && v[2] > .01 * top && (lay === "all" || seen(v[3]) || seen(v[4])));
+    for (const v of V) { const r = .2 + .5 * Math.sqrt(v[2] / top), down = v[4] > v[3]; g.append(svg("circle", {cx: v[0], cy: v[1], r, fill: "#14201b", stroke: ramp("flow", .4 + .6 * v[2] / top), "stroke-width": .15}), down ? svg("path", {d: `M${v[0] - r * .55} ${v[1] - r * .55}l${r * 1.1} ${r * 1.1}m0 ${-r * 1.1}l${-r * 1.1} ${r * 1.1}`, stroke: "#fff", "stroke-width": r * .22}) : svg("circle", {cx: v[0], cy: v[1], r: r * .32, fill: "#fff"})); }
+    const R = chains(T.filter(t => t[6] > 1e-6)), Q = streams(P.filter(p => Math.hypot(p[3], p[4]) > peak / 200)), w = Math.min(.22, S / 380), gap = Math.max(1.6, S / 45), line = r => "M" + r.map(p => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join("L");
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches, moves = chosen.moves ?? !still;
+    g.append(svg("path", {class: "stream", d: [...R, ...Q].map(line).join(""), "stroke-width": w, "stroke-dasharray": `${gap * .3} ${gap * .7}`, style: `--d:${gap}px`, opacity: .9}),
+      svg("path", {class: "heads", d: [...R, ...Q].map(r => heads(r, gap * 3, w * 2.4)).join("")}));
+    $("over").classList.toggle("moving", moves); $("over").append(g);
+    for (const n of pick ? [pick] : main.slice(0, 4)) { const e = F.ends[n]; if (!e) continue; label([e.from[1], e.from[2]], `${name(n)} from ${e.from[0].split(".")[0]}`); if (pick) for (const t of e.to) label([t[1], t[2]], `to ${t[0]}`); }
+    const again = (k, v) => { const y = $("panel").scrollTop; chosen[k] = v; go2("flow"); $("panel").scrollTop = y; };
+    const net = el("select", {"aria-label": "Supply", onchange: e => again("flow", e.target.value)}, el("option", {value: ""}, "All supplies and ground"), ...F.nets.map(n => el("option", {value: n}, name(n)))); net.value = pick;
+    const lyr = el("select", {"aria-label": "Layer", onchange: e => again("layer", e.target.value)}, el("option", {value: "all"}, "All layers"), el("option", {value: "side"}, "The side shown"), ...Array.from({length: board.layers}, (_, k) => el("option", {value: k}, layerName(k)))); lyr.value = lay;
+    legend("Current density", "flow", `under ${fmt(peak / 300)}`, `${fmt(peak)} A/mm²`, el("label", {}, net), el("label", {}, lyr), el("label", {}, el("input", {type: "checkbox", checked: moves, onchange: e => { chosen.moves = e.target.checked; $("over").classList.toggle("moving", e.target.checked); }}), "Show movement"), el("p", {class: "dim"}, "Via with a cross: down, away from the top. With a dot: up."));
+    hover((x, y) => {
+      const v = V.find(v => Math.hypot(v[0] - x, v[1] - y) < Math.max(.45, S / 300));
+      if (v) return `${v[5]}\n${fmt(v[2] * 1000)} mA through this via\n${layerName(v[3])} to ${layerName(v[4])}`;
+      let best = null;
+      for (const t of T) { const dx = t[2] - t[0], dy = t[3] - t[1], u = Math.max(0, Math.min(1, ((x - t[0]) * dx + (y - t[1]) * dy) / (dx * dx + dy * dy || 1))), e = Math.hypot(x - t[0] - u * dx, y - t[1] - u * dy); if (e < t[4] / 2 + S / 400 && (!best || t[6] > best[6])) best = t; }
+      if (best) return `${best[8]}\n${fmt(best[6] * 1000)} mA in a ${best[4]} mm track on ${layerName(best[5])}\n${fmt(best[7])} A/mm²`;
+      const p = P.find(p => Math.abs(p[0] - x) <= .5 && Math.abs(p[1] - y) <= .5);
+      return p ? `${p[5]}\n${fmt(Math.hypot(p[3], p[4]))} A/mm² in the pour on ${layerName(p[2])}` : "";
+    });
+    const list = main.filter(n => !pick || n === pick), unsure = list.filter(n => !F.sure[n]);
+    if (unsure.length) out.push(el("p", {class: "note", style: "margin-top:.8rem"}, `The routes are solved from your copper. The amounts on ${unsure.map(name).join(", ")} are not confirmed, because the current of some parts is not known. Type it under Circuit and parts.`));
+    const G = {known: "", typical: " at most", assumed: " (estimate)", unknown: " (not known)"};
+    if (list.length) out.push(el("h3", {style: "margin-top:1.2rem"}, "Where it comes from and goes"), table([["Supply"], ["From"], ["To"]], list.map(n => ({cells: [name(n), F.ends[n].from[0], el("span", {}, F.ends[n].to.map(t => `${t[0]} ${t[4] === "unknown" ? "" : fmt(t[3]) + " mA"}${G[t[4]]}`).join(", ") || "nothing recognised")], on: n === pick, act: () => again("flow", n === pick ? "" : n)}))));
+    const hop = {}; for (const v of F.vias) if (on(v) && v[2] > .001 * top) { const k = `${v[5]}|${v[3]}|${v[4]}`; (hop[k] ||= [0, 0, 0, v]); hop[k][0] += v[2]; hop[k][1]++; if (v[2] > hop[k][2]) { hop[k][2] = v[2]; hop[k][3] = v; } }
+    const H = Object.values(hop).sort((a, b) => b[0] - a[0]).slice(0, 12);
+    if (H.length) out.push(el("h3", {style: "margin-top:1.4rem"}, "Between layers"), table([["Supply"], ["Direction"], ["Vias", 1], ["Total", 1], ["Busiest via", 1]], H.map(h => ({cells: [name(h[3][5]), `${layerName(h[3][3])} to ${layerName(h[3][4])}`, h[1], amps(h[0]), amps(h[2])], act: () => zoom([h[3][0], h[3][1]])}))), el("p", {class: "dim"}, "Plated part holes also join layers and are not counted here."));
+    const rows = F.tracks.filter(t => on(t) && t[6] > 1e-5).sort((a, b) => b[7] - a[7]), uniq = []; for (const t of rows) if (!uniq.some(q => q[8] === t[8] && q[4] === t[4] && Math.abs(q[6] - t[6]) < 1e-4)) uniq.push(t);
+    if (uniq.length) out.push(el("h3", {style: "margin-top:1.4rem"}, "Most crowded tracks"), table([["Supply"], ["Current", 1], ["Width", 1], ["A/mm²", 1]], uniq.slice(0, 8).map(t => ({cells: [name(t[8]), `${fmt(t[6] * 1000)} mA`, `${t[4]} mm`, fmt(t[7])], act: () => zoom([(t[0] + t[2]) / 2, (t[1] + t[3]) / 2])}))));
+  } else out.push(el("p", {class: "note", style: "margin-top:.8rem"}, "No supply could be solved, because no source or no loads were recognised."));
+  out.push(findings(of("flow"))); return out;
+}
+
+function only(k) { for (const g of document.querySelectorAll("#board .cu")) { g.style.display = k === null || +g.dataset.l === k ? "" : "none"; g.style.opacity = k === null ? "" : 1; } }
+const PLANE = {ground: ["#6aabf1", "over ground", "none"], power: ["#efc067", "over a power plane", "3 1"], none: ["#ff9a91", "no plane", "1 1.4"]};
+function layers() {
+  const D = last.data.layers, L = D.layers || [], sel = chosen.layers ?? null;
+  const out = [head("Layers", "What each copper layer does, what lies between them, and which plane carries the return current of the signals. Choose a layer to see it alone.")];
+  if (!L.length) return [...out, findings(of("layers"))];
+  /* cross-section */
+  const W = 460, h = L.map(l => Math.max(5, Math.min(14, (l.um || 35) / 7))), most = Math.max(...L.map(l => l.gap || 0), .01), d = L.slice(0, -1).map(l => 24 + 34 * Math.sqrt((l.gap || most) / most));
+  const s = svg("svg", {class: "chart stack", role: "img", "aria-label": "Cross-section of the board"}); let y = 10;
+  const choose = k => { chosen.layers = k === sel ? null : k; const p = $("panel").scrollTop; go2("layers"); $("panel").scrollTop = p; };
+  L.forEach((l, k) => {
+    const g = svg("g", {}), n = Math.round(l.copper / 100 * 20);
+    g.append(svg("rect", {x: 0, y: y - 8, width: W, height: h[k] + 16, fill: "transparent"}));
+    if (l.copper >= 95) g.append(svg("rect", {class: "cu", x: 150, y, width: 200, height: h[k]})); else for (let i = 0; i < 20; i++) if (Math.floor((i + 1) * n / 20) > Math.floor(i * n / 20)) g.append(svg("rect", {class: "cu", x: 150 + i * 10, y, width: 10.2, height: h[k]}));
+    if (k === sel) g.append(svg("rect", {class: "sel", x: 146, y: y - 4, width: 208, height: h[k] + 8}));
+    g.append(txt(0, y + h[k] / 2 + 4, l.name), txt(60, y + h[k] / 2 + 4, l.um ? `${fmt(l.um)} µm` : "? µm", "start", "sm"), txt(362, y + h[k] / 2 + 4, l.role, "start", "sm")); g.onclick = () => choose(k); s.append(g);
+    y += h[k];
+    if (k < d.length) { s.append(svg("rect", {class: "die", x: 150, y, width: 200, height: d[k]}), txt(250, y + d[k] / 2 + 4, l.gap ? `${fmt(l.gap)} mm, permittivity ${fmt(l.er)}` : "thickness not given", "middle", "sm")); y += d[k]; }
+  });
+  s.setAttribute("viewBox", `0 0 ${W} ${y + 10}`);
+  out.push(el("figure", {}, el("figcaption", {}, D.total ? `Stackup, ${fmt(D.total)} mm in total` : "Stackup"), el("p", {class: "dim"}, "Not to scale. Orange shows how much of a layer is copper."), s));
+  const part = (l, k) => l.signal ? `${Math.round(100 * l[k] / Math.max(1, l.ground + l.power + l.none))}%` : "";
+  out.push(table([["Layer"], ["Use"], ["Copper", 1], ["Signals", 1], ["Over ground", 1]], L.map((l, k) => ({cells: [l.name, l.role, `${l.copper}%`, l.signal ? `${l.signal} mm` : "", part(l, "ground")], on: k === sel, act: () => choose(k)}))));
+  if (sel !== null && L[sel].pours.length) out.push(el("p", {class: "dim", style: "margin-top:.6rem"}, `Pours on ${L[sel].name}: ` + L[sel].pours.map(p => `${p[0].split("/").pop() || "no net"} ${p[1]}%`).join(", ") + "."));
+  /* on the board */
+  map.classList.add("over"); only(sel);
+  if (sel !== null && sel === L.length - 1 && !map.classList.contains("bottom")) side("bottom"); else if (sel === 0) side("top");
+  const g = svg("g"), S = Math.max(home[2], home[3]), T = D.tracks.filter(t => sel === null || t[5] === sel);
+  for (const k of ["ground", "power", "none"]) { const by = {}; for (const t of T) if (t[6] === k) (by[t[4]] ||= []).push(`M${t[0]} ${t[1]}L${t[2]} ${t[3]}`); for (const [w, q] of Object.entries(by)) { const v = Math.max(+w, S / 500); g.append(svg("path", {class: "p", d: q.join(""), stroke: PLANE[k][0], "stroke-width": v, "stroke-dasharray": PLANE[k][2] === "none" ? "none" : PLANE[k][2].split(" ").map(z => z * v * 1.5).join(" ")})); } }
+  for (const q of D.gaps) if (sel === null || q[2] === sel) g.append(svg("circle", {cx: q[0], cy: q[1], r: S / 90, fill: "none", stroke: "#fff", "stroke-width": S / 500}));
+  $("over").append(g);
+  $("legend").hidden = false; $("legend").replaceChildren(el("strong", {}, sel === null ? "Signals on all layers" : `Signals on ${L[sel].name}`), ...Object.values(PLANE).map(p => el("p", {}, el("span", {class: "key", style: p[2] === "none" ? `background:${p[0]}` : `background:repeating-linear-gradient(90deg,${p[0]} 0 5px,transparent 5px 8px)`}), p[1])), D.gaps.length ? el("p", {}, "White circle: crosses a gap") : "", sel === null ? "" : el("button", {onclick: () => choose(sel), style: "margin-top:.5rem"}, "Show all layers"));
+  hover((x, y) => { const t = T.find(t => { const dx = t[2] - t[0], dy = t[3] - t[1], u = Math.max(0, Math.min(1, ((x - t[0]) * dx + (y - t[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - t[0] - u * dx, y - t[1] - u * dy) < t[4] / 2 + S / 500; }); return t ? `${t[7]}\n${layerName(t[5])}, ${PLANE[t[6]][1]}` : ""; });
+  out.push(findings(of("layers"))); return out;
+}
+
+/* part labels */
+function labels() {
+  const P = last.data.parts; if (!P.length) return null;
+  const need = P.filter(p => !p.mpn && !p.socket), msg = el("p", {role: "status", style: "margin-top:.5rem"}), form = el("form", {id: "labels"});
+  const show = [...need, ...P.filter(p => !need.includes(p))], few = chosen.all || show.length <= 12 ? show : show.slice(0, Math.max(12, need.length));
+  form.append(el("table", {}, el("thead", {}, el("tr", {}, ...["Part", "Part number", "Peak mA"].map(t => el("th", {}, t)))), el("tbody", {}, ...few.map(p => {
+    const n = el("input", {type: "text", maxLength: 60, value: p.mpn, placeholder: "Type it", "aria-label": `Part number of ${p.ref}`}), a = el("input", {type: "number", min: 0, step: "any", value: p.ma ?? "", placeholder: p.asks ? "not known" : "", "aria-label": `Peak current of ${p.ref} in mA`});
+    n.dataset.ref = a.dataset.ref = p.ref; n.dataset.k = "mpn"; a.dataset.k = "ma"; n.dataset.was = n.value; a.dataset.was = a.value; n.dataset.typed = p.from === "your label" ? 1 : "";
+    return el("tr", {}, el("td", {}, el("button", {class: "text", type: "button", onclick: () => zoom(p.at)}, p.ref), el("div", {class: "dim", style: "font-size:.8rem"}, p.socket ? "socket" : p.package)), el("td", {}, p.socket ? el("span", {class: "dim"}, "What it feeds is off the board") : n, p.socket ? null : el("div", {class: "dim", style: "font-size:.8rem"}, !p.mpn ? "Not identified" : p.built_in ? `Datasheet limits built in` : `From ${p.from}. Limits not built in`)), el("td", {style: "width:6.5rem"}, a));
+  }))));
+  if (few.length < show.length) form.append(el("button", {type: "button", class: "text", onclick: () => { chosen.all = true; go2("parts"); }}, `Show all ${show.length}`));
+  form.append(el("div", {class: "row", style: "margin-top:.8rem"}, el("button", {class: "main", type: "submit"}, "Save and check again"), el("button", {type: "button", onclick: () => $("bom").click()}, "Add a BOM")), msg);
+  form.onsubmit = async e => {
+    e.preventDefault(); const rows = {}, all = [...form.querySelectorAll("input")];
+    for (const i of all) if (i.value !== i.dataset.was || i.validity.badInput) for (const o of all.filter(o => o.dataset.ref === i.dataset.ref)) (rows[i.dataset.ref] ||= {})[o.dataset.k] = o.validity.badInput ? "x" : o.dataset.k === "mpn" && o.value === o.dataset.was && !o.dataset.typed ? "" : o.value.trim();
+    if (!Object.keys(rows).length) return msg.textContent = "Nothing was changed.";
+    try { await call("/api/labels", {rows}); check(); } catch (x) { msg.className = "error"; msg.textContent = x.message; }
+  };
+  return el("div", {}, need.length ? el("p", {class: "note", style: "margin-top:.8rem"}, `${need.length} of ${P.filter(p => !p.socket).length} chips are not identified. Copy the part number from the order, the package or the datasheet.`) : null, form);
+}
+
+function heat() {
+  const h = last.data.heat, out = [head("Heat map", "Where temperature builds up, from the estimated heat of each part and the loss in the copper, in still air.")];
+  if (h) {
+    map.classList.add("over");
+    const face = map.classList.contains("bottom") ? h.bottom : h.top, g = svg("g"), span = Math.max(h.max - h.min, 1), cols = {};
+    face.forEach((r, j) => r.forEach((t, i) => { if (t !== null) { const c = ramp("heat", (t - h.min) / span); cols[c] = (cols[c] || "") + `M${(h.x0 + i * h.h).toFixed(2)} ${(h.y0 + j * h.h).toFixed(2)}h${(h.h * 1.03).toFixed(2)}v${(h.h * 1.03).toFixed(2)}h${(-h.h * 1.03).toFixed(2)}z`; } }));
+    for (const [c, d] of Object.entries(cols)) g.append(svg("path", {d, fill: c, opacity: .88}));
+    $("over").append(g); for (const p of h.parts.slice(0, 6)) label(p.at, `${p.ref} ${fmt(p.c)}°`);
+    legend("Board surface", "heat", `${fmt(h.min)} °C`, `${fmt(h.max)} °C`);
+    hover((x, y) => { const t = (face[Math.floor((y - h.y0) / h.h)] || [])[Math.floor((x - h.x0) / h.h)]; return t === null || t === undefined ? "" : `${fmt(t)} °C`; });
+    if (h.parts.length) out.push(el("h3", {style: "margin-top:1.2rem"}, "What causes it"), table([["Part"], ["Heat", 1], ["Reaches", 1], ["Why"]], h.parts.slice(0, 12).map(p => ({cells: [`${p.ref} ${p.what}`, `${fmt(p.watts * 1000)} mW`, `${fmt(p.c)} °C`, p.why], act: () => zoom(p.at)}))), el("p", {class: "dim"}, "Package temperatures. Against 19 published measurements this model was off by 17% on average and mostly read low, so leave margin."));
+  }
+  out.push(findings(of("heat"))); return out;
+}
+function making() { return [head("Manufacturing", `${last.maker}'s limits and your design's own rules. Choose another manufacturer on the left, or enter your own limits.`), findings(of("making"))]; }
+function wiring() { return [head("Circuit and parts", "What each chip is, and whether the circuit around it respects its datasheet."), labels(), findings(of("parts"))]; }
+function facts() {
+  const G = {known: "known", typical: "upper limit", assumed: "an estimate", unknown: "a placeholder"};
+  return [head("What it is based on", "Everything here was worked out from the design. A result that rests on an estimate or a placeholder can neither pass nor fail. Part numbers replace them with facts."),
+    table([["Item"], ["Value"], ["Based on"]], last.facts.map(f => ({cells: [f.what, f.value, `${f.why} (${G[f.grade] || f.grade})`]})))];
+}
+
+/* charts */
+function chart(o) {
+  const W = 460, H = 190, L = 44, R = 12, T = 18, B = 34, ys = o.lines.flatMap(l => l.y).filter(v => v !== null && isFinite(v)), lx = o.logx ? Math.log10 : v => v, ly = o.logy ? v => Math.log10(Math.max(v, 1e-6)) : v => v;
+  const x0 = lx(o.x[0]), x1 = lx(o.x[o.x.length - 1]) || 1, lim = o.limit ? [o.limit[0]] : [], y0 = ly(o.y0 ?? Math.min(...ys, ...lim) * (o.logy ? .7 : 1)), y1 = ly(o.y1 ?? Math.max(...ys, ...lim) * (o.logy ? 1.4 : 1.05));
+  const X = v => L + (W - L - R) * (lx(v) - x0) / (x1 - x0 || 1), Y = v => T + (H - T - B) * (1 - (Math.max(y0, Math.min(y1, ly(v))) - y0) / (y1 - y0 || 1));
+  const s = svg("svg", {class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": o.title});
+  const ticks = (a, b, log) => { if (log) { const t = []; for (let k = Math.ceil(a - 1e-9); k <= b + 1e-9; k++) t.push(10 ** k); return t; } const st = 10 ** Math.floor(Math.log10((b - a) / 3 || 1)), q = [1, 2, 5, 10].map(m => m * st).find(m => (b - a) / m <= 5) || st, t = []; for (let v = Math.ceil(a / q) * q; v <= b + 1e-9; v += q) t.push(+v.toPrecision(6)); return t; };
+  for (const v of ticks(y0, y1, o.logy)) s.append(svg("line", {class: "g", x1: L, x2: W - R, y1: Y(v), y2: Y(v)}), txt(L - 6, Y(v) + 4, fmt(v), "end"));
+  for (const v of ticks(x0, x1, o.logx)) s.append(txt(X(v), H - B + 14, fmt(v), "middle"));
+  s.append(svg("line", {class: "ax", x1: L, x2: W - R, y1: H - B, y2: H - B}), txt((L + W - R) / 2, H - 4, o.xl, "middle"), txt(L, 10, o.yl));
+  if (o.limit) s.append(svg("line", {class: "lim", x1: L, x2: W - R, y1: Y(o.limit[0]), y2: Y(o.limit[0])}), txt(W - R, Y(o.limit[0]) - 5, o.limit[1], "end", "lab"));
+  if (o.mark && lx(o.mark[0]) >= x0 && lx(o.mark[0]) <= x1) s.append(svg("line", {class: "cur", x1: X(o.mark[0]), x2: X(o.mark[0]), y1: T, y2: H - B}), txt(X(o.mark[0]) + 4, T + 8, o.mark[1], "start", "lab"));
+  o.lines.forEach((l, k) => s.append(svg("path", {class: "l", stroke: COLORS["s" + (k + 1)], d: l.y.map((v, i) => (i ? "L" : "M") + X(o.x[i]).toFixed(1) + " " + Y(v).toFixed(1)).join("")})));
+  const cur = svg("line", {class: "cur", y1: T, y2: H - B, visibility: "hidden"}); s.append(cur);
+  s.addEventListener("mousemove", e => {
+    const b = s.getBoundingClientRect(), px = (e.clientX - b.left) * W / b.width; let i = 0;
+    for (let k = 0; k < o.x.length; k++) if (Math.abs(X(o.x[k]) - px) < Math.abs(X(o.x[i]) - px)) i = k;
+    cur.setAttribute("x1", X(o.x[i])); cur.setAttribute("x2", X(o.x[i])); cur.setAttribute("visibility", "visible");
+    tip(e, `${fmt(o.x[i])} ${o.xl}\n` + o.lines.map(l => `${l.name} ${fmt(l.y[i])} ${o.yl}`).join("\n"));
+  });
+  s.addEventListener("mouseleave", () => { cur.setAttribute("visibility", "hidden"); $("tip").hidden = true; });
+  const key = o.lines.length > 1 ? el("p", {class: "row", style: "font-size:.88rem"}, ...o.lines.map((l, k) => el("span", {}, el("span", {style: `display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px;background:${COLORS["s" + (k + 1)]}`}), l.name))) : null;
+  return el("figure", {}, el("figcaption", {}, o.title), el("p", {class: "dim"}, o.note), key, s);
+}
+function tip(e, t) { const b = $("tip"); b.hidden = !t; b.textContent = t; b.style.left = Math.min(innerWidth - 230, e.clientX + 14) + "px"; b.style.top = Math.min(innerHeight - 80, e.clientY + 14) + "px"; }
+function hover(f) { map.onmousemove = e => { if (grip) return; const [x, y] = at(e); tip(e, f(x, y)); }; map.onmouseleave = () => $("tip").hidden = true; }
+
+/* on the drawing */
+function path(P, nets) {
+  map.classList.add("over");
+  const w = Math.max(.25, Math.max(home[2], home[3]) / 260), g = svg("g");
+  for (const p of P) g.append(svg("path", {class: "p", d: `M${p[0]} ${p[1]}L${p[2]} ${p[3]}`, stroke: "#6aabf1", "stroke-width": w, "stroke-dasharray": p[4] === 0 ? "none" : `${w * 2.5} ${w * 1.6}`}));
+  $("over").append(g); $("legend").hidden = false;
+  $("legend").replaceChildren(el("strong", {}, nets.map(n => n.split("/").pop()).join(" and ")), el("div", {}, el("span", {}, "Solid: top. Dashed: other layers.")));
+}
+function label(xy, t) { const e = svg("text", {x: xy[0], y: xy[1], "font-size": Math.max(home[2], home[3]) / 42}); e.textContent = t; $("over").append(e); }
+function spot(xy, t) { const r = Math.max(home[2], home[3]) / 40; $("over").append(svg("circle", {cx: xy[0], cy: xy[1], r, fill: "none", stroke: "#6aabf1", "stroke-width": r / 7})); label([xy[0], xy[1] - r * 1.4], t); }
+function marks(on) {
+  const size = Math.max(home[2], home[3]) / 45, cs = !last ? [] : tab === "overview" ? last.checks : of(tab);
+  $("marks").replaceChildren(...cs.filter(c => c.xy && (c === on || (!on && c.verdict === "FAIL"))).map(c => {
+    const g = svg("g", {class: {FAIL: "bad", INCONCLUSIVE: "unsure"}[c.verdict] || "ok"});
+    for (let k = 0; k < 2; k++) g.append(svg("circle", {cx: c.xy[0], cy: c.xy[1], r: on ? size / 2 : size}));
+    return g;
+  }));
+}
+function zoom(xy) { const w = Math.max(home[2], home[3]) / 4; move([xy[0] - w / 2, xy[1] - w / 2, w, w]); }
+function go(c) {
+  if (/B\.Cu|Bottom/.test(c.where + c.name)) side("bottom"); else if (/F\.Cu|Top/.test(c.where + c.name)) side("top");
+  marks(c); zoom(c.xy);
+}
+async function act(path) {
+  $("did").textContent = "Choose a place in the window that opened.";
+  try {
+    let r = await call(path, {});
+    if (r.cancelled) return $("did").textContent = "";
+    if (path === "/api/export") r = await wait(s => $("did").textContent = s);
+    const bad = (r.checks || []).filter(c => c.verdict === "FAIL");
+    $("did").textContent = bad.length ? "Some files are missing: " + bad.map(c => c.note).join(" ") : "Saved to " + r.saved + (path === "/api/export" ? ". Look at the Gerbers before you order." : "");
+  } catch (e) { $("did").textContent = e.message; }
+}
+
+/* drawing */
+const map = $("map");
+function move(v) { view = v; map.setAttribute("viewBox", v.map(x => +x.toFixed(3)).join(" ")); }
+function fit() { if (home) move([...home]); }
+const press = (id, on) => $(id).setAttribute("aria-pressed", on);
+function side(s) { map.classList.toggle("bottom", s === "bottom"); press("top", s === "top"); press("bottom", s === "bottom"); }
+for (const k of ["top", "bottom"]) $(k).onclick = () => { side(k); if (last && (tab === "heat" || tab === "flow")) { const y = $("panel").scrollTop; go2(tab); $("panel").scrollTop = y; } };
+$("fit").onclick = () => { fit(); if (last) { marks(null); document.querySelectorAll(".find.on").forEach(x => x.classList.remove("on")); } };
+const at = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(map.getScreenCTM().inverse()); return [p.x, p.y]; };
+map.addEventListener("wheel", e => {
+  e.preventDefault(); if (!view) return;
+  const k = Math.exp(Math.max(-1, Math.min(1, e.deltaY / 400))), [x, y] = at(e);
+  if (view[2] * k > home[2] * 4 || view[2] * k < 0.5) return;
+  move([x - (x - view[0]) * k, y - (y - view[1]) * k, view[2] * k, view[3] * k]);
+}, {passive: false});
+let grip = null;
+map.addEventListener("pointerdown", e => { grip = at(e); map.setPointerCapture(e.pointerId); map.classList.add("drag"); });
+map.addEventListener("pointermove", e => { if (!grip) return; const p = at(e); move([view[0] + grip[0] - p[0], view[1] + grip[1] - p[1], view[2], view[3]]); });
+for (const t of ["pointerup", "pointercancel"]) map.addEventListener(t, () => { grip = null; map.classList.remove("drag"); });
+</script>
+</body>
+</html>

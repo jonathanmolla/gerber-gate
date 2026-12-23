@@ -1,0 +1,296 @@
+"""What each part is, and whether the circuit around it respects its datasheet.
+
+LIBRARY holds only figures read in the maker's own document. references/rules.md names the document and page of each entry.
+A part that is not in it is reported as not checked; nothing is assumed about it.
+"""
+import json
+import math
+import os
+import re
+from pathlib import Path
+
+from .checks import FAIL, INCONCLUSIVE, NOT_CHECKED, PASS, Check
+from .gates.common import PART_NUMBER
+from .network import value
+
+KNOWN, TYPICAL, ASSUMED, UNKNOWN = "known", "typical", "assumed", "unknown"
+
+# volts: operating range of the supply pins named in 'pins'. ma: peak supply current. most: absolute limit of the current into the supply pins, so the real
+# current is below it. needs: what the supply must be able to deliver. decouple: the maker asks for 100 nF at each supply pin.
+ESP = {"pins": r"^(3v3|vdd\w*|vcc)$", "needs": 500, "decouple": True, "keepout": True}
+STM = {"pins": r"^vdd(_?\d+|a)?$", "decouple": True}
+LIBRARY = [
+    ("ESP32-S3", r"ESP32-?S3", {**ESP, "volts": (3.0, 3.6), "ma": 355}),
+    ("ESP32-C6", r"ESP32-?C6", {**ESP, "volts": (3.0, 3.6), "ma": 354}),
+    ("ESP32-C3", r"ESP32-?C3", {**ESP, "volts": (3.0, 3.6), "ma": 335, "needs": None}),
+    ("ESP32", r"ESP32(?!-?[SCHP]\d)", {**ESP, "volts": (2.3, 3.6), "ma": 500}),
+    ("STM32F405/407", r"STM32F40[57]", {**STM, "volts": (1.8, 3.6), "most": 240}),
+    ("STM32F103", r"STM32F103", {**STM, "volts": (2.0, 3.6), "most": 150}),
+    ("STM32G071", r"STM32G071", {**STM, "volts": (1.7, 3.6), "most": 100}),
+    ("STM32H743", r"STM32H743", {**STM, "volts": (1.62, 3.6), "most": 620}),
+    ("RP2040", r"RP2040", {"pins": r"^(iovdd|vreg_vin|adc_avdd)\w*$", "volts": (1.62, 3.63), "decouple": True}),
+    ("ATmega328P", r"ATMEGA328P", {"pins": r"^a?vcc\w*$", "volts": (None, 5.5), "most": 200}),
+    ("MCP73833/4", r"MCP7383[34]", {"pins": r"^vdd\w*$", "volts": (3.75, 6.0), "charge": (1.0, 20.0), "cin": 1e-6, "cout": lambda ma: 1e-6 if ma <= 250 else 4.7e-6, "trickle": 0.64}),
+    ("MCP73831/2", r"MCP7383[12]", {"pins": r"^vdd\w*$", "volts": (3.75, 6.0), "charge": (2.0, 67.0), "cin": 4.7e-6, "cout": lambda ma: 4.7e-6, "trickle": 0.64}),
+    ("TPS7A20", r"TPS7A20", {"pins": r"^(v?in)$", "volts": (1.6, 6.0), "out_ma": 300, "drop": 0.145, "cin": 1e-6, "cout": lambda ma: 1e-6, "vout": r"TPS7A20(\d)(\d)"}),
+    ("LM1117", r"LM1117", {"pins": r"^(v?in|vi)$", "volts": (None, 15.0), "out_ma": 800, "drop": 1.2, "cout": lambda ma: 10e-6}),
+    ("AP2112", r"AP2112", {"pins": r"^(v?in|vi)$", "volts": (2.5, 6.0), "out_ma": 600, "drop": 0.4, "cin": 1e-6, "cout": lambda ma: 1e-6}),
+]
+
+NOT_ACTIVE = {"R", "RN", "RV", "C", "L", "FB", "F", "NT", "LD", "RR", "RA", "RP", "BUS", "J", "P", "CN", "CON", "X", "Y", "JP", "SW", "S", "K", "TP", "H", "MH", "FID", "BT", "BAT", "LOGO", "G", "MP", "SJ", "SB", "ANT", "AE", "E", "TB", "USB", "LED", "SP", "LS", "MK", "XTAL", "TH", "RT", "NTC", "TC"}
+PLAIN = r"(~|v|ic|u|mcu|chip|device|part|value|unknown|tbd|\?+|led\w*|conn\w*|header\w*|module|sensor|regulator|ldo|buck|opamp|npn|pnp|[np]mos\w*|mosfet|diode|transistor|usb\w*|sot-?\d+\w*|soic\w*|qfn\w*|dfn\w*|q?fp\w*)[\d_]*"
+
+
+def is_part_number(text):
+    """Whether a text can be looked up: letters and digits together, and not a value such as 100n or a word such as LED."""
+    t = (text or "").strip()
+    return bool(re.search(r"\d{2}|\d[A-Za-z]|[A-Za-z]\d", t) and len(re.findall(r"[A-Za-z]", t)) >= 2 and len(re.sub(r"\W", "", t)) >= 5) and not re.fullmatch(PLAIN, t, re.I) \
+        and not re.fullmatch(r"\d+(\.\d+)?\s?[pnumkMµR]?(F|H|Hz|V|A|ohms?|Ω)?(\W.*)?", t)
+
+
+def number_of(info, row, label):
+    """(part number, where it was found) from a typed label, the BOM, the part's fields or its value."""
+    if label and label.get("mpn"):
+        return label["mpn"], "your label"
+    squash = lambda k: "".join(c for c in str(k).lower() if c.isalnum())
+    for src, why in ((row, "the parts list"), (info["props"], "the part's own fields")):
+        for k, v in src.items():
+            if squash(k) in PART_NUMBER and str(v).strip() not in ("", "~", "-", "?", "n/a", "N/A"):
+                return str(v).strip(), why
+    for v, why in ((next((v for k, v in row.items() if squash(k) in ("value", "comment")), ""), "the parts list"), (info["props"].get("Value", ""), "its value")):
+        if is_part_number(v):
+            return v.strip(), why
+    return "", ""
+
+
+def active(ref, info):
+    """Parts whose behaviour depends on which one it is."""
+    m = re.match(r"[A-Za-z]+", ref)
+    p = m[0].upper() if m else ""
+    n = len(info["pins"])
+    return bool(p) and n > 1 and p not in NOT_ACTIVE and (p != "D" or n > 2)
+
+
+def library(text):
+    return next(((name, d) for name, pat, d in LIBRARY if re.search(r"(?<![A-Z0-9])" + pat, text, re.I)), (None, None))
+
+
+# ------------------------------------------------------------ labels typed in the app
+
+def store():
+    return Path(os.environ.get("PCBVERIFY_HOME") or Path.home() / ".pcbverify") / "labels.json"
+
+
+def _all():
+    try:
+        d = json.loads(store().read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def labels(board, name):
+    """What was typed for this board before. A label only counts while the part still has the same footprint."""
+    rows = _all().get(name, {})
+    return {r: {k: x[k] for k in ("mpn", "ma") if k in x} for r, x in rows.items() if r in board.info and board.info[r]["lib"] == x.get("lib")} if isinstance(rows, dict) else {}
+
+
+def save(board, name, typed):
+    """Keeps {ref: {mpn, ma}}. An empty row removes its label."""
+    all_, mine = _all(), {r: {**x, "lib": board.info[r]["lib"]} for r, x in labels(board, name).items()}
+    for r, x in typed.items():
+        if r not in board.info:
+            raise ValueError(f"{r} is not on this board.")
+        mpn, ma = str(x.get("mpn") or "").strip(), x.get("ma")
+        if mpn and (len(mpn) > 60 or not re.fullmatch(r"[\w .,/+()#-]+", mpn)):
+            raise ValueError(f"{r}: a part number has letters, digits and simple marks only.")
+        if mpn and not is_part_number(mpn) and not re.fullmatch(r"(?=(?:\D*\d){4})[\w.,/+()#-]{5,}", mpn):      # typed on purpose, so 28C256-15 or 628128 will do
+            raise ValueError(f"{r}: {mpn} is not a part number that can be looked up. Copy it from the part's label or order.")
+        row = {"mpn": mpn} if mpn else {}
+        if ma not in (None, ""):
+            try:
+                ma = float(ma)
+            except (TypeError, ValueError):
+                raise ValueError(f"{r}: the current must be a number in mA.") from None
+            if not 0 <= ma <= 100_000:
+                raise ValueError(f"{r}: the current must be between 0 and 100000 mA.")
+            row["ma"] = ma
+        mine.pop(r, None)
+        if row:
+            mine[r] = {**row, "lib": board.info[r]["lib"]}
+    all_[name] = mine
+    store().parent.mkdir(parents=True, exist_ok=True)
+    store().write_text(json.dumps(all_, indent=1), encoding="utf-8")
+    return labels(board, name)
+
+
+# ------------------------------------------------------------ checks
+
+natural = lambda s: [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in re.split(r"(\d+)", s) if x]
+
+
+def table(f):
+    """Every active part for the page: what it is, where that was found and whether its datasheet is built in."""
+    out = []
+    for r in sorted((r for r in f.b.info if active(r, f.b.info[r]) and f.fitted(r)), key=natural):
+        amps = [l for x in f.rails.values() for k, l in x["loads"].items() if k == r]
+        out.append({"ref": r, "mpn": f.name[r], "from": f.name_from[r], "value": f.b.parts.get(r, ""), "package": f.b.info[r]["lib"].split(":")[-1], "pins": len(f.pins(r)), "built_in": library(f.name[r])[0] or "",
+                    "ma": f.labels.get(r, {}).get("ma"), "asks": any(l["grade"] in (UNKNOWN, ASSUMED) for l in amps) and r not in f.regs, "at": [round(v, 2) for v in f.b.info[r]["at"]]})
+    for r in sorted({k for x in f.rails.values() for k, l in x["loads"].items() if not active(k, f.b.info[k])}, key=natural):      # sockets that feed something off the board
+        out.append({"ref": r, "mpn": "", "from": "", "value": f.b.parts.get(r, ""), "package": f.b.info[r]["lib"].split(":")[-1], "pins": len(f.pins(r)), "built_in": "", "socket": True, "ma": f.labels.get(r, {}).get("ma"),
+                    "asks": any(x["loads"][r]["grade"] in (UNKNOWN, ASSUMED) for x in f.rails.values() if r in x["loads"]), "at": [round(v, 2) for v in f.b.info[r]["at"]]})
+    return out
+
+
+def missing(f):
+    return [r for r in f.b.info if active(r, f.b.info[r]) and f.fitted(r) and not f.name[r]]
+
+
+def identity(f):
+    out, rows = [], [r for r in table(f) if not r.get("socket")]
+    un = [r["ref"] for r in rows if not r["mpn"]]
+    if un:
+        out.append(Check("circuit", f"{len(un)} of {len(rows)} chips are not identified", INCONCLUSIVE, where=", ".join(un[:12]) + (f" and {len(un) - 12} more" if len(un) > 12 else ""), xy=tuple(f.b.info[un[0]]["at"]),
+                         note="Without a part number nobody can tell whether the circuit around a chip is right, so nothing that depends on these is marked as passed.", fix="Add a BOM with part numbers, or type them under Circuit and parts."))
+    elif rows:
+        out.append(Check("circuit", "Every chip is identified", PASS, note=f"{len(rows)} parts have a part number."))
+    blank = sorted((r for r in f.b.info if re.match(r"[RCL]\d", r) and f.fitted(r) and value(f.b.parts.get(r, ""))[1] is None and value(next((v for k, v in f.bom.get(r, {}).items() if k in ("value", "comment")), ""))[1] is None and not f.name[r]), key=natural)
+    if blank:
+        out.append(Check("circuit", f"{len(blank)} resistors, capacitors or inductors have no value", INCONCLUSIVE, where=", ".join(blank[:12]), note="Their effect on the circuit cannot be worked out.", fix="Give each a value such as 100n or 4k7."))
+    rest = [r["ref"] for r in rows if r["mpn"] and not r["built_in"]]
+    if rest:
+        out.append(Check("circuit", f"{len(rest)} identified chips not checked against their datasheets", NOT_CHECKED, where=", ".join(rest[:12]) + (f" and {len(rest) - 12} more" if len(rest) > 12 else ""),
+                         note="Their part numbers are known, but their limits are not built in. Compare supply voltage, capacitors and connections with each datasheet."))
+    return out
+
+
+def _caps(f, net):
+    from .pdn import caps
+    return caps(f, net)
+
+
+def _to_ground(f, net, skip):
+    """Resistors from a net to ground: [(ref, ohms)]."""
+    out = []
+    for p in f.by_net.get(net, []):
+        if re.match(r"R\d", p.ref) and p.ref != skip and f.fitted(p.ref) and any(q.ref == p.ref and q.net in f.ground for q in f.b.pads):
+            k, v = value(f.b.parts.get(p.ref, ""))
+            if v is not None and k in ("R", None):
+                out.append((p.ref, v))
+    return out
+
+
+def charge_current(f, ref):
+    """(mA, resistor) that a charger's PROG resistor sets, 1000 V / R. None if it cannot be read."""
+    d = library(f.name[ref])[1]
+    pin = f.pin(ref, r"^prog\w*$")
+    if not d or "charge" not in d or not pin:
+        return None
+    r = _to_ground(f, pin[1], ref)
+    return (1e6 / r[0][1], r[0]) if len(r) == 1 and r[0][1] > 0 else None
+
+
+def circuit(f):
+    """The circuit against the datasheet figures in LIBRARY, and a few rules that hold for any part."""
+    out = identity(f)
+    add = lambda name, v, **k: out.append(Check("circuit", name, v, **k))
+    short = lambda n: n.rsplit("/", 1)[-1]
+    for ref in sorted(f.b.info, key=natural):
+        if not f.fitted(ref) or not active(ref, f.b.info[ref]):
+            continue
+        d, at = library(f.name[ref])[1], tuple(f.b.info[ref]["at"])
+        if not d:
+            continue
+        # supply voltage
+        lo, hi = d["volts"]
+        for net in dict.fromkeys(n for n, name in f.pins(ref).values() if n and re.search(d["pins"], name, re.I)):
+            r = f.rails.get(net)
+            if net in f.ground or not r or not r["volts"]:
+                add(f"{ref}: supply voltage", NOT_CHECKED, xy=at, where=short(net), note="The voltage of this supply is not written in the design.", fix="Name the net after its voltage, such as +3V3.")
+                continue
+            v = r["volts"]
+            bad = v > hi + 1e-6 or lo is not None and v < lo - 1e-6
+            say = f"It works from {lo:g} to {hi:g} V." if lo is not None else f"It takes at most {hi:g} V."
+            add(f"{ref}: supply voltage", (FAIL if r["grade"] == KNOWN else INCONCLUSIVE) if bad else PASS, value=v, limit=hi, unit="V", xy=at, where=short(net), note=say, fix="" if not bad else "Use a supply inside that range.")
+        reg = f.regs.get(ref)
+        # charger
+        ma = None
+        if "charge" in d:
+            got = charge_current(f, ref)
+            if got:
+                ma, (rr, ohm) = got
+                a, b = d["charge"]
+                ok = a <= ohm / 1000 <= b
+                add(f"{ref}: charge current", PASS if ok else FAIL, value=ma, unit="mA", xy=at, where=rr, note=f"Set by {rr}, {ohm / 1000:g} kohm. " + ("Check that the cell may be charged this fast; its datasheet is not part of the design." if ok else f"This charger needs {a:g} to {b:g} kohm."), fix="" if ok else f"Choose {rr} between {a:g} and {b:g} kohm.")
+            else:
+                add(f"{ref}: charge current", INCONCLUSIVE, xy=at, note="No single resistor from its PROG pin to ground was found, so the charge current is unknown.")
+        # capacitors its datasheet requires
+        if reg:
+            for key, net, side in (("cin", reg["in"], "input"), ("cout", reg["out"], "output")):
+                need = d.get(key)
+                need = need(ma or 0) if callable(need) else need
+                if not need or not net or key == "cout" and "charge" in d and ma is None:
+                    continue
+                cs = _caps(f, net)
+                have = sum(c[1] for c in cs)
+                add(f"{ref}: {side} capacitance", PASS if have >= 0.99 * need else FAIL, value=have * 1e6, unit="µF", xy=at, where=", ".join(c[0] for c in cs[:6]), note=f"Its datasheet asks for at least {need * 1e6:g} µF.", fix="" if have >= 0.99 * need else f"Fit at least {need * 1e6:g} µF next to it.")
+        # linear regulator: load and headroom
+        if reg and "out_ma" in d:
+            rail = f.rails.get(reg["out"], {})
+            loads = rail.get("loads", {})
+            sure = loads and all(l["grade"] in (KNOWN, TYPICAL) for l in loads.values())
+            most = 1000 * sum(l["amps"] for l in loads.values())
+            if loads:
+                add(f"{ref}: load on its output", (PASS if most <= d["out_ma"] else FAIL if all(l["grade"] == KNOWN for l in loads.values()) else INCONCLUSIVE) if sure else NOT_CHECKED if most <= d["out_ma"] else INCONCLUSIVE, value=most, limit=d["out_ma"], unit="mA", xy=at,
+                    note="Peak currents of the parts it feeds, added up." + ("" if sure else " Some of them are estimates or unknown, so this is not confirmed."), fix="" if most <= d["out_ma"] else "Use a regulator that can deliver more.")
+            src, vo = f.rails.get(reg["in"]), rail.get("volts")
+            if src and src["volts"] and vo:
+                floor = vo + d["drop"]
+                if "lithium" in src["why"]:
+                    add(f"{ref}: headroom on battery", INCONCLUSIVE, value=floor, unit="V", xy=at, note=f"At full load it holds {vo:g} V only while the cell is above this. An emptier cell gives less than {vo:g} V.", fix="Make sure the parts it feeds still work then, or stop discharging at this voltage.")
+                else:
+                    add(f"{ref}: headroom", PASS if src["volts"] >= floor else FAIL if src["volts"] <= vo and src["grade"] == KNOWN else INCONCLUSIVE, value=src["volts"], unit="V", xy=at, note=f"It needs {floor:.3g} V at full load to hold {vo:g} V.", fix="" if src["volts"] >= floor else "Raise its input, or use a part with less dropout.")
+        # what the supply must be able to deliver
+        if d.get("needs"):
+            for net, r in f.rails.items():
+                if ref in r["loads"] and r["reg"]:
+                    can = library(f.name[r["reg"]])[1]
+                    if can and "out_ma" in can:
+                        ok = can["out_ma"] >= d["needs"]
+                        add(f"{ref}: strength of its supply", PASS if ok else INCONCLUSIVE, value=can["out_ma"], unit="mA", xy=at, where=r["reg"], note=f"Its maker asks for a supply of at least {d['needs']} mA.", fix="" if ok else "Use a stronger regulator.")
+                    else:
+                        add(f"{ref}: strength of its supply", NOT_CHECKED, xy=at, where=r["reg"], note=f"Its maker asks for a supply of at least {d['needs']} mA. The limit of {r['reg']} is not built in.")
+    # capacitors with a written voltage rating
+    for net, r in f.rails.items():
+        if r["volts"] and r["grade"] == KNOWN:
+            for c, *_ in _caps(f, net):
+                text = " ".join([f.b.parts.get(c, ""), *(str(v) for k, v in {**f.b.info[c]["props"], **f.bom.get(c, {})}.items() if re.search(r"volt|rating", k, re.I))])
+                m = re.search(r"(?<![\d.])(\d+(?:\.\d+)?)\s?V(?![A-Za-z0-9])", text)
+                if m and float(m[1]) < r["volts"]:
+                    add(f"{c}: voltage rating", FAIL, value=r["volts"], limit=float(m[1]), unit="V", xy=tuple(f.b.info[c]["at"]), where=short(net), note="The supply is above the voltage this capacitor is rated for.", fix="Choose a higher rating.")
+    out += usb_c(f)
+    return out
+
+
+def usb_c(f):
+    """A USB-C socket that takes power needs 5.1 kohm from each CC pin to ground, or a chip that does it."""
+    out = []
+    for ref in f.b.info:
+        cc = {n: net for net, n in ((net, name.upper()) for net, name in f.pins(ref).values()) if re.fullmatch(r"CC[12]", n)}
+        if not re.match(r"(J|P|X|CN|CON|USB)\d", ref) or len(cc) < 2 or not f.fitted(ref):
+            continue
+        at = tuple(f.b.info[ref]["at"])
+        if len(set(cc.values())) == 1 and next(iter(cc.values())):
+            out.append(Check("circuit", f"{ref}: USB-C CC pins", INCONCLUSIVE, xy=at, note="Both CC pins share one net. Each needs its own resistor, or some cables get no power.", fix="Give CC1 and CC2 a 5.1 kohm resistor each."))
+            continue
+        for n, net in sorted(cc.items()):
+            others = {p.ref for p in f.by_net.get(net, []) if p.ref != ref} if net else set()
+            r = _to_ground(f, net, ref) if net else []
+            if any(re.match(r"(U|IC|M|A)\d", o) for o in others):
+                continue                                           # a chip handles it
+            if r:
+                ok = any(5100 * 0.8 <= v <= 5100 * 1.2 for _, v in r)
+                out.append(Check("circuit", f"{ref}: resistor on {n}", PASS if ok else INCONCLUSIVE, value=r[0][1] / 1000, unit="kohm", xy=at, where=r[0][0], note="A device that takes power needs 5.1 kohm, within 20%.", fix="" if ok else "Fit 5.1 kohm if this socket is meant to take power."))
+            else:
+                out.append(Check("circuit", f"{ref}: nothing on {n}", INCONCLUSIVE, xy=at, note="Without 5.1 kohm to ground on each CC pin, a USB-C charger gives this board no power.", fix=f"Add 5.1 kohm from {n} to ground, unless this board is the one that supplies power."))
+    return out

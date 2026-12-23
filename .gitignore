@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# A private board design used for trying the app; kept on this computer only
+charging-board/
