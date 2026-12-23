@@ -240,3 +240,13 @@ Inside, 3 A, 10 mm, 5 V: 0.17, None, 4.08. `track_ohms(10, 0.26, 0.035)` = 0.018
 5. Task 10: "about 100 cases" and "fewer than 60: stop" can't be met with these boards. The owner chooses between more supplies and a smaller target (section 2).
 6. Harmful strips have long-track rises of several hundred °C. That means "far over the limit". Never print it as a temperature.
 7. Limit of the evidence: IPC-2221 ignores nearby copper, which cools a strip. All strengths depend on that formula, as the earlier design says.
+
+## 14. Corrections after testing `narrow` (2026-12-23)
+These win over the sections above.
+
+1. **The strip must carry the whole current (6.1, 7 check 4).** "Use the largest piece" was wrong: it measured dead ends, and stretches that share the current with another way. A free piece counts only if the current has no way past any part of it: cutting straight across it, at any place along it, separates source from load. Other copper can touch a strip only partway across, so test between every two neighbouring contacts, not just the piece as a whole. Where only part of a piece passes, that part may count as a shorter strip. Use the longest that counts. None: skip with `not_one_strip`. This applies when choosing the length and again on the saved result, and both must find the same place.
+2. **Parts can bridge a strip (4, 7 check 2).** If one part has pads of the net on both sides of the removed strip, skip with `parallel_path`. What is inside the part is unknown.
+3. **The recorded line follows arcs.** No point of the strip's centre line may be more than 0.1 mm from `detail["line"]`.
+4. **Whole-way resistance is never too low (7).** For straight bars 0.25 to 2.0 mm wide, at any position on the grid, the final value must be at least the formula's. Aim for at most 1.15 times it for widths of 0.5 mm and up. If both can't be met, being too high wins: that only loses harmless cases. Failures inside this step get their own code, `no_resistance`, not `wrong_strength`.
+5. **Every check in section 7 has a test that fails when that check is removed.**
+6. **Hidden boards:** skip reasons can hold lengths and widths, so nothing may print or log them for a hidden board.
