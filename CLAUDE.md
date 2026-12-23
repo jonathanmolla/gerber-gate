@@ -16,7 +16,7 @@ Use KiCad's Python, because the desktop shortcut runs the app with it.
 & "$env:USERPROFILE\AppData\Local\Programs\KiCad\10.0\bin\python.exe" tests\run.py
 ```
 
-It runs every test file, three at a time, with a 180 s limit each. Name files to run only those: `tests\run.py test_gates test_thermal`. The tests set their own thread limit.
+It runs every test file, three at a time, with a 180 s limit each. Name files to run only those: `tests\run.py test_gates test_thermal`. `tests/run.py` sets the thread limit.
 
 ## Where things are
 

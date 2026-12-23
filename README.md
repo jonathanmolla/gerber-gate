@@ -120,4 +120,4 @@ Six more checks after that, each with `--help`:
 Exit codes: 0 pass, 1 fail, 2 undecided, 3 input refused. Limits are locked on first use.
 The matching assistant instructions are in `skills/`.
 
-Tests: `python -m unittest test_gates` and `python -m unittest test_gates_tools`, from `tests/`. The second needs KiCad.
+Tests of the gates: `python tests/run.py test_gates test_gates_tools`. The second needs KiCad.

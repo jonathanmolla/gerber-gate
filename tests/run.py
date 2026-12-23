@@ -1,5 +1,6 @@
 """Runs every test file, three at a time, each in its own process.  python tests/run.py [name ...]"""
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -17,7 +18,7 @@ def run(name):
     t = time.monotonic()
     with tempfile.TemporaryFile() as f:
         p = subprocess.Popen([sys.executable, "-m", "unittest", "discover", "-s", str(HERE), "-p", name], cwd=HERE.parent,
-                             stdout=f, stderr=subprocess.STDOUT, env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                             stdout=f, stderr=subprocess.STDOUT, env={"OPENBLAS_NUM_THREADS": "2", **os.environ, "PYTHONIOENCODING": "utf-8"},
                              start_new_session=os.name != "nt")
         try:
             ok = p.wait(LIMIT) == 0
@@ -43,17 +44,19 @@ def main(names):
     failed, tests = [], 0
     with ThreadPoolExecutor(3) as ex:
         for name, secs, ok, out in ex.map(run, chosen):
-            lines = out.strip().splitlines()
-            ran = next((int(l.split()[1]) for l in reversed(lines) if l.startswith("Ran ")), 0)
+            # exit code 0 is not enough: it also means no tests found (before 3.12) or a test that left with os._exit(0)
+            end = re.search(r"^Ran (\d+) tests? in .*\s+^(OK\b[^\r\n]*)", out, re.M)
+            ran = int(end[1]) if end else 0
             tests += ran
-            result = f"TIMEOUT after {LIMIT} s" if ok is None else f"{lines[-1]} ({ran} tests)" if ok else "FAILED"
+            result = f"TIMEOUT after {LIMIT} s" if ok is None else f"{end[2]} ({ran} tests)" if ok and ran else "FAILED"
+            ok = ok and ran > 0
             print(f"{name:22}{secs:6.1f} s  {result}", flush=True)
             if not ok:
                 failed.append((name, out))
     for name, out in failed:
         print(f"\n===== {name} =====\n{out}")
     print(f"\n{len(chosen) - len(failed)} of {len(chosen)} files OK, {tests} tests")
-    return 1 if failed else 0
+    return 1 if failed or not chosen else 0
 
 
 if __name__ == "__main__":
