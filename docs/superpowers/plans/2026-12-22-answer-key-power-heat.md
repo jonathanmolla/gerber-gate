@@ -114,7 +114,7 @@ Remove the unused `--worker` branch at the end of the file.
 | Strength | Rule |
 |---|---|
 | Harmful | Copper above 130 °C in 25 °C air, or the chip's voltage below its datasheet minimum, or Tj above its datasheet maximum |
-| Harmless | Copper rise under 10 °C, and drop under 1% of the supply, and Tj at least 25 °C below its maximum, for whichever apply |
+| Harmless | Copper rise under 10 °C, and drop 1% or less of the supply, and Tj at least 25 °C below its maximum, for whichever apply |
 | Borderline | Anything else |
 
 - [ ] **Step 1:** Find a published source for 130 °C as the operating limit of ordinary FR-4 and add it to `references/rules.md`. If the source gives another number, use that number.
