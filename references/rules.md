@@ -42,6 +42,24 @@ Checked on 2026-12-22. `tests/test_rules.py` fails when a limit in the code is m
 | `network.ROUGH` | `1.3` | Estimate | Extra loss of rough foil at some GHz. Depends on the foil, which a board file does not state | |
 | `network.TAND` | `0.02` | Estimate | Ordinary FR-4, used only when the stackup gives no loss tangent | |
 
+## Limits in the answer key
+
+Used by `bench/` to decide how harmful a planted fault is. The app never reads them.
+
+| Name | Value | Basis | Source | Example |
+|---|---|---|---|---|
+| bench `truth.FR4_LIMIT` | `130.0` | Published | [Isola DE104][de104] p. 2: relative thermal index (UL 796) of an ordinary FR-4. A long-term rating; some FR-4 reaches 150 °C | In 25 °C air, copper may rise 105 °C |
+| bench `truth.AIR` | `25.0` | Design goal | Room temperature, the condition the answer key states | |
+| bench `truth.SMALL_RISE` | `10.0` | Design goal | Also the lowest rise on the original charts ([notes][ipc-range]) | 6 °C is harmless |
+| bench `truth.SMALL_DROP` | `0.01` | Design goal | A third of the app's 3% goal | 3.3 V may lose 33 mV |
+| bench `truth.TJ_MARGIN` | `25.0` | Design goal | Room for a warmer case or room | 125 °C maximum: 100 °C is harmless |
+| bench `truth.MAX_AMPS` | `35.0` | Published | Range of the charts behind IPC-2221 ([notes][ipc-range], comment 1) | |
+| bench `truth.MAX_WIDTH` | `10.16` | Published | Same: 0.4 inch | 0.4 × 25.4 |
+| bench `truth.MIN_THICK` | `0.015` | Estimate | Charts start at 0.5 oz, 0.0175 mm ([notes][ipc-range]); lowered because finished 0.5 oz foil is often thinner | |
+| bench `truth.MAX_THICK` | `0.105` | Published | Same: 3 oz | 3 × 0.035 |
+| bench `truth.RHO` | `1.724e-05` | Published | As `copper.RHO_20C`, [HyperPhysics][hyper] | |
+| bench `truth.K_CU` | `0.385` | Published | Copper, W/(mm·K), [HyperPhysics][hyper-k] | 385 W/(m·K) |
+
 ## High-speed links
 
 Impedance and tolerance, and the mismatch allowed inside a pair. A mismatch in mils is converted at 6.5 to 7 ps per mm.
@@ -168,3 +186,6 @@ Limits in `makers.py` were read from each manufacturer's own page on the date no
 [tps7a20]: https://www.ti.com/lit/gpn/TPS7A20
 [lm1117]: https://www.ti.com/lit/gpn/lm1117
 [ap2112]: https://www.diodes.com/assets/Datasheets/AP2112.pdf
+[de104]: https://www.isola-group.com/wp-content/uploads/data-sheets/de104.pdf
+[ipc-range]: https://circuitcalculator.com/wordpress/2006/01/31/pcb-trace-width-calculator/
+[hyper-k]: https://hyperphysics.gsu.edu/hbase/Tables/thrcn.html
