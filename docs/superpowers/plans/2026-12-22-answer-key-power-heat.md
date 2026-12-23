@@ -26,6 +26,14 @@
 - 1 of 17 KiCad demo boards has a supply whose current the app can back with a datasheet, so demos can't be the main source.
 - A 0.1 mm, 35 µm outer track warms by about 6 °C at 0.35 A, 61 °C at 1 A and 296 °C at 2 A (IPC-2221). Harmful track faults need boards that carry about 2 A or more.
 
+## Changes after the first board search (2026-12-22)
+
+The first search found 4 qualifying boards, listed in `bench/board-search.md`. Three of the four carry the supply in pours, so narrowing existing tracks alone would plant almost nothing.
+
+1. **New fault, `thin_path` (Task 6).** In a private copy, keep the supply's pours out of a corridor between source and load, so that the current must take one narrow strip. This is the real mistake of sending a large current through a thin piece of copper. The strip's width and length are chosen and judged with `truth.track_rise(..., length=...)` as in Task 5. It is matched like a track fault. `neck_ground` uses the same method on the return path.
+2. **`volts_min` becomes optional (Task 4).** Either `volts_min` and `volts_min_basis` are both given, or neither. No board gets a minimum voltage that nobody published. Without one, a fault is judged by temperature only.
+3. **Still needed:** 6 more boards, including at least 3 with a linear regulator whose theta-JA is published for the smallest copper area.
+
 ## Review Focus
 
 1. A narrowed track has a parallel path through a pour, so the "fault" does nothing: it must not be planted (Task 5).
