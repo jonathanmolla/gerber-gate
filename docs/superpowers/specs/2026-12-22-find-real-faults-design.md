@@ -1,6 +1,6 @@
 # Teaching PCB Verify to find real faults
 
-Status: waiting for the owner's approval. Nothing here is built yet.
+Status: approved by the owner on 2026-12-22. Steps 0 and 1 are planned in `../plans/2026-12-22-answer-key-power-heat.md`.
 
 "Owner" marks what the owner decided. "My call" marks a proposal the owner can change.
 
@@ -54,6 +54,8 @@ Part of that is deliberate. In automatic mode, `analyse.power()` turns every pow
 - What counts as harmful comes from a published limit or a formula with stated loads, worked out separately from the check being tested. Otherwise the app would be marking its own work.
 - The app sees only what a user would upload: the board and its parts list. It never sees the loads or the answer.
 - Each changed board must still open in KiCad. KiCad's own rule check runs before and after, so we can count the faults KiCad misses.
+
+**Which boards (added after approval, 2026-12-22).** A survey found that only 1 of 17 KiCad demo boards has a supply whose current a datasheet backs. Small boards also can't hold a harmful power fault: at 0.35 A, a 0.1 mm track warms by about 6 °C. The power and heat boards are therefore chosen from open-source designs with documented currents, and at least 6 of the 10 carry 2 A or more.
 
 **Real mistakes.** A case needs the board before the fix, the board after it, and the designer's own statement of what was wrong. A changed file alone is not proof.
 
