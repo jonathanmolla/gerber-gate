@@ -108,8 +108,12 @@ def worker():
     done()
 
 
+MICRO = re.compile(r"(?<![\w.])((?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?)[\u00b5\u03bc]", re.I)    # a number, then either micro sign
+
+
 def cards(text):
-    """Logical lines without the title: continuations joined, comments dropped."""
+    """Logical lines without the title: continuations joined, comments dropped, micro signs written as u.
+    ngspice ignores a Greek mu without a word, so it and value() must both be given u."""
     out = []
     for l in text.splitlines()[1:]:
         l = re.split(r"\s[;$]\s?", l)[0].rstrip()
@@ -117,7 +121,7 @@ def cards(text):
             out[-1] += " " + l[1:].strip()
         elif l.strip() and not l.lstrip().startswith("*"):
             out.append(l.strip())
-    return out
+    return [l if re.match(r"\.(include|inc|lib)\b", l, re.I) else MICRO.sub(r"\1u", l) for l in out]    # file names stay as written
 
 
 def value(s):
@@ -224,10 +228,10 @@ def simulate(deck, checks, timeout=60):
     if lines[-1].lower() != ".end":
         lines.append(".end")
     job = {"dll": dll, "deck": lines, "want": [[c["analysis"], c["expr"]] for c in checks]}
-    # -I keeps files beside the deck from being imported, and KiCad's Python ignores PYTHONPATH anyway
+    # -P keeps files beside the deck from being imported; -E without -I leaves the user's own packages (NumPy) visible
     boot = "import sys; sys.path.insert(0, sys.argv[1]); from pcbverify.gates.spice import worker; worker()"
     try:
-        p = subprocess.run([sys.executable, "-I", "-X", "utf8", "-c", boot, str(Path(__file__).resolve().parents[2])], input=json.dumps(job),
+        p = subprocess.run([sys.executable, "-E", "-P", "-X", "utf8", "-c", boot, str(Path(__file__).resolve().parents[2])], input=json.dumps(job),
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, cwd=here)
     except subprocess.TimeoutExpired:
         return None, out + [Check("spice", "Simulation", INCONCLUSIVE, note=f"Stopped after {timeout} s. Shorten the run or raise --timeout.")], ""

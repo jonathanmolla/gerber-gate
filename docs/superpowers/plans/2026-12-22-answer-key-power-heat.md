@@ -69,7 +69,7 @@ def test_worker_ignores_files_beside_the_deck(self):
 - [ ] **Step 3: Replace the child command.** KiCad's Python ignores `PYTHONPATH`, so pass the project root as an argument, and drop `PYTHONPATH` from `env`:
 
 ```python
-[sys.executable, "-I", "-X", "utf8", "-c",
+[sys.executable, "-E", "-P", "-X", "utf8", "-c",
  "import sys; sys.path.insert(0, sys.argv[1]); from pcbverify.gates.spice import worker; worker()", root]
 ```
 

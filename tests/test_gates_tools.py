@@ -1,5 +1,7 @@
 """Gates that need KiCad and ngspice. Skipped, visibly, when they are not installed."""
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -98,7 +100,7 @@ class Ngspice(unittest.TestCase):
     def run_deck(self, deck, *checks, timeout=30):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d, "x.cir")
-            p.write_text("title\n" + deck)
+            p.write_text("title\n" + deck, encoding="utf-8")
             res, out, _ = spice.simulate(p, list(checks), timeout)
             return out + (spice.judge_all(res, checks) if res else [])
 
@@ -128,6 +130,24 @@ class Ngspice(unittest.TestCase):
             checks = [self.one("op", "v(out)", min=7.499, max=7.501)]
             res, out, _ = spice.simulate(p, checks, 30)
         self.assertEqual([c.verdict for c in out + spice.judge_all(res, checks)], [PASS])
+
+    def test_worker_keeps_user_packages(self):
+        """Some Pythons hold NumPy in the user's own site-packages, which -I would hide."""
+        with mock.patch.object(spice.subprocess, "run", wraps=subprocess.run) as run:
+            self.run_deck("V1 a 0 1\nR1 a 0 1\n.op\n.end\n", self.one("op", "v(a)", max=2))
+        argv = run.call_args.args[0]
+        ask = "import sys; print(sys.flags.no_user_site, sys.flags.safe_path)"
+        got = subprocess.run(argv[:argv.index("-c")] + ["-c", ask], capture_output=True, text=True).stdout.split()
+        self.assertEqual(got, ["0", "True"])
+
+    def test_micro_signs_mean_micro(self):
+        for u in ("\u00b5", "\u03bc"):                    # micro sign, Greek mu
+            with self.subTest(hex(ord(u))):
+                deck = f"V1 in 0 DC 10\nR1 in out 1k\nR2 out 0 3000000000{u}\n.op\n.end\n"
+                self.assertEqual([c.verdict for c in self.run_deck(deck, self.one("op", "v(out)", min=7.499, max=7.501))], [PASS])
+                deck = f"V1 in 0 DC 10\nR1 in out 1k\nC1 out 0 1n\n.tran 1{u}s\n+ 5{u}s\n.end\n"
+                got = self.run_deck(deck, self.one("tran", "time", min=4.9e-6, max=5.1e-6))
+                self.assertEqual([c.verdict for c in got], [PASS], got)
 
     def test_deck_cannot_run_commands(self):
         with self.assertRaises(Refused):
