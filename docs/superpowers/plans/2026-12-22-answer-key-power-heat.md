@@ -40,6 +40,10 @@ The first search found 4 qualifying boards, listed in `bench/board-search.md`. T
 - **Accept about 36 cases** instead of 60 or more. The "fewer than 60: stop" rule no longer applies. Every score must give the number of cases by strength and method, and say that ground faults are barely tested.
 - Tasks 5 and 6 are built from `docs/superpowers/specs/2026-12-23-planting-faults-design.md`, which wins over the text below. `strip_cooling` is left out.
 
+- **Relaxed rules for a second round of boards.** Dropped: the current KiCad format and the quotas. Allowed with a label, and scored separately: 1 oz copper assumed, and a theta-JA from another maker's part in the same package. Boards from Altium, Eagle and other software are allowed. Kept: a stated current, an open licence, a fixed version, different designs and a hidden set.
+- **Second round so far:** bb-buck, hku, pwm-inductive, aux-ps, bb-ldo, mppt-2420-hc, pwm-2420-lus, olimex-dcdc50, tf-dc-v2, tf-perf-dc and tf-stepper from `bench/board-search.md`. It gets its own file, hidden split and seal; the first ten boards don't change.
+- **Paused on 2026-12-23.** Task 5a (`bench/copper.py`, `bench/plant.py` with `narrow`) is coded but not yet tested independently.
+
 ## Review Focus
 
 1. A narrowed track has a parallel path through a pour, so the "fault" does nothing: it must not be planted (Task 5).
