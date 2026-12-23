@@ -64,6 +64,28 @@ Used by `bench/` to decide how harmful a planted fault is. The app never reads t
 | bench `truth.MAX_THICK` | `0.105` | Published | Same: 3 oz | 3 × 0.035 |
 | bench `truth.RHO` | `1.724e-05` | Published | As `copper.RHO_20C`, [HyperPhysics][hyper] | |
 | bench `truth.K_CU` | `0.385` | Published | Copper, W/(mm·K), [HyperPhysics][hyper-k] | 385 W/(m·K) |
+| bench `plant.MIN_WIDTH` | `0.1` | Design goal | Design choice: narrower isn't realistic | |
+| bench `plant.MIN_LENGTH` | `3.0` | Design goal | Design choice: a shorter piece has no clear length of its own | |
+| bench `plant.HARMFUL_AIM` | `126.0` | Design goal | Design choice: 1.2 × the 105 °C limit, so small differences in length don't change the label | |
+| bench `plant.BORDER_AIM` | `95.0` | Design goal | Design choice: distance below the 105 °C limit | |
+| bench `plant.BORDER_FLOOR` | `12.0` | Design goal | Design choice: distance above the 10 °C limit | |
+| bench `plant.HARMLESS_AIM` | `8.0` | Design goal | Design choice: distance below the 10 °C limit | |
+| bench `plant.DROP_AIM` | `0.008` | Design goal | Design choice: distance below the 1% drop limit | 5 V may lose 40 mV |
+| bench `plant.DROP_CLEAR` | `0.012` | Design goal | Design choice: distance above the 1% drop limit | |
+| bench `plant.NARROWER` | `0.9` | Design goal | Design choice: the change must be visible | |
+| bench `plant.SPREAD` | `1.25` | Design goal | Design choice: the free area and the free centre line must give about the same length | |
+| bench `plant.NECK_TOL` | `0.03` | Internal | Design choice: three steps of the neck measurement | |
+| bench `plant.PLATING` | `0.018` | Estimate | Design choice: thin assumed via plating; a thinner wall loses more, so harmless stays safe | |
+| bench `plant.GRID` | `0.2` | Internal | Design choice: grid for the whole-way resistance | |
+| bench `plant.GRID_MARGIN` | `1.05` | Internal | Design choice: the whole-way resistance is taken on the high side | |
+| bench `plant.TIME_LIMIT` | `60.0` | Internal | Design choice: one measurement that takes longer is given up | |
+| bench `copper.ERR` | `1000` | Internal | Design choice: circles are drawn to within 1000 nm | |
+| bench `copper.JOIN` | `0.05` | Internal | Design choice: track ends this close (mm) are one chain | |
+| bench `copper.STEP` | `0.01` | Internal | Design choice: step (mm) along a strip's centre line | |
+| bench `copper.SCRAP` | `0.05` | Design goal | Design choice: free pieces under this share of the free area are ignored | |
+| bench `copper.NECK_MAX` | `12.0` | Internal | Design choice: widest neck (mm) looked for, above `truth.MAX_WIDTH` | |
+| bench `copper.NECK_STEP` | `0.01` | Internal | Design choice: step (mm) of the neck measurement | |
+| bench `copper.SIDES` | `16` | Internal | Design choice: points looked at on the edge of a pad or via | |
 
 ## High-speed links
 
