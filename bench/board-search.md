@@ -570,3 +570,168 @@ outer = true
 volts = 5.0
 basis = "https://github.com/bryce-builds/PiGarage/blob/1ed5bd647d34bd6684ec37eff76df1c6d76e72b1/README.md line 26"
 ```
+
+---
+
+# Base boards, batch three: what each relaxation would bring (2026-12-23)
+
+Nothing here is approved. Tags: K = KiCad 5 (converted copy), C = 1 oz copper assumed, T = theta-JA borrowed from another maker.
+
+## Totals
+
+| Needs | Boards |
+|---|---|
+| none | 3: bb-buck, class-d-amp, bldc (all one author) |
+| K alone | 0 |
+| C alone | 3: hku, pwm-inductive, aux-ps |
+| T alone | 2: bb-ldo, g0-sense (weak) |
+| K and C | 7: mppt-2420-hc, pwm-2420-lus, olimex-dcdc50, tf-dc-v2, tf-perf-dc, tf-stepper, eez-psu-hw |
+
+15 boards, 2 with a regulator (the target of 3 is not met).
+**K is worth nothing without C**: none of the KiCad 5 files examined has a copper thickness, and no README or doc page I read states one.
+
+## How it was checked
+- K boards: copy upgraded with `kicad-cli pcb upgrade --force`; `read_board` reads it; segment, arc, pad, via and zone counts unchanged.
+- All boards below pass `read_board`, have tracks and filled zones, and `kicad-cli pcb drc --severity-error` ran (exit 0).
+  Downloads were board files only (no .kicad_pro), so error counts use default rules and mean little. Unconnected is 0 unless noted.
+- Source and load pads come from the netlist by my reading. Path lengths are per-net totals, not only-path lengths.
+- No SHA-256 hashes or toml entries yet.
+
+## No relaxation needed
+
+All three: https://github.com/ihsan-sa/hwde-boards at 9582524ea2f8d6e5bf05ee9e3a49f3cdc4f5f4d3, MIT (`LICENSE`), stackup in file, built: not established.
+Same author as sbuck-5v3a, already found.
+
+### bb-buck (`PCB-0010-A_bb-buck/kicad/`)
+- +5V, L1.2 to J2.1. 2 A, 5 V. `brief/brief.md` line 4: "output 5 V at up to 2 A".
+- 0.035 mm. F.Cu pour and 1.8 mm track (30.8 mm).
+- Doubt: a second 12 V/24 V to 5 V buck beside sbuck-5v3a (different part and layout).
+
+### class-d-amp (`PCB-0017-A_stereo-class-d-amp/kicad/`)
+- +12V, J1.1 to U1.17, U1.18 (U1.31, U1.32 are on the same net). 4 A, 12 V.
+  `reports/review-verify.md` line 35: "5 J1 GND return vias carrying 4 A".
+- 0.07 mm. Tracks only, 0.88 mm, 93.7 mm in total.
+- Doubts: 4 A is from a review note, not the brief; the same file says under 1 A rms through each link to a pin. It splits between two pin groups. Brief says "Do NOT order".
+
+### bldc (`PCB-0018-A_bldc-motor-driver/kicad/`)
+- /PHASE_A, Q401.1-3 and Q402.5 to TP401.1. 10 A RMS, VM 12-24 V.
+  `brief/brief.md` line 20: "10 A RMS per phase continuous".
+- 0.07 mm outer, 0.0152 mm inner. Pours.
+- Doubts: the brief calls 10 A "the target"; the load pad is a test point (no motor connector on the net); no track fault possible on this rail.
+
+## C alone
+
+### hku (Mars rover power board)
+- https://github.com/iloevera/hku-martians-prototype/tree/2f73f768bbc7ad605db96b335387cd120f004e78 ; `PCB v0.3.kicad_pcb`
+- CERN-OHL-W-2.0, `LICENSE`.
+- +5.1V, F2.2 to J2.2 and J2.4 (Raspberry Pi 5). 5 A, 5.1 V. README line 13: "5.1V @ 5A: On-board stabilized logic power".
+- Copper: none stated. Pours. DRC 0 errors.
+- Built: README has assembly warnings; no proof.
+- Doubts: the buck is a plug-in module (U1). The 12 V 10.8 A rail feeds external modules and could be a second rail.
+
+### pwm-inductive
+- https://github.com/KitiliKisinguh/Headspace-Sampling-Device/tree/7145c0eba6863bfbc01d7f681b0494735134f950 ; `PWM Control Circuit/PWM Control Circuit.kicad_pcb`
+- MIT, `LICENSE`.
+- /Vsource, U1.3 to J2.1. 5 A, 12 V. Root `README.md` line 67: "Max current: 5A" (section "PWM Control for Inductive Loads", line 66: 12 V output).
+- Copper: none stated. Tracks, 0.8 mm, about 42 mm over both layers. DRC 0 errors.
+- Built: photo "PWM Controller V2" in that README section.
+- Doubts: "Max current" may be a rating, not a load; matching the README section to this folder is my reading of the nets. 5 A on 0.8 mm is hot even before a fault.
+  Its MC7815 has no stated load, so it is not a regulator case.
+
+### aux-ps (EEZ BB3 auxiliary supply)
+- https://github.com/eez-open/modular-psu/tree/c3d30a6210cdd23bfa65dfc6d33a673687253be2 ; `aux-ps/EDA files/KiCad/EEZ DIB AUX-PS.kicad_pcb`
+- TAPR OHL 1.0, `LICENSE.TXT`.
+- +5V, L1.2 to X1.5 and X1.6. 2 A (10 W at 5 V). `aux-ps/README.md` line 17: "+5 V, 10 W (optional 20 W)".
+- Copper: none stated. Tracks, 1.52 and 0.61 mm on B.Cu.
+- Built: not established.
+- DRC: 24 errors, 0 unconnected. Doubt: the board may carry mains; only the low-voltage side is used.
+
+## T alone (regulators)
+
+Borrowed figure: TI LM1117, SNOS412Q Table 9-2: SOT-223 136 degC/W (figure supplied by the task and the batch two notes; PDF not reopened). AMS1117 has the same package and pin-out.
+Both: hwde-boards, commit and licence as above, 0.035 mm stackup.
+
+### bb-ldo (`PCB-0012-A_bb-ldo/kicad/`)
+- +3V3, U1.2 and U1.4 (tab) to J2.1. AMS1117-3.3: 5 V in, 1.7 V across, 0.5 A, 0.85 W.
+- `brief/brief.md` line 4: "output 3.3 V at up to 500 mA". Line 3: 5 V DC input.
+- Pour only, no track on the output. Built: not established (assembly notes exist).
+- Doubts: author's notes give 1.0 W at 5.25 V in. The board has a large copper area on purpose, so the smallest-copper figure will read far hotter than the author's estimate.
+
+### g0-sense, weak (`PCB-0015-A_g0-sense/kicad/`)
+- +3V3 from U1.2/U1.4. AMS1117-3.3: USB 5 V, 1.7 V across, 0.3 A, 0.51 W.
+- `brief/brief.md` line 10: "from a fixed LDO, >= 300 mA".
+- Tracks 0.5 mm and pours. Built: not established.
+- Doubts: 300 mA is a required capability. A review note gives the worst real load as a 75 mA heater pulse (plus the MCU). I would not accept it.
+
+## K and C
+
+Copper: none stated for any. All convert with unchanged counts.
+
+### mppt-2420-hc (LibreSolar)
+- https://github.com/LibreSolar/mppt-2420-hc/tree/b1c11fee826d40b0465eae3dd58a15a336be2d7c ; `kicad/mppt-2420-hc.kicad_pcb`
+- CERN-OHL-W-2.0, `LICENCE`.
+- /LOAD+, Q7.3 to J3.1. 20 A, 12 or 24 V (battery 10-32 V). README line 23: "Load terminal: 20A".
+- Pours. Converted: 1263 segments, 440 pads, 282 vias, 38 zones, unchanged.
+- Built: README line 3, "Prototype built and tested".
+
+### pwm-2420-lus (LibreSolar)
+- https://github.com/LibreSolar/pwm-2420-lus/tree/06594caca0c56cba49cbdc12c59c440f6584c6d0 ; `kicad/pwm-2420-lus.kicad_pcb`
+- CC-BY-SA-4.0, `LICENSE`.
+- BAT+, J1.1 to J3.1. 20 A, 12/24 V. README line 21: "Up to 20A max. charge current".
+- Pours. Converted: 1018 segments, 416 pads, unchanged.
+- Built: not checked. Doubts: line 21 adds "depending on selected MOSFETs"; which connector is solar, load or battery is my reading of the nets.
+
+### olimex-dcdc50
+- https://github.com/OLIMEX/DCDC-50-5-12/tree/3c03dc40c82eb6aee148d6d877d2a573ea6b5e1b ; `HARDWARE/DCDC50-5-12-Rev.A1/DCDC-50-5-12_Rev_A1.kicad_pcb`
+- README: hardware CERN OHL v2-S; `LICENSE` is GPL-3.0.
+- /Vout, L1.2 to 5/12VDC_OUT2.1. 1.5 A, 5 V or 12 V, input 8-50 V. README Features: "Output voltage 5V/1.5A or 12V/1.5A".
+- Tracks only (2.54, 1.78, 1.02 mm), no pour: good for track faults. Converted: 295 segments, 75 pads, unchanged.
+- Built: a maker's product with a photo. Doubt: 1.5 A on 2.54 mm track leaves a lot of margin, so a fault must be severe to matter.
+
+### tf-dc-v2 (Tinkerforge)
+- https://github.com/Tinkerforge/dc-v2-bricklet/tree/b2d84a96b985b8dad787e543ca3eb923d54fcafd ; `hardware/dc-v2.kicad_pcb`
+- CERN OHL 1.1, `hardware/LICENSE.txt`.
+- Motor output Net-(P2-Pad1), U1.12-15 to P2.1. 3 A, up to 28 V. https://www.tinkerforge.com/en/doc/Hardware/Bricklets/DC_V2.html : "Continous: > 3A (depends on cooling)".
+- Pour. Converted: 279 segments, 161 pads, unchanged. Built: sold module with a doc page.
+
+### tf-perf-dc (Tinkerforge)
+- https://github.com/Tinkerforge/performance-dc-bricklet/tree/39c4adc5dfd0da966420a26aaf59fc50ee40f5cd ; `hardware/performance-dc.kicad_pcb`
+- CERN OHL 1.1, `hardware/LICENSE.txt`.
+- Net-(C20-Pad2), Q3.S and Q4.D to P4.1. 10 A, up to 36 V. .../Bricklets/Performance_DC.html: "max. 36V and 10A (continuously)".
+- Pour. Converted: 500 segments, 340 pads, unchanged.
+
+### tf-stepper (Tinkerforge Stepper Brick)
+- https://github.com/Tinkerforge/stepper-brick/tree/c445e8f2dad41519ad367d5bf589412ff2d95d46 ; `hardware/stepper.kicad_pcb`
+- CERN OHL 1.1, `hardware/LICENSE.txt`.
+- Net-(P2-Pad1), U3.25 to P2.1. 2.5 A, up to 38 V. .../Bricks/Stepper_Brick.html: "maximum current of 2.5A ... per phase".
+- Tracks, 0.7 mm, about 55 mm on an inner layer (named VCC): good geometry. Converted: 2479 segments, 503 pads, unchanged.
+- Doubt: "maximum" rating; with microstepping the current is a sine.
+- Spare from the same maker: silent-stepper-brick at e0c2bb338b3ce1489faea83d6aef236389a70334 (1.6 A per phase, converts cleanly, rail not traced).
+
+### eez-psu-hw (EEZ H24005, consolidated)
+- https://github.com/eez-open/psu-hw/tree/eef089135b58d398419a0d1138970fe71320d6a7 ; `Consolidated/KiCad/EEZ PSU consolidated r5B13a.kicad_pcb`
+- TAPR OHL 1.0, `LICENSE.TXT`.
+- OUT+, Q4.S to X2.23-26. 5 A. Root README line 30: "multiple ranges, default: 0 - 500 mA / 0 - 5 A". Voltage: variable; not read.
+- 3.8 mm track on B.Cu (140.8 mm in total) and 2 zones. Converted: 5476 segments, 1866 pads, unchanged; filled polygons 148 to 144.
+- Built: not established. Doubts: 11 unconnected items; related to dcp405plus, already found (different board, same lineage); the pads of the 5 A path need checking.
+
+## One design family or several
+- LibreSolar mppt-2420-lc, -hc, -hpx and mppt-1210-hus: versions of one buck MPPT line. Count once (hc). All four other than pwm convert cleanly.
+- pwm-2420-lus: different topology. Counted separately.
+- Tinkerforge: dc-v2, performance-dc and stepper use different drivers and layouts. Counted as three, but one maker.
+- ihsan-sa/hwde-boards: one author made bb-buck, class-d-amp, bldc, bb-ldo, g0-sense and the already-found sbuck-5v3a. Six of the answer key from one hand (and one tool flow) would bias the catch rate.
+
+## Rejected
+- LibreSolar mppt-2420-lc, -hpx, mppt-1210-hus: same family as mppt-2420-hc (they convert cleanly).
+- Tinkerforge performance-stepper: no current found on its doc page.
+- orangecrab-fpga r0.2.1: converts cleanly, but no current of 1 A or more stated.
+- weirdgyn/Driverino-Shield (ef166bb6f3c1a2921b1a545a4c518e29c493e1b7): no current stated in README.
+- eez-open BP3C: not rechecked.
+- w4b-zero 8-port WLED: no current stated (batch one finding).
+- jhns-de/WLED-PCB-V2, peacepenguin/esp32-argb-PCB, michd/esp32-wled-level-shifter: no current seen in README.
+- RetiaLLC/Newsheen: KiCad sources private.
+- IKGB105/LM317-Adjustable-PowerSupply: 500 mA "design target"; dissipation depends on a clip-on heatsink, so no smallest-copper theta-JA applies.
+- yingchaotw/LM317SupplyModule: no current seen.
+- hwde-boards PCB-0001 stm32-blinky, PCB-0020 esp32c3-node: LDO with no load current in the brief.
+- Other hwde-boards folders: not examined (same author).
+- acmo0/PedalBoard-Power-Supply-Diy, Itzmejayy/SRA: no rail current seen in README.
