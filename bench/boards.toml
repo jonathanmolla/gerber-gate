@@ -1,4 +1,4 @@
-# Base boards for the answer key, read by boards.load(). No boards yet.
+# Base boards for the answer key, read by boards.load().
 #
 # One [[board]] per board. Every key is required unless marked optional, and unknown keys are refused.
 #   id, family   a-z, 0-9 and -; id is unique, family is the design that all its versions share
@@ -15,3 +15,410 @@
 # [[board.regulators]]  optional: ref, watts, theta_ja (smallest copper area), tj_max, basis
 # A board needs a rail or a regulator. A basis is an https link, a space, then the place, such as "p. 4".
 # Before scoring, the list is sealed with a line  frozen = "<hash>"  above the first [[board]].
+
+frozen = "ff28be830d83ea02ce89589b7394313f5257c9a6b848f190bca793a41e5b552e"
+
+[[board]]
+id = "servo-hub"
+family = "servo-hub"
+licence = "MIT"
+commit = "fe683d8ee9c738a352dba1a93eb883aeebd383ec"
+pcb = "board/servo_manager.kicad_pcb"
+hidden = false
+[[board.files]]
+path = "board/servo_manager.kicad_pcb"
+url = "https://raw.githubusercontent.com/nomatin/Servo-Hub/fe683d8ee9c738a352dba1a93eb883aeebd383ec/board/servo_manager.kicad_pcb"
+sha256 = "0a2c56edad6f49a08e79fbd0508dcab58972964dc5fa68771297f0579cf97391"
+[[board.files]]
+path = "board/servo_manager.kicad_pro"
+url = "https://raw.githubusercontent.com/nomatin/Servo-Hub/fe683d8ee9c738a352dba1a93eb883aeebd383ec/board/servo_manager.kicad_pro"
+sha256 = "69d711cfc1be467cb71e8a89a989dfdae52e8c68072f778a5e588ee2b41e0694"
+[[board.files]]
+path = "board/servo_manager.kicad_sch"
+url = "https://raw.githubusercontent.com/nomatin/Servo-Hub/fe683d8ee9c738a352dba1a93eb883aeebd383ec/board/servo_manager.kicad_sch"
+sha256 = "c04abea3984b1a62d7c3afaf20b08782d1bb2cd758e71faf17246db4ed2ff955"
+[[board.rails]]
+net = "+5V"
+source = ["L1.2"]
+load = ["J5.2"]
+amps = 8.0
+outer = true
+volts = 5.0
+basis = "https://github.com/nomatin/Servo-Hub/blob/fe683d8ee9c738a352dba1a93eb883aeebd383ec/README.md line 9"
+[[board]]
+id = "edgy-b153"
+family = "edgy-b153"
+licence = "MIT"
+commit = "ff5f23fe8e9c3f1663be80defd6c83593f682145"
+pcb = "board/board.kicad_pcb"
+hidden = false
+[[board.files]]
+path = "board/board.kicad_pcb"
+url = "https://raw.githubusercontent.com/skunkforce/b153_DCDC_4.5V-60V_to_5V_5A_step-down_TPS54560/ff5f23fe8e9c3f1663be80defd6c83593f682145/board/board.kicad_pcb"
+sha256 = "fc2cb76512de7f3ff9d8064b55c64fd9d7ebcdc1b9cc285400871ec2a7dd746d"
+[[board.files]]
+path = "board/board.kicad_pro"
+url = "https://raw.githubusercontent.com/skunkforce/b153_DCDC_4.5V-60V_to_5V_5A_step-down_TPS54560/ff5f23fe8e9c3f1663be80defd6c83593f682145/board/board.kicad_pro"
+sha256 = "2a237e5263d0c1b06cea99cbb07505d9bee18ea60cb3a44a7303d8ebe3cb480d"
+[[board.files]]
+path = "board/board.kicad_sch"
+url = "https://raw.githubusercontent.com/skunkforce/b153_DCDC_4.5V-60V_to_5V_5A_step-down_TPS54560/ff5f23fe8e9c3f1663be80defd6c83593f682145/board/board.kicad_sch"
+sha256 = "b0788b972cf42bf75ec4f017b46205e9d525909d3c7f8aa5405cea1882459305"
+[[board.files]]
+path = "board/step-down.kicad_sch"
+url = "https://raw.githubusercontent.com/skunkforce/b153_DCDC_4.5V-60V_to_5V_5A_step-down_TPS54560/ff5f23fe8e9c3f1663be80defd6c83593f682145/board/step-down.kicad_sch"
+sha256 = "83a5761c63b1f1093ef8ca0cf41e0be913441b078d6d4adc75db2350f9ac8eba"
+[[board.rails]]
+net = "/step-down/5V"
+source = ["L1.2"]
+load = ["J1.10"]
+amps = 5.0
+outer = true
+volts = 5.0
+basis = "https://github.com/skunkforce/b153_DCDC_4.5V-60V_to_5V_5A_step-down_TPS54560/blob/ff5f23fe8e9c3f1663be80defd6c83593f682145/README.md line 2"
+[[board]]
+id = "buck-pi5"
+family = "buck-pi5"
+licence = "MIT"
+commit = "8a51b8d31808726e6eee25258e0c8da2cfb3d496"
+pcb = "hardware/kicad/analog-buck-pi5.kicad_pcb"
+hidden = false
+copper_mm = 0.035
+copper_basis = "https://github.com/yassinechouk/buck-pi5/blob/8a51b8d31808726e6eee25258e0c8da2cfb3d496/docs/08_pcb_design.md line 206"
+[[board.files]]
+path = "hardware/kicad/analog-buck-pi5.kicad_pcb"
+url = "https://raw.githubusercontent.com/yassinechouk/buck-pi5/8a51b8d31808726e6eee25258e0c8da2cfb3d496/hardware/kicad/analog-buck-pi5.kicad_pcb"
+sha256 = "49ce9e765f746cb132f71cacf840a915ad8261f4b315d1466c4ae006dd3c33cb"
+[[board.files]]
+path = "hardware/kicad/analog-buck-pi5.kicad_pro"
+url = "https://raw.githubusercontent.com/yassinechouk/buck-pi5/8a51b8d31808726e6eee25258e0c8da2cfb3d496/hardware/kicad/analog-buck-pi5.kicad_pro"
+sha256 = "37b787d56b596efdccb026844123200763f0ee1f3bf3a135cd213162202edec9"
+[[board.files]]
+path = "hardware/kicad/analog-buck-pi5.kicad_sch"
+url = "https://raw.githubusercontent.com/yassinechouk/buck-pi5/8a51b8d31808726e6eee25258e0c8da2cfb3d496/hardware/kicad/analog-buck-pi5.kicad_sch"
+sha256 = "a9f9e650d14fdb97ef4841a6f663c40104702589b55e33aec90702e8a0426649"
+[[board.files]]
+path = "hardware/kicad/bias_supply.kicad_sch"
+url = "https://raw.githubusercontent.com/yassinechouk/buck-pi5/8a51b8d31808726e6eee25258e0c8da2cfb3d496/hardware/kicad/bias_supply.kicad_sch"
+sha256 = "63186cb673af6ae2d70f0eb1cf04adb655aab15bacea202701287aeb6242b00b"
+[[board.files]]
+path = "hardware/kicad/control.kicad_sch"
+url = "https://raw.githubusercontent.com/yassinechouk/buck-pi5/8a51b8d31808726e6eee25258e0c8da2cfb3d496/hardware/kicad/control.kicad_sch"
+sha256 = "f12ab17a80f7a9acd838426fd5cc0d873dee0d4e52735ba1f6428f2d9f12e77e"
+[[board.files]]
+path = "hardware/kicad/gate_drive.kicad_sch"
+url = "https://raw.githubusercontent.com/yassinechouk/buck-pi5/8a51b8d31808726e6eee25258e0c8da2cfb3d496/hardware/kicad/gate_drive.kicad_sch"
+sha256 = "2e9d4c3eceb31fd7fc2f85af7e6c7082d4d4ed1b365f341e6a19aded902ba6d7"
+[[board.files]]
+path = "hardware/kicad/input_protection.kicad_sch"
+url = "https://raw.githubusercontent.com/yassinechouk/buck-pi5/8a51b8d31808726e6eee25258e0c8da2cfb3d496/hardware/kicad/input_protection.kicad_sch"
+sha256 = "d4d5ce4448f5733fa47269c5dad6c5766fcf6afe7fd691b1c3ecad8e385e4c47"
+[[board.files]]
+path = "hardware/kicad/output.kicad_sch"
+url = "https://raw.githubusercontent.com/yassinechouk/buck-pi5/8a51b8d31808726e6eee25258e0c8da2cfb3d496/hardware/kicad/output.kicad_sch"
+sha256 = "9c0c91fbb64ac9933a9938acf19eee8814517e5ee0d0f1d1cf434c3a328760ee"
+[[board.files]]
+path = "hardware/kicad/power_stage.kicad_sch"
+url = "https://raw.githubusercontent.com/yassinechouk/buck-pi5/8a51b8d31808726e6eee25258e0c8da2cfb3d496/hardware/kicad/power_stage.kicad_sch"
+sha256 = "e7e1cdfc90828cf9a99ca681190968666e5a3774d671399235f66063f42a7e17"
+[[board.files]]
+path = "hardware/kicad/protection.kicad_sch"
+url = "https://raw.githubusercontent.com/yassinechouk/buck-pi5/8a51b8d31808726e6eee25258e0c8da2cfb3d496/hardware/kicad/protection.kicad_sch"
+sha256 = "d78a2c5fbf91e01bcafa0d243d0c143b26876ee45ad9c2cbb6a0a56cd4371110"
+[[board.rails]]
+net = "/VOUT"
+source = ["L101.2"]
+load = ["J701.A4", "J701.A9", "J701.B4", "J701.B9"]
+amps = 5.0
+outer = true
+volts = 5.17
+basis = "https://github.com/yassinechouk/buck-pi5/blob/8a51b8d31808726e6eee25258e0c8da2cfb3d496/README.md line 20"
+[[board]]
+id = "lqrx-buck"
+family = "lqrx-buck"
+licence = "CERN-OHL-S-2.0"
+commit = "56691cb97af76e9898dbdcd7eec4efdc7e95aa67"
+pcb = "2Phase_SynchBuck.kicad_pcb"
+hidden = true
+[[board.files]]
+path = "2Phase_SynchBuck.kicad_dru"
+url = "https://raw.githubusercontent.com/Natchpai/LQRx-InterleavedBuck/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/2Phase_SynchBuck.kicad_dru"
+sha256 = "a44b40aeddd60c84bc4ae5e56349af4d9bf0ebef78947ec953087c0ac3b2baad"
+[[board.files]]
+path = "2Phase_SynchBuck.kicad_pcb"
+url = "https://raw.githubusercontent.com/Natchpai/LQRx-InterleavedBuck/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/2Phase_SynchBuck.kicad_pcb"
+sha256 = "e2fe33d40bd7df815bab6303f36a34e5983414ebeccc1d0fb198986d4fe582c4"
+[[board.files]]
+path = "2Phase_SynchBuck.kicad_pro"
+url = "https://raw.githubusercontent.com/Natchpai/LQRx-InterleavedBuck/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/2Phase_SynchBuck.kicad_pro"
+sha256 = "1ae9a0061a1218b738fa54b012be399a8c3404193d8aeee49fa09709ce4dd793"
+[[board.files]]
+path = "2Phase_SynchBuck.kicad_sch"
+url = "https://raw.githubusercontent.com/Natchpai/LQRx-InterleavedBuck/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/2Phase_SynchBuck.kicad_sch"
+sha256 = "d2d7fe992e69848cf99ee9fb836fa7217a56600a9879e9c8a228261870d9e313"
+[[board.files]]
+path = "Block_diagram.kicad_sch"
+url = "https://raw.githubusercontent.com/Natchpai/LQRx-InterleavedBuck/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/Block_diagram.kicad_sch"
+sha256 = "120780f80e6998784bd5bc0fdad0f463373e37aa0c093e61d5f48185391b4b9b"
+[[board.files]]
+path = "Interface_interconnects.kicad_sch"
+url = "https://raw.githubusercontent.com/Natchpai/LQRx-InterleavedBuck/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/Interface_interconnects.kicad_sch"
+sha256 = "fbdabd7e80ff4513545f3f01d20d593d48a5e55190271f0c58ff71e645c938fd"
+[[board.files]]
+path = "MCU_IOs.kicad_sch"
+url = "https://raw.githubusercontent.com/Natchpai/LQRx-InterleavedBuck/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/MCU_IOs.kicad_sch"
+sha256 = "75c730016e8646f5b8cc927f64d3f3e126c0389bdbd211174b082defb6a681bf"
+[[board.files]]
+path = "MCU_power.kicad_sch"
+url = "https://raw.githubusercontent.com/Natchpai/LQRx-InterleavedBuck/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/MCU_power.kicad_sch"
+sha256 = "7932d123cc25da85f5b935cd1505ddb5605b873a71b30d4ed38745618650dc08"
+[[board.files]]
+path = "RevHistory.kicad_sch"
+url = "https://raw.githubusercontent.com/Natchpai/LQRx-InterleavedBuck/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/RevHistory.kicad_sch"
+sha256 = "216ba550d4f7331e4deb6699555b9e31aeff7f606c236d14ff09475c15dfc7cd"
+[[board.files]]
+path = "Top_hierarchical.kicad_sch"
+url = "https://raw.githubusercontent.com/Natchpai/LQRx-InterleavedBuck/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/Top_hierarchical.kicad_sch"
+sha256 = "2b55e0c10efbfe9fc4658c5f921b445ac7c3c0ced02d6fe42173efbcbd8ca4b8"
+[[board.files]]
+path = "analog_frontEnd.kicad_sch"
+url = "https://raw.githubusercontent.com/Natchpai/LQRx-InterleavedBuck/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/analog_frontEnd.kicad_sch"
+sha256 = "576a0cd1f73b71cdff3b629867c59efd4a68ab0476b3f2f3787d6cf85de27f3b"
+[[board.files]]
+path = "powerSupplies.kicad_sch"
+url = "https://raw.githubusercontent.com/Natchpai/LQRx-InterleavedBuck/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/powerSupplies.kicad_sch"
+sha256 = "d0224ef413e40c3113667007c811a643189736601688168063a43237270e4f84"
+[[board.files]]
+path = "power_connectors.kicad_sch"
+url = "https://raw.githubusercontent.com/Natchpai/LQRx-InterleavedBuck/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/power_connectors.kicad_sch"
+sha256 = "72d8398bb64f4b3070e5ed431a553568cea30ff5be7363951537dab45c71ba4c"
+[[board.files]]
+path = "power_state.kicad_sch"
+url = "https://raw.githubusercontent.com/Natchpai/LQRx-InterleavedBuck/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/power_state.kicad_sch"
+sha256 = "bc9ccdf08030a62243c517560e1654f689e81cdd03b15455562c3b5523183662"
+[[board.files]]
+path = "pwr_sequencing.kicad_sch"
+url = "https://raw.githubusercontent.com/Natchpai/LQRx-InterleavedBuck/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/pwr_sequencing.kicad_sch"
+sha256 = "37b1f2f6871f0c07ad51226c753b5d7e6e0cc24e6ac6bed6ea72aa1d62e59f34"
+[[board.files]]
+path = "user_LED.kicad_sch"
+url = "https://raw.githubusercontent.com/Natchpai/LQRx-InterleavedBuck/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/user_LED.kicad_sch"
+sha256 = "8e9eeae4e1c494392f4ca754a130340c6dd00f2e318c881328913bafca41386a"
+[[board.files]]
+path = "user_interface.kicad_sch"
+url = "https://raw.githubusercontent.com/Natchpai/LQRx-InterleavedBuck/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/user_interface.kicad_sch"
+sha256 = "927fba7aa4547a097dfb280e4bd640e6232697611beb32e5e63b3d4b500d815f"
+[[board.rails]]
+net = "/Top/Power Connectors/PWR_OUT"
+source = ["U102.2", "U104.2"]
+load = ["CN203.3", "CN203.4", "CN204.3", "CN204.4"]
+amps = 20.0
+outer = true
+volts = 12.0
+basis = "https://github.com/Natchpai/LQRx-InterleavedBuck/blob/56691cb97af76e9898dbdcd7eec4efdc7e95aa67/README.md line 23"
+
+[[board]]
+id = "eez-dcp405plus"
+family = "eez-dcp405plus"
+licence = "TAPR-OHL-1.0"
+commit = "c34088faa6cc9e86346644522f636c774a0ad2b4"
+pcb = "KiCad/EEZ DIB DCP405plus.kicad_pcb"
+hidden = false
+[[board.files]]
+path = "KiCad/EEZ DIB DCP405plus.kicad_pcb"
+url = "https://raw.githubusercontent.com/eez-open/dib-dcp405plus/c34088faa6cc9e86346644522f636c774a0ad2b4/KiCad/EEZ%20DIB%20DCP405plus.kicad_pcb"
+sha256 = "778d4507a1cf85dd2293dad0c6f2f8d39f870475c46152c92cadd244b7b7c814"
+[[board.files]]
+path = "KiCad/EEZ DIB DCP405plus.kicad_pro"
+url = "https://raw.githubusercontent.com/eez-open/dib-dcp405plus/c34088faa6cc9e86346644522f636c774a0ad2b4/KiCad/EEZ%20DIB%20DCP405plus.kicad_pro"
+sha256 = "7c9854834e82caf8ac3597b6d77b955d2e209c71aff7de6eb370216b857aeb0d"
+[[board.files]]
+path = "KiCad/EEZ DIB DCP405plus.kicad_sch"
+url = "https://raw.githubusercontent.com/eez-open/dib-dcp405plus/c34088faa6cc9e86346644522f636c774a0ad2b4/KiCad/EEZ%20DIB%20DCP405plus.kicad_sch"
+sha256 = "7eea8ef117a611cbcf5e289f0a9721139a6391342cd463dad8f9cc9b393f5b28"
+[[board.files]]
+path = "KiCad/Bias_power.kicad_sch"
+url = "https://raw.githubusercontent.com/eez-open/dib-dcp405plus/c34088faa6cc9e86346644522f636c774a0ad2b4/KiCad/Bias_power.kicad_sch"
+sha256 = "8b619dc26f4d597674c29118cba6840432407d4dabcc2a7917ff62f6029196b5"
+[[board.files]]
+path = "KiCad/CC_CV_OVP.kicad_sch"
+url = "https://raw.githubusercontent.com/eez-open/dib-dcp405plus/c34088faa6cc9e86346644522f636c774a0ad2b4/KiCad/CC_CV_OVP.kicad_sch"
+sha256 = "098f4758bf5926af7c53c8f2e1067f5d3a3501c3dba01a30619c0eeef3188c86"
+[[board.files]]
+path = "KiCad/DAC_Vref_IOEXP_Temp.kicad_sch"
+url = "https://raw.githubusercontent.com/eez-open/dib-dcp405plus/c34088faa6cc9e86346644522f636c774a0ad2b4/KiCad/DAC_Vref_IOEXP_Temp.kicad_sch"
+sha256 = "af14d70d9cad005cf620460c20019b70909c4bb7662a22819e2cc243aad9f9c0"
+[[board.files]]
+path = "KiCad/DIB_EEPROM_ADC_MCU.kicad_sch"
+url = "https://raw.githubusercontent.com/eez-open/dib-dcp405plus/c34088faa6cc9e86346644522f636c774a0ad2b4/KiCad/DIB_EEPROM_ADC_MCU.kicad_sch"
+sha256 = "69074b647c4f3cbd6d70ea519ddb02fefe473b4d54ba09ac2e4cbeef958befe1"
+[[board.files]]
+path = "KiCad/Post-regulator.kicad_sch"
+url = "https://raw.githubusercontent.com/eez-open/dib-dcp405plus/c34088faa6cc9e86346644522f636c774a0ad2b4/KiCad/Post-regulator.kicad_sch"
+sha256 = "74088f92d09136d78b86f799caeaae5eb93a370ff67fd902cafe043eec227172"
+[[board.files]]
+path = "KiCad/Power_pre-regulator.kicad_sch"
+url = "https://raw.githubusercontent.com/eez-open/dib-dcp405plus/c34088faa6cc9e86346644522f636c774a0ad2b4/KiCad/Power_pre-regulator.kicad_sch"
+sha256 = "7135672d0096a157240a23d74d68377063fb149b85ded387b2528461b97f39cc"
+[[board.files]]
+path = "KiCad/Rsense_protection_power_output.kicad_sch"
+url = "https://raw.githubusercontent.com/eez-open/dib-dcp405plus/c34088faa6cc9e86346644522f636c774a0ad2b4/KiCad/Rsense_protection_power_output.kicad_sch"
+sha256 = "92441ec0a584f1a7bb51884057006542aac86ce8033f12ffefad136d37b2ffc0"
+[[board.rails]]
+net = "PREG_OUT+"
+source = ["Q6.MB"]
+load = ["Q12.2"]
+amps = 5.0
+outer = true
+volts = 31.0
+basis = "https://github.com/eez-open/dib-dcp405plus/blob/c34088faa6cc9e86346644522f636c774a0ad2b4/README.md line 25"
+
+[[board]]
+id = "luxdmx-carrier"
+family = "luxdmx-carrier"
+licence = "Apache-2.0"
+commit = "028282f25d863d6f256f862b366ffc2863447d3b"
+pcb = "hardware-carrier/luxdmx-carrier.kicad_pcb"
+hidden = true
+copper_mm = 0.035
+copper_basis = "https://github.com/tombueng/LuxDMX/blob/028282f25d863d6f256f862b366ffc2863447d3b/hardware-carrier/README.md line 18"
+[[board.files]]
+path = "hardware-carrier/luxdmx-carrier.kicad_pcb"
+url = "https://raw.githubusercontent.com/tombueng/LuxDMX/028282f25d863d6f256f862b366ffc2863447d3b/hardware-carrier/luxdmx-carrier.kicad_pcb"
+sha256 = "d6640a09732dd2fc5b1fb33c12258ca087a47464c54fd200289565001b5fb4ce"
+[[board.files]]
+path = "hardware-carrier/luxdmx-carrier.kicad_pro"
+url = "https://raw.githubusercontent.com/tombueng/LuxDMX/028282f25d863d6f256f862b366ffc2863447d3b/hardware-carrier/luxdmx-carrier.kicad_pro"
+sha256 = "a1f1235e9b2855edd1e6204c193729b6d251cfd34a2d8707a3cfee78cde5990a"
+[[board.rails]]
+net = "V_PIX"
+source = ["F1.2"]
+load = ["Pixel5:Vcc/Data/GND.1"]
+amps = 9.8
+outer = true
+volts = 12.0
+basis = "https://github.com/tombueng/LuxDMX/blob/028282f25d863d6f256f862b366ffc2863447d3b/hardware-carrier/README.md line 23"
+
+[[board]]
+id = "owl-driver"
+family = "owl-driver"
+licence = "MIT"
+commit = "2482433f0d014b8ebfd5afb48ae3b205414be58a"
+pcb = "pcb/owl-driver-board.kicad_pcb"
+hidden = false
+[[board.files]]
+path = "pcb/owl-driver-board.kicad_pcb"
+url = "https://raw.githubusercontent.com/geezacoleman/owl-driver-board/2482433f0d014b8ebfd5afb48ae3b205414be58a/pcb/owl-driver-board.kicad_pcb"
+sha256 = "ebb1ea1e9659f66e51bf65c4f602397a5536d3565c14ea43f4c0115ec4496cd6"
+[[board.files]]
+path = "pcb/owl-driver-board.kicad_pro"
+url = "https://raw.githubusercontent.com/geezacoleman/owl-driver-board/2482433f0d014b8ebfd5afb48ae3b205414be58a/pcb/owl-driver-board.kicad_pro"
+sha256 = "b1e2ac3dbbf5385bcd60135d4d5b9d7c2b493bc70398882ce79a6b3ebf37d2bd"
+[[board.files]]
+path = "pcb/owl-driver-board.kicad_sch"
+url = "https://raw.githubusercontent.com/geezacoleman/owl-driver-board/2482433f0d014b8ebfd5afb48ae3b205414be58a/pcb/owl-driver-board.kicad_sch"
+sha256 = "caee7eb4a342755eeb707a74fc39d4215295b453ca6f65aa1919b1aa4acb65f6"
+[[board.rails]]
+net = "OUT1"
+source = ["F2.2"]
+load = ["J4.1"]
+amps = 2.0
+outer = true
+volts = 12.0
+basis = "https://github.com/geezacoleman/owl-driver-board/blob/2482433f0d014b8ebfd5afb48ae3b205414be58a/README.md line 16"
+[[board.rails]]
+net = "+5V"
+source = ["L1.2"]
+load = ["J9.1"]
+amps = 3.0
+outer = true
+volts = 5.1
+basis = "https://github.com/geezacoleman/owl-driver-board/blob/2482433f0d014b8ebfd5afb48ae3b205414be58a/README.md line 44"
+
+[[board]]
+id = "robot-motor-drv8874"
+family = "robot-motor-drv8874"
+licence = "Apache-2.0"
+commit = "00e9bdef15e52560a34ad36d5936d131f9e80981"
+pcb = "hardware/motor-driver/motor-driver.kicad_pcb"
+hidden = false
+[[board.files]]
+path = "hardware/motor-driver/motor-driver.kicad_pcb"
+url = "https://raw.githubusercontent.com/shurik179/personal-robotics-motor-controller/00e9bdef15e52560a34ad36d5936d131f9e80981/hardware/motor-driver/motor-driver.kicad_pcb"
+sha256 = "64862b7990cfc813788fb58b5e2985addf16d6740cc874eca8144cfa147aa1c6"
+[[board.files]]
+path = "hardware/motor-driver/motor-driver.kicad_pro"
+url = "https://raw.githubusercontent.com/shurik179/personal-robotics-motor-controller/00e9bdef15e52560a34ad36d5936d131f9e80981/hardware/motor-driver/motor-driver.kicad_pro"
+sha256 = "8d4cc910cae7b2efa9e0d5345eae59d0eb45c3610f623e507a61a4afc5db282e"
+[[board.files]]
+path = "hardware/motor-driver/motor-driver.kicad_sch"
+url = "https://raw.githubusercontent.com/shurik179/personal-robotics-motor-controller/00e9bdef15e52560a34ad36d5936d131f9e80981/hardware/motor-driver/motor-driver.kicad_sch"
+sha256 = "13d8e253c08b5827c48c3bedac6cec619989776ea5b4e9028f8eb02ad60e3cdd"
+[[board.rails]]
+net = "/M1A"
+source = ["U1.8"]
+load = ["J1.1"]
+amps = 4.5
+outer = true
+volts = 24.0
+basis = "https://github.com/shurik179/personal-robotics-motor-controller/blob/00e9bdef15e52560a34ad36d5936d131f9e80981/README.md line 13"
+
+[[board]]
+id = "pigarage"
+family = "pigarage"
+licence = "CERN-OHL-S-2.0"
+commit = "1ed5bd647d34bd6684ec37eff76df1c6d76e72b1"
+pcb = "Hardware/PiGarage.kicad_pcb"
+hidden = false
+[[board.files]]
+path = "Hardware/PiGarage.kicad_pcb"
+url = "https://raw.githubusercontent.com/bryce-builds/PiGarage/1ed5bd647d34bd6684ec37eff76df1c6d76e72b1/Hardware/PiGarage.kicad_pcb"
+sha256 = "f35edb2962987f929d901eef43a2fdb3427e954bb547ad2df3df968af09ef266"
+[[board.files]]
+path = "Hardware/PiGarage.kicad_pro"
+url = "https://raw.githubusercontent.com/bryce-builds/PiGarage/1ed5bd647d34bd6684ec37eff76df1c6d76e72b1/Hardware/PiGarage.kicad_pro"
+sha256 = "9764403de04f0f28028bf5c42bd7416238be580baf0c57382c9e770b95349cfb"
+[[board.files]]
+path = "Hardware/PiGarage.kicad_sch"
+url = "https://raw.githubusercontent.com/bryce-builds/PiGarage/1ed5bd647d34bd6684ec37eff76df1c6d76e72b1/Hardware/PiGarage.kicad_sch"
+sha256 = "6caafd0bc36f765890919aa8f3c789ea2488a959126871b5f4d7b3b8fabc1d4e"
+[[board.rails]]
+net = "+5V"
+source = ["L1.2"]
+load = ["J4.2"]
+amps = 5.0
+outer = true
+volts = 5.0
+basis = "https://github.com/bryce-builds/PiGarage/blob/1ed5bd647d34bd6684ec37eff76df1c6d76e72b1/README.md line 26"
+
+[[board]]
+id = "sbuck-5v3a"
+family = "sbuck-5v3a"
+licence = "MIT"
+commit = "9582524ea2f8d6e5bf05ee9e3a49f3cdc4f5f4d3"
+pcb = "PCB-0008-B_sbuck-5v3a.kicad_pcb"
+hidden = true
+[[board.files]]
+path = "PCB-0008-B_sbuck-5v3a.kicad_pcb"
+url = "https://raw.githubusercontent.com/ihsan-sa/hwde-boards/9582524ea2f8d6e5bf05ee9e3a49f3cdc4f5f4d3/PCB-0008-B_sbuck-5v3a/kicad/PCB-0008-B_sbuck-5v3a.kicad_pcb"
+sha256 = "1a927edee0361cd1c7cda4a094aadfc01dcd4b4e6547708bed34f7feb65177ea"
+[[board.files]]
+path = "PCB-0008-B_sbuck-5v3a.kicad_pro"
+url = "https://raw.githubusercontent.com/ihsan-sa/hwde-boards/9582524ea2f8d6e5bf05ee9e3a49f3cdc4f5f4d3/PCB-0008-B_sbuck-5v3a/kicad/PCB-0008-B_sbuck-5v3a.kicad_pro"
+sha256 = "074f41cf7770baf7fedea1a20445df71190bce4e3d3ab922a4ec9d98c5f35fa4"
+[[board.files]]
+path = "PCB-0008-B_sbuck-5v3a.kicad_sch"
+url = "https://raw.githubusercontent.com/ihsan-sa/hwde-boards/9582524ea2f8d6e5bf05ee9e3a49f3cdc4f5f4d3/PCB-0008-B_sbuck-5v3a/kicad/PCB-0008-B_sbuck-5v3a.kicad_sch"
+sha256 = "c930c04ce2c496b656cc30fc69d65e50d0c00bdaf87515d4232c2b916494d0f2"
+[[board.files]]
+path = "PCB-0008-B_sbuck-5v3a.kicad_dru"
+url = "https://raw.githubusercontent.com/ihsan-sa/hwde-boards/9582524ea2f8d6e5bf05ee9e3a49f3cdc4f5f4d3/PCB-0008-B_sbuck-5v3a/kicad/PCB-0008-B_sbuck-5v3a.kicad_dru"
+sha256 = "94389822352076845504214314454e02fd53452845b448fd7c5db80e168d3dc6"
+[[board.rails]]
+net = "+5V"
+source = ["L1.2"]
+load = ["J2.1"]
+amps = 3.0
+outer = true
+volts = 5.0
+basis = "https://github.com/ihsan-sa/hwde-boards/blob/9582524ea2f8d6e5bf05ee9e3a49f3cdc4f5f4d3/PCB-0008-B_sbuck-5v3a/brief/brief.md line 8"
