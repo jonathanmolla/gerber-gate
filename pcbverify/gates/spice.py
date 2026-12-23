@@ -224,10 +224,11 @@ def simulate(deck, checks, timeout=60):
     if lines[-1].lower() != ".end":
         lines.append(".end")
     job = {"dll": dll, "deck": lines, "want": [[c["analysis"], c["expr"]] for c in checks]}
+    # -I keeps files beside the deck from being imported, and KiCad's Python ignores PYTHONPATH anyway
+    boot = "import sys; sys.path.insert(0, sys.argv[1]); from pcbverify.gates.spice import worker; worker()"
     try:
-        p = subprocess.run([sys.executable, "-m", "pcbverify.gates.spice", "--worker"], input=json.dumps(job), capture_output=True,
-                           text=True, encoding="utf-8", errors="replace", timeout=timeout, cwd=here,
-                           env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[2]), "PYTHONUTF8": "1"})
+        p = subprocess.run([sys.executable, "-I", "-X", "utf8", "-c", boot, str(Path(__file__).resolve().parents[2])], input=json.dumps(job),
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, cwd=here)
     except subprocess.TimeoutExpired:
         return None, out + [Check("spice", "Simulation", INCONCLUSIVE, note=f"Stopped after {timeout} s. Shorten the run or raise --timeout.")], ""
     if "@@RESULT@@" not in p.stdout:
@@ -311,6 +312,4 @@ def cli(argv=None):
 
 
 if __name__ == "__main__":
-    if "--worker" in sys.argv:
-        worker()
     raise SystemExit(main(cli))

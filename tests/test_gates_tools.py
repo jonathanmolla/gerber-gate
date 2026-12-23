@@ -120,6 +120,15 @@ class Ngspice(unittest.TestCase):
         self.assertNotEqual("", names("V1 a 0 1\nR1 a 0 1\n.op\n.end\n", self.one("tran", "v(a)", max=2)))
         self.assertNotEqual("", names("V1 a 0 1\nV2 a 0 2\nR1 a 0 1\n.op\n.end\n"))
 
+    def test_worker_ignores_files_beside_the_deck(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "json.py").write_text("raise SystemExit('ran')")
+            p = Path(d, "x.cir")
+            p.write_text("title\nV1 in 0 DC 10\nR1 in out 1k\nR2 out 0 3k\n.op\n.end\n")
+            checks = [self.one("op", "v(out)", min=7.499, max=7.501)]
+            res, out, _ = spice.simulate(p, checks, 30)
+        self.assertEqual([c.verdict for c in out + spice.judge_all(res, checks)], [PASS])
+
     def test_deck_cannot_run_commands(self):
         with self.assertRaises(Refused):
             self.run_deck("V1 a 0 1\n.control\nshell echo hi\n.endc\n.end\n", self.one("op", "v(a)", max=2))
