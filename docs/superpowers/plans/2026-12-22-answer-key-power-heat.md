@@ -34,6 +34,12 @@ The first search found 4 qualifying boards, listed in `bench/board-search.md`. T
 2. **`volts_min` becomes optional (Task 4).** Either `volts_min` and `volts_min_basis` are both given, or neither. No board gets a minimum voltage that nobody published. Without one, a fault is judged by temperature only.
 3. **Still needed:** 6 more boards, including at least 3 with a linear regulator whose theta-JA is published for the smallest copper area.
 
+## Owner's decisions (2026-12-23)
+
+- **Go on without regulator boards.** Overheating regulators are not scored. Every score must say so.
+- **Accept about 36 cases** instead of 60 or more. The "fewer than 60: stop" rule no longer applies. Every score must give the number of cases by strength and method, and say that ground faults are barely tested.
+- Tasks 5 and 6 are built from `docs/superpowers/specs/2026-12-23-planting-faults-design.md`, which wins over the text below. `strip_cooling` is left out.
+
 ## Review Focus
 
 1. A narrowed track has a parallel path through a pour, so the "fault" does nothing: it must not be planted (Task 5).
