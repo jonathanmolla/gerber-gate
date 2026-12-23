@@ -92,6 +92,8 @@ Remove the unused `--worker` branch at the end of the file.
 
 ### Task 3: Decide how harmful a fault is
 
+> Tasks 3 and 4 are designed in detail in `../specs/2026-12-22-truth-and-boards-design.md`. Where it differs from this plan, the design wins. Its Part 3 also binds Tasks 5 to 8.
+
 **Files:** Create `bench/__init__.py`, `bench/truth.py`. Modify `references/rules.md`. Test: `tests/test_bench_truth.py`.
 
 **Produces** (mm, A, V, °C, W):
