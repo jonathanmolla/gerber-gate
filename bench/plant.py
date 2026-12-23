@@ -209,7 +209,7 @@ def _question(rail, pcb, **more):
 
 def _whole_way(ready, rail, pcb):
     """Resistance from source to load, on the high side."""
-    got = _ask(ready.cli, "path", _question(rail, pcb, thick=ready.thick, grid=GRID), on_error="wrong_strength")
+    got = _ask(ready.cli, "path", _question(rail, pcb, thick=ready.thick, grid=GRID), on_error="no_resistance")
     ohms = got["ohms"] * GRID_MARGIN
     if got["needs_vias"]:
         ohms += truth.via_ohms(got["drill"], got["depth"], PLATING)
@@ -229,10 +229,19 @@ def _build(ready, text, folder):
     return _Case(pcb, _text(pcb), _errors(report), _unconnected(report))
 
 
-def _prove(ready, case, ids, number, strength, width, neck_before, one_piece=True):
+def _whole_current(free):
+    """There is a stretch of the strip that all the current must pass, with no part across it."""
+    if not free["length"]:
+        raise Skip("not_one_strip", "no stretch of the strip carries all the current by itself")
+    if free["bridged"]:
+        raise Skip("parallel_path", f"{', '.join(free['bridged'])} may be a parallel way, joining its pads inside")
+
+
+def _prove(ready, case, ids, number, strength, width, neck_before, one_piece=True, span=None):
     """Section 7 of the design, on a saved board whose strip is the tracks `ids`. Returns what was measured.
 
-    A chain of existing tracks may have pads or vias along it (`one_piece` false); its longest free part counts.
+    A chain of existing tracks may have pads or vias along it (`one_piece` false). The length is that of the
+    stretch all the current must pass; `span` is where that stretch was when the width was chosen.
     """
     rail = _rail(ready, number)
     if len(case.unconnected) > len(ready.unconnected):
@@ -249,8 +258,12 @@ def _prove(ready, case, ids, number, strength, width, neck_before, one_piece=Tru
     if not got["joined"]:
         raise Skip("cut_off", "the load is no longer connected to the source")
     free, neck = got["free"], got["neck"]
-    if not free["pieces"] or one_piece and free["pieces"] > 1 or free["loops"]:
+    if one_piece and free["pieces"] > 1 or free["loops"]:
         raise Skip("not_one_strip", f"the free copper is in {free['pieces']} pieces and the strip closes {free['loops']} loops")
+    _whole_current(free)
+    now = free["span"]
+    if span and not (span[0] <= sum(now) / 2 <= span[1] and now[0] <= sum(span) / 2 <= now[1]):
+        raise Skip("not_one_strip", "on the saved board another stretch of the strip carries all the current")
 
     lengths = sorted((free["area"] / width, free["length"]))
     if not 0 < lengths[1] <= SPREAD * lengths[0]:
@@ -301,10 +314,11 @@ def narrow(ready, rail, strength, site=0):
 
     before = _ask(ready.cli, "measure", _question(rail, ready.pcb, ids=ids), on_error="not_one_strip")
     free = before["free"]
+    _whole_current(free)
     old = free["widths"][0]
     length = min(free["area"] / old, free["length"])
     if length < MIN_LENGTH:
-        raise Skip("too_short", f"only {length:.2f} mm of the chain is free copper")
+        raise Skip("too_short", f"only {length:.2f} mm of the chain carries all the current")
     thick, outer = ready.thick[free["layer"]], free["outer"]
     try:
         width = choose_width(strength, rail["amps"], length, thick, outer, rail["volts"])
@@ -322,7 +336,8 @@ def narrow(ready, rail, strength, site=0):
     changed = splice(ready.text, [(w.start, w.end, f"(width {width:g})") for w in (nodes[i].get("width") for i in ids)])
     folder = Path(tempfile.mkdtemp(prefix=f"{number}-narrow-{site}-{strength}-", dir=ready.pcb.parent.parent))
     case = _build(ready, changed, folder)
-    measured = _prove(ready, case, ids, number, strength, width, before["neck"], one_piece=False)
+    measured = _prove(ready, case, ids, number, strength, width, before["neck"], one_piece=False,
+                      span=free["span"])
 
     text, _ = _stable_ids(case.text, set(_ids(ready.text)), f"{ready.base.id}/{number}/narrow/{site}/{strength}")
     xy = tuple(measured.pop("mid"))

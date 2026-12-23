@@ -76,7 +76,7 @@ Used by `bench/` to decide how harmful a planted fault is. The app never reads t
 | bench `plant.SPREAD` | `1.25` | Design goal | Design choice: the free area and the free centre line must give about the same length | |
 | bench `plant.NECK_TOL` | `0.03` | Internal | Design choice: three steps of the neck measurement | |
 | bench `plant.PLATING` | `0.018` | Estimate | Design choice: thin assumed via plating; a thinner wall loses more, so harmless stays safe | |
-| bench `plant.GRID` | `0.2` | Internal | Design choice: grid for the whole-way resistance | |
+| bench `plant.GRID` | `0.2` | Internal | Design choice: grid for the whole-way resistance; each link counts only the copper between its two cells | |
 | bench `plant.GRID_MARGIN` | `1.05` | Internal | Design choice: the whole-way resistance is taken on the high side | |
 | bench `plant.TIME_LIMIT` | `60.0` | Internal | Design choice: one measurement that takes longer is given up | |
 | bench `copper.ERR` | `1000` | Internal | Design choice: circles are drawn to within 1000 nm | |
@@ -86,6 +86,9 @@ Used by `bench/` to decide how harmful a planted fault is. The app never reads t
 | bench `copper.NECK_MAX` | `12.0` | Internal | Design choice: widest neck (mm) looked for, above `truth.MAX_WIDTH` | |
 | bench `copper.NECK_STEP` | `0.01` | Internal | Design choice: step (mm) of the neck measurement | |
 | bench `copper.SIDES` | `16` | Internal | Design choice: points looked at on the edge of a pad or via | |
+| bench `copper.TOUCH` | `0.001` | Internal | Design choice: copper this close (mm) to a strip touches it | |
+| bench `copper.ARC_STEP` | `0.2` | Internal | Design choice: step (mm) of the recorded line along an arc | No chord of 0.2 mm is more than 0.1 mm from its arc |
+| bench `copper.FINE` | `16` | Internal | Design choice: samples per grid cell of the whole-way resistance; the copper is thinned by half a sample, so it is never read as wider | |
 
 ## High-speed links
 

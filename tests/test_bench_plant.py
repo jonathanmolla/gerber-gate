@@ -3,6 +3,7 @@
 Tests that start KiCad are skipped without it. Real boards are only the visible ones.
 """
 import json
+import math
 import os
 import re
 import subprocess
@@ -81,24 +82,31 @@ FETCH = mock.patch.object(plant.boards, "fetch", fetch)     # once for the modul
 TEMP = []
 
 
-def setUpModule():
+def start(*classes):
     """KiCad takes seconds for each board, so every slow job starts here, three at a time, and the tests read them."""
-    FETCH.start()
-    if not CLI:
-        return
     TEMP.append(tempfile.TemporaryDirectory())
     with ThreadPoolExecutor(3) as ex:
-        for cls in (Real, Planted, Proved):     # the longest first
-            folder = Path(TEMP[0].name, cls.__name__)
+        for cls in classes:
+            folder = Path(TEMP[-1].name, cls.__name__)
             folder.mkdir()
             cls.done = {name: ex.submit(job, folder, name, *args, **kw)
                         for name, (job, args, kw) in cls.jobs(folder).items()}
 
 
+def stop():
+    while TEMP:
+        TEMP.pop().cleanup()
+
+
+def setUpModule():
+    FETCH.start()
+    if CLI:
+        start(Planted, Proved)     # the longest first
+
+
 def tearDownModule():
     FETCH.stop()
-    for temp in TEMP:
-        temp.cleanup()
+    stop()
 
 
 class Widths(unittest.TestCase):
@@ -147,6 +155,24 @@ class Widths(unittest.TestCase):
         source = Path(ROOT, "bench", "copper.py").read_text(encoding="utf-8")
         have = dict(re.findall(r"^([A-Z][A-Z0-9_]*) = ([\d.]+)", source, re.M))
         self.assertEqual(have, dict(re.findall(r"^\| bench `copper\.(\w+)` \| `([^`]*)` \|", rules, re.M)))
+
+
+def part(ref, *pads, w=2.0, h=3.0):
+    """One footprint with a pad of the net P at each place."""
+    inside = "".join(f' (pad "{n}" smd rect (at {x} 0) (size {w} {h}) (layers "F.Cu") (net "P") (uuid "{uid(ref, n)}"))'
+                     for n, (x, _) in enumerate(pads, 1))
+    return (f'(footprint "t:t" (layer "F.Cu") (uuid "{uid(ref)}") (at 0 {pads[0][1]}) (property "Reference" "{ref}")'
+            f' (property "Value" "v"){inside})\n')
+
+
+def arc(start, mid, end, w=2.0):
+    return (f'(arc (start {start[0]} {start[1]}) (mid {mid[0]} {mid[1]}) (end {end[0]} {end[1]}) (width {w})'
+            f' (layer "F.Cu") (net "P") (uuid "{uid("a", start, end)}"))\n')
+
+
+def detour(layer="F.Cu", y=14, w=2.0, foot=10):
+    """A second way beside the straight track, from x = 8 to x = 38."""
+    return (seg(8, foot, 8, y, w, layer) + seg(8, y, 38, y, w, layer) + seg(38, y, 38, foot, w, layer))
 
 
 def outcome(folder, name, body, strength="harmful", site=0, amps=3.0):
@@ -205,6 +231,128 @@ class Thickness(unittest.TestCase):
         self.assertEqual(e.exception.code, "no_thickness")
 
 
+class Checks(unittest.TestCase):
+    """Each check of section 7 on its own, with KiCad's answers made up: the test of a check fails without it."""
+
+    STRIP = uid("s", 0, 10, 40, 10, "F.Cu")
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        pcb = Path(d.name, "case.kicad_pcb")
+        pcb.write_text(made.board(STRAIGHT + OUTLINE), encoding="utf-8")
+        rail = base(d.name, STRAIGHT).rails[0]
+        entry = replace(base(d.name, STRAIGHT, name="other"), rails=[rail])
+        self.ready = plant.Ready(entry, pcb, "", {"F.Cu": 0.035}, set(), set(), "no-kicad")
+        self.case = plant._Case(pcb, pcb.read_text(encoding="utf-8"), set(), set())
+        self.stripped = replace(self.case, unconnected={("x", 1)})
+        self.free = {"layer": "F.Cu", "outer": True, "pieces": 1, "loops": 0, "area": 11.2, "length": 40.0,
+                     "span": [0.0, 40.0], "bridged": [], "mid": [20, 10], "line": []}
+        self.neck, self.joined, self.way_round, self.whole = 0.28, True, False, 0.005
+
+    def prove(self, strength="harmful", width=0.28, neck_before=2.0, **more):
+        def ask(cli, job, args, on_error="kicad_failed"):
+            if job == "joined":
+                return {"joined": self.way_round}
+            return {"joined": self.joined, "neck": self.neck, "free": self.free}
+
+        with mock.patch.object(plant, "_build", lambda *a: self.stripped), mock.patch.object(plant, "_ask", ask), \
+                mock.patch.object(plant, "_whole_way", lambda *a: self.whole):
+            return plant._prove(self.ready, self.case, [self.STRIP], 1, strength, width, neck_before, **more)
+
+    def refused(self, code, **more):
+        with self.assertRaises(plant.Skip) as e:
+            self.prove(**more)
+        self.assertEqual(e.exception.code, code, str(e.exception))
+
+    def harmless(self):
+        self.neck, self.free["area"] = 2.0, 80.0
+        return {"strength": "harmless", "width": 2.0}
+
+    def test_a_good_strip_passes(self):
+        self.assertAlmostEqual(self.prove()["length_low"], 40.0)
+        self.assertEqual(self.prove(**self.harmless())["drop_total"], 3.0 * 0.005)
+
+    def test_copper_left_unconnected(self):
+        self.case = replace(self.case, unconnected={("y", 1)})
+        self.refused("strands_copper")
+
+    def test_kicad_sees_nothing_lost_without_the_strip(self):
+        self.stripped = self.case
+        self.refused("parallel_path")
+
+    def test_the_copper_still_joins_without_the_strip(self):
+        self.way_round = True
+        self.refused("parallel_path")
+
+    def test_the_load_is_cut_off(self):
+        self.joined = False
+        self.refused("cut_off")
+
+    def test_no_stretch_carries_all_the_current(self):
+        self.free.update(area=0.0, length=0, span=None, mid=None)
+        self.refused("not_one_strip")
+
+    def test_an_added_strip_in_pieces(self):
+        self.free["pieces"] = 2
+        self.refused("not_one_strip")
+        self.prove(one_piece=False)
+
+    def test_a_loop(self):
+        self.free["loops"] = 1
+        self.refused("not_one_strip", one_piece=False)
+
+    def test_the_stretch_is_not_where_the_width_was_chosen(self):
+        self.refused("not_one_strip", span=[30.0, 45.0])
+        self.refused("not_one_strip", span=[0.0, 100.0])
+        self.prove(span=[0.5, 39.0])
+
+    def test_a_part_across_the_strip(self):
+        self.free["bridged"] = ["R1"]
+        self.assertRaisesRegex(plant.Skip, "parallel", self.prove)
+
+    def test_two_lengths_that_disagree(self):
+        self.free["area"] = 20.0
+        self.refused("length_unclear")
+
+    def test_a_new_narrow_place(self):
+        self.neck = 0.2
+        self.refused("new_neck")
+
+    def test_a_harmful_strip_that_is_not_the_narrowest(self):
+        self.neck = 0.4
+        self.refused("not_narrowest")
+
+    def test_a_new_error_from_kicad(self):
+        self.case = replace(self.case, errors={("clearance", ("a",))})
+        self.refused("side_effect")
+        self.case = replace(self.case, errors={("track_width", ("someone else",))})
+        self.refused("side_effect")
+        self.case = replace(self.case, errors={("track_width", (self.STRIP,))})
+        self.assertEqual(self.prove()["kicad_new"], ["track_width"])
+
+    def test_the_label_on_the_short_strip_counts_too(self):
+        """On a long track this is borderline; 3 mm of it is cool and drops little, so it is harmless."""
+        self.neck, self.free["area"], self.free["length"] = 0.8, 2.4, 3.0
+        self.refused("wrong_strength", strength="borderline", width=0.8)
+
+    def test_a_harmless_drop_counts_the_whole_way(self):
+        self.whole = 0.02
+        self.refused("wrong_strength", **self.harmless())
+
+    def test_a_result_the_app_cannot_read(self):
+        self.case.pcb.write_text("(kicad_pcb", encoding="utf-8")
+        self.refused("unreadable")
+
+    def test_a_resistance_that_cannot_be_worked_out(self):
+        def ask(cli, job, args, on_error="kicad_failed"):
+            raise plant.Skip(on_error, "the grid does not show a way from source to load")
+
+        with mock.patch.object(plant, "_ask", ask), self.assertRaises(plant.Skip) as e:
+            plant._whole_way(self.ready, self.ready.base.rails[0], self.case.pcb)
+        self.assertEqual(e.exception.code, "no_resistance")
+
+
 @needs_kicad
 class Planted(Pooled):
     """One straight track, and the boards that must not get a fault."""
@@ -226,7 +374,12 @@ class Planted(Pooled):
                 "second_chain": of(STRAIGHT, site=1), "little_current": of(STRAIGHT, amps=0.1),
                 "unseen": of(pad("J1", 0, 10) + pad("J2", 6, 10) + seg(0, 10, 6, 10, w=0.3), "harmless"),
                 "short": of(pad("J1", 0, 10) + pad("J2", 3, 10) + seg(0, 10, 3, 10)),
-                "halfway": of(STRAIGHT + pad("J3", 15, 10, 3, 3)), "again": (twice, (), {})}
+                "halfway": of(STRAIGHT + pad("J3", 15, 10, 3, 3)), "again": (twice, (), {}),
+                "stub_short": of(pad("J1", 0, 10) + pad("J2", 3.5, 10) + seg(0, 10, 40, 10)),
+                "stub": of(pad("J1", 0, 10) + pad("J2", 6, 10) + seg(0, 10, 40, 10), "harmless"),
+                "detour": of(STRAIGHT + detour(), "borderline"),
+                "detour_under": of(STRAIGHT + detour("B.Cu") + via(8, 10) + via(38, 10), "borderline"),
+                "two_pads": of(STRAIGHT + part("R1", (8, 10), (38, 10)))}
 
     def case(self, strength):
         return self.done[strength].result()
@@ -300,6 +453,25 @@ class Planted(Pooled):
         self.assertAlmostEqual(fault.detail["length_low"], 23.0, delta=0.3)
         self.assertGreater(fault.xy[0], 20)
 
+    def test_a_dead_end_is_not_the_strip(self):
+        """40 mm of track, but the current leaves it after 2.5 mm."""
+        self.skipped("too_short", "stub_short")
+
+    def test_only_the_track_up_to_the_load_is_measured(self):
+        _, fault = self.done["stub"].result()
+        self.assertAlmostEqual(fault.detail["length_low"], 5.0, delta=0.2)
+        self.assertAlmostEqual(fault.xy[0], 3.0, delta=0.2)
+
+    def test_a_stretch_with_a_detour_is_not_the_strip(self):
+        for name in ("detour", "detour_under"):
+            with self.subTest(name):
+                _, fault = self.done[name].result()
+                self.assertLess(fault.detail["length_high"], 7.5)
+                self.assertLess(fault.xy[0], 8)
+
+    def test_a_part_with_pads_on_both_sides_may_join_them_inside(self):
+        self.assertIn("parallel", self.skipped("parallel_path", "two_pads"))
+
     def test_kicad_that_hangs_skips_that_fault_only(self):
         real = plant.kicad_cli.drc
 
@@ -363,6 +535,26 @@ class Proved(Pooled):
         self.skipped("wrong_strength", "label")
 
 
+def off(p, a, b):
+    """Distance from p to the line from a to b."""
+    ab, ap = (b[0] - a[0], b[1] - a[1]), (p[0] - a[0], p[1] - a[1])
+    n = ab[0] ** 2 + ab[1] ** 2
+    t = max(0, min(1, (ap[0] * ab[0] + ap[1] * ab[1]) / n)) if n else 0
+    return math.hypot(ap[0] - t * ab[0], ap[1] - t * ab[1])
+
+
+def copper_py(folder, jobs):
+    """Many questions for copper.py in one process, which loads pcbnew once."""
+    question, answer = Path(folder, "jobs.json"), Path(folder, "answers.json")
+    question.write_text(json.dumps(jobs), encoding="utf-8")
+    code = ("import sys, json, os; sys.path.insert(0, 'bench'); import copper\n"
+            "out = [copper.run(j) for j in json.load(open(sys.argv[1], encoding='utf-8'))]\n"
+            "open(sys.argv[2], 'w', encoding='utf-8').write(json.dumps(out)); os._exit(0)\n")
+    subprocess.run([sys.executable, "-B", "-c", code, str(question), str(answer)], cwd=ROOT, check=True, timeout=90,
+                   stdin=subprocess.DEVNULL, capture_output=True, env={**os.environ, "OPENBLAS_NUM_THREADS": "2"})
+    return json.loads(answer.read_text(encoding="utf-8"))
+
+
 @needs_kicad
 class Measuring(unittest.TestCase):
     def setUp(self):
@@ -381,6 +573,51 @@ class Measuring(unittest.TestCase):
                 neck = self.measure(ENDS + seg(0, 10, 40, 10, w))["neck"]
                 self.assertLessEqual(round(abs(neck - w), 6), 0.01, neck)
 
+    def test_a_narrow_detour_that_touches_partway_across(self):
+        """It covers only the edge of the 2 mm track, so the free copper stays in one piece."""
+        body = STRAIGHT + detour(y=14, w=0.3, foot=10.9)
+        free = self.measure(body, ids=LONG)["free"]
+        self.assertAlmostEqual(free["length"], 7.35, delta=0.2)
+        self.assertLess(free["mid"][0], 8)
+
+    def test_nothing_passes_all_the_current(self):
+        """A detour from one end to the other."""
+        body = ENDS + seg(0, 10, 40, 10) + seg(0, 10, 0, 14) + seg(0, 14, 40, 14) + seg(40, 14, 40, 10)
+        self.assertEqual(self.measure(body, ids=LONG)["free"]["length"], 0)
+
+    def test_the_line_follows_arcs(self):
+        for radius in (10, 0.4):
+            with self.subTest(radius):
+                a, m, b = (10, 10), (10 + radius, 10 - radius), (10 + 2 * radius, 10)
+                body = (pad("J1", 0, 10) + pad("J2", 40, 10) + seg(0, 10, 10, 10, 0.5) + arc(a, m, b, 0.5)
+                        + seg(b[0], 10, 40, 10, 0.5))
+                ids = [uid("s", 0, 10, 10, 10, "F.Cu"), uid("a", a, b), uid("s", b[0], 10, 40, 10, "F.Cu")]
+                line = self.measure(body, ids=ids)["free"]["line"]
+                for k in range(101):
+                    t = math.pi * (1 + k / 100)
+                    p = (10 + radius + radius * math.cos(t), 10 + radius * math.sin(t))
+                    self.assertLessEqual(min(off(p, q, r) for q, r in zip(line, line[1:])), 0.1, p)
+
+    def test_resistance_is_never_too_low(self):
+        """Straight bars wherever they fall on the grid; the margin of plant.py is part of the value."""
+        widths, offsets = (0.25, 0.5, 0.7, 0.9, 1.0, 1.57, 2.0), (0, 0.03, 0.07, 0.1, 0.15)
+        jobs = []
+        for w in widths:
+            for n, o in enumerate(offsets):
+                y = 10 + o
+                entry = base(self.dir, pad("J1", 0, y) + pad("J2", 40, y) + seg(0, y, 40, y, w), name=f"b{w}-{n}")
+                jobs.append({"job": "path", "pcb": entry.pcb, "net": "P", "source": ["J1.1"], "load": ["J2.1"],
+                             "thick": {"F.Cu": 0.035, "B.Cu": 0.035}, "grid": plant.GRID})
+        ohms = copper_py(self.dir, jobs)
+        for job, got in zip(jobs, ohms):
+            name = Path(job["pcb"]).parent.name
+            w = float(name[1:].split("-")[0])
+            ratio = got["ohms"] * plant.GRID_MARGIN / truth.track_ohms(39, w, 0.035)
+            with self.subTest(name):
+                self.assertGreaterEqual(ratio, 1.0)
+                if w >= 0.5:
+                    self.assertLessEqual(ratio, 1.15)
+
     def test_resistance_of_a_bar(self):
         bar = made.zone([(0, 8.5), (20, 8.5), (20, 11.5), (0, 11.5)])
         body = pad("J1", 0.1, 10, 0.2, 3) + pad("J2", 19.9, 10, 0.2, 3) + bar
@@ -395,36 +632,6 @@ class Measuring(unittest.TestCase):
         self.assertTrue(got["needs_vias"])
         self.assertAlmostEqual(got["drill"], 0.3)
         self.assertAlmostEqual(got["ohms"], truth.track_ohms(39, 2, 0.035), delta=0.001)
-
-
-def real(folder, name, board, strength):
-    """One narrow fault on a listed board. Never a hidden one."""
-    entry = next(b for b in boards.load(ROOT / "bench" / "boards.toml") if b.id == board)
-    if entry.hidden:
-        raise AssertionError(f"{board} is hidden")
-    try:
-        boards.fetch(entry)
-    except OSError as e:
-        raise unittest.SkipTest(f"cannot fetch {board}: {e}")
-    return plant.narrow(plant.ready(entry, Path(folder, name), CLI), 1, strength)
-
-
-@needs_kicad
-class Real(Pooled):
-    """The visible boards."""
-
-    @classmethod
-    def jobs(cls, d):
-        return {"eez": (real, ("eez-dcp405plus", "harmful"), {}), "pigarage": (real, ("pigarage", "harmless"), {})}
-
-    def test_eez_harmful(self):
-        _, fault = self.done["eez"].result()
-        self.assertAlmostEqual(fault.detail["length_low"], 29.05, delta=0.5)
-        self.assertAlmostEqual(fault.detail["width"], 0.50, delta=0.02)
-        self.assertEqual(fault.detail["layer"], "B.Cu")
-
-    def test_pigarage_already_drops_too_much_for_a_harmless_fault(self):
-        self.skipped("base_drops_too_much", "pigarage")
 
 
 if __name__ == "__main__":

@@ -23,6 +23,9 @@ SCRAP = 0.05            # of the free area: smaller pieces are ignored
 NECK_MAX = 12.0
 NECK_STEP = 0.01
 SIDES = 16              # points looked at on the edge of a pad or via
+TOUCH = 0.001           # mm: copper this close to a strip touches it
+ARC_STEP = 0.2          # mm: corners of the recorded line along an arc; no chord is then 0.1 mm off it
+FINE = 16               # parts of a grid cell that are sampled for the copper in it
 
 
 def nm(mm):
@@ -81,8 +84,8 @@ def pieces(polys):
 
 
 class Item:
-    def __init__(self, obj, kind, layers, pad=None):
-        self.obj, self.kind, self.layers, self.pad = obj, kind, layers, pad
+    def __init__(self, obj, kind, layers, pad=None, part=None):
+        self.obj, self.kind, self.layers, self.pad, self.part = obj, kind, layers, pad, part
         self.id = obj.m_Uuid.AsString()
         self.shapes = {}
 
@@ -133,7 +136,8 @@ class Net:
             for p in f.Pads():
                 if p.GetNetname() == name:
                     on = [l for l in copper if p.IsOnLayer(l)]
-                    self.items.append(Item(p, "pad", on, pad=f"{f.GetReference()}.{p.GetNumber()}"))
+                    self.items.append(Item(p, "pad", on, pad=f"{f.GetReference()}.{p.GetNumber()}",
+                                           part=f.m_Uuid.AsString()))
         self.fills = {l: [] for l in copper}
         self.zones = []
         for z in board.Zones():
@@ -169,10 +173,9 @@ class Net:
                 raise ValueError(f"pad {name} is not on this net")
         return found
 
-    def joined(self, a, b, shrink=0.0, without=()):
-        """Whether one of the pads `a` reaches one of the pads `b` through this net's copper."""
-        without = frozenset(without)
-
+    def linked(self, shrink=0.0, without=frozenset()):
+        """Which pieces the vias and plated holes join: `touched(item)` gives the (layer, piece) an item is in,
+        and `find` of that is the same for all copper that is joined."""
         def touched(item):
             out = []
             for l in item.layers:
@@ -194,6 +197,12 @@ class Net:
                 nodes = touched(item)
                 for n in nodes[1:]:
                     parent[find(n)] = find(nodes[0])
+        return find, touched
+
+    def joined(self, a, b, shrink=0.0, without=()):
+        """Whether one of the pads `a` reaches one of the pads `b` through this net's copper."""
+        without = frozenset(without)
+        find, touched = self.linked(shrink, without)
         ends = [{find(n) for p in self.pads(names) if p.id not in without for n in touched(p)} for names in (a, b)]
         return bool(ends[0] & ends[1])
 
@@ -250,7 +259,7 @@ def near(p, q):
 
 
 def walk(tracks, step):
-    """The centre line of a chain as one run of points per track, in order from one free end."""
+    """The centre line of a chain in order from one free end: each track with its run of points."""
     left = sorted(tracks, key=lambda t: t.id)
     degree = lambda p: sum(near(p, q) for t in left for q in ends(t))
     first = next(((t, k) for t in left for k in (0, 1) if degree(ends(t)[k]) == 1), (left[0], 0))
@@ -259,55 +268,136 @@ def walk(tracks, step):
         t, k = next(((t, k) for t in left for k in (0, 1) if near(at, ends(t)[k])), (left[0], 0))
         left.remove(t)
         pts = centre(t, step)
-        runs.append(pts if k == 0 else pts[::-1])
-        at = runs[-1][-1]
+        runs.append((t, pts if k == 0 else pts[::-1]))
+        at = runs[-1][1][-1]
     return runs
 
 
-def free_strip(net, ids):
-    """The strip `ids` without everything else of the net on its layer."""
-    strip = [i for i in net.items if i.id in ids]
-    if len(strip) != len(set(ids)) or len({i.layers[0] for i in strip}) != 1:
-        raise ValueError("the strip's tracks are not all on one layer of this net")
-    layer = strip[0].layers[0]
-    free = union([i.shape(layer) for i in strip])
-    # a loop is a hole in the strip's own shape; a pad or via inside a wide strip only leaves a hole in the free part
-    loops = sum(p.holes() for p in pieces(free))
-    free.BooleanSubtract(net.copper(layer, frozenset(ids)))
-    free.Simplify()
-    all_pieces = pieces(free)
-    total = sum(p.area() for p in all_pieces)
-    real = [p for p in all_pieces if p.area() >= SCRAP * total]
-    step = nm(STEP)
-    runs = walk(strip, step)
-    out = {"layer": net.names[layer], "outer": layer in (pcbnew.F_Cu, pcbnew.B_Cu), "pieces": len(real),
-           "loops": loops, "area": 0.0, "length": 0.0, "mid": None,
-           "widths": sorted({i.obj.GetWidth() / 1e6 for i in strip}),
-           "line": [[round(x / 1e6, 4), round(y / 1e6, 4)] for t in strip_line(strip, step) for x, y in t]}
-    if real:
-        big = max(real, key=Piece.area)
-        inside = []
-        for run in runs:
-            for p, q in zip(run, run[1:]):
-                m = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
-                if big.has(m):
-                    inside.append((m, math.dist(p, q)))
-        length = sum(d for _, d in inside)
-        out.update(area=big.area(), length=length / 1e6)
-        gone = 0.0
-        for m, d in inside:
-            gone += d
-            if gone >= length / 2:
-                out["mid"] = [round(m[0] / 1e6, 4), round(m[1] / 1e6, 4)]
-                break
+def along(line, cum, points):
+    """How far along the line the nearest place to each point is."""
+    out = []
+    for i in range(0, len(points), 500):    # a few at a time, to spare memory
+        d = np.asarray(points[i:i + 500], float)[:, None, :] - line[None, :, :]
+        out += cum[(d * d).sum(axis=2).argmin(axis=1)].tolist()
     return out
 
 
-def strip_line(strip, step):
-    """The points of the strip for the record: corners, and arcs every millimetre."""
-    for run in walk(strip, nm(1.0)):
-        arc = any(isinstance(i.obj, pcbnew.PCB_ARC) and {run[0], run[-1]} == {*map(tuple, ends(i))} for i in strip)
-        yield run if arc else [run[0], run[-1]]
+def contacts(net, strip, ids, line, cum):
+    """From where to where, along the strip, each joined part of the rest of the net touches it."""
+    find, touched = net.linked(without=ids)
+    layer = strip[0]
+    near = pcbnew.SHAPE_POLY_SET(strip[1])
+    near.Inflate(nm(TOUCH), pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, ERR)
+    found = {}
+    for n, piece in enumerate(net.pieces(layer, 0.0, ids)):
+        both = pcbnew.SHAPE_POLY_SET()
+        both.AddOutline(piece.polys.Outline(piece.i))
+        for h in range(piece.holes()):
+            both.AddHole(piece.polys.Hole(piece.i, h))
+        both.BooleanIntersection(near)
+        points = []
+        for i in range(both.OutlineCount()):
+            r = ring(both.Outline(i))
+            points += [q for a, b in zip(r, r[1:] + r[:1]) for q in line_points(a, b, nm(0.05))]
+        if points:
+            at = along(line, cum, points)
+            root = find((layer, n))
+            low, high = found.get(root, (math.inf, -math.inf))
+            found[root] = (min(low, *at), max(high, *at))
+    return found, find, touched
+
+
+def only_way(found, find, touched, a, b, end):
+    """The longest stretch of the strip that nothing else touches and that separates the pads `a` from the pads `b`.
+
+    Current has a way past whatever lies between two places where one joined part of the net touches the strip.
+    Between those, cutting across parts the pads when all of `a` hang on one side and all of `b` on the other.
+    """
+    def hang(pads):
+        return {find(n) for p in pads for n in touched(p)} & found.keys()
+
+    ends = hang(a), hang(b)
+    best, at = None, 0.0
+    for low, high in sorted(found.values()) + [(end, end)]:
+        if low > at:
+            sides = [{found[r][0] >= low for r in roots} for roots in ends]
+            if len(sides[0]) == 1 and len(sides[1]) == 1 and sides[0] != sides[1] and (not best or low - at > best[1] - best[0]):
+                best = (at, low)
+        at = max(at, high)
+    return best
+
+
+def bridged(net, found, find, touched, span):
+    """Parts with a pad of the net on both sides of the stretch: what joins them inside is not known."""
+    sides = {}
+    for p in net.items:
+        if p.kind == "pad":
+            for n in touched(p):
+                if find(n) in found:
+                    sides.setdefault(p.part, (p.pad.split(".")[0], set()))[1].add(found[find(n)][0] >= span[1])
+    return sorted(name for name, side in sides.values() if len(side) == 2)
+
+
+def cut_out(free, line, cum, span, half):
+    """The area in mm² of the strip between the two ends of the stretch, cut straight across."""
+    rest = pcbnew.SHAPE_POLY_SET(free)
+    for at in span:
+        if 0 < at < cum[-1]:
+            i = max(1, int(np.searchsorted(cum, at)))
+            p, q = line[i - 1], line[i]
+            dx, dy = (q - p) / math.dist(p, q)
+            here = p + (q - p) * ((at - cum[i - 1]) / (cum[i] - cum[i - 1]))
+            slot = pcbnew.SHAPE_POLY_SET()
+            slot.NewOutline()
+            for along_, across in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                slot.Append(int(here[0] + along_ * nm(TOUCH) * dx - across * half * dy),
+                            int(here[1] + along_ * nm(TOUCH) * dy + across * half * dx))
+            rest.BooleanSubtract(slot)
+    rest.Simplify()
+    mid = line[int(np.searchsorted(cum, sum(span) / 2))]
+    return next(p for p in pieces(rest) if p.has(mid)).area()
+
+
+def free_strip(net, ids, a, b):
+    """The strip `ids` without everything else of the net on its layer, and the stretch of it that carries everything.
+
+    `length` is 0 when no stretch of the strip must be passed by all the current from the pads `a` to the pads `b`.
+    """
+    strip = [i for i in net.items if i.id in ids]
+    if len(strip) != len(set(ids)) or len({i.layers[0] for i in strip}) != 1:
+        raise ValueError("the strip's tracks are not all on one layer of this net")
+    ids, layer = frozenset(ids), strip[0].layers[0]
+    shape = union([i.shape(layer) for i in strip])
+    # a loop is a hole in the strip's own shape; a pad or via inside a wide strip only leaves a hole in the free part
+    loops = sum(p.holes() for p in pieces(shape))
+    free = pcbnew.SHAPE_POLY_SET(shape)
+    free.BooleanSubtract(net.copper(layer, ids))
+    free.Simplify()
+    all_pieces = pieces(free)
+    total = sum(p.area() for p in all_pieces)
+    out = {"layer": net.names[layer], "outer": layer in (pcbnew.F_Cu, pcbnew.B_Cu),
+           "pieces": sum(p.area() >= SCRAP * total for p in all_pieces), "loops": loops,
+           "area": 0.0, "length": 0.0, "span": None, "bridged": [], "mid": None,
+           "widths": sorted({i.obj.GetWidth() / 1e6 for i in strip}),
+           "line": [[round(x / 1e6, 4), round(y / 1e6, 4)] for run in strip_line(strip) for x, y in run]}
+    pts = [p for _, run in walk(strip, nm(STEP)) for p in run]
+    line = np.array(pts[:1] + [q for p, q in zip(pts, pts[1:]) if q != p], float)     # tracks share their ends
+    cum = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(line, axis=0).T))])
+    found, find, touched = contacts(net, (layer, shape), ids, line, cum)
+    span = only_way(found, find, touched, net.pads(a), net.pads(b), cum[-1])
+    if span:
+        mid = line[int(np.searchsorted(cum, sum(span) / 2))]
+        out.update(area=cut_out(shape, line, cum, span, nm(max(out["widths"]) / 2 + 0.05)),
+                   length=(span[1] - span[0]) / 1e6, span=[span[0] / 1e6, span[1] / 1e6],
+                   bridged=bridged(net, found, find, touched, span),
+                   mid=[round(mid[0] / 1e6, 4), round(mid[1] / 1e6, 4)])
+    return out
+
+
+def strip_line(strip):
+    """The points of the strip for the record: the ends of straight tracks, and points along arcs."""
+    for t, run in walk(strip, nm(ARC_STEP)):
+        yield run if isinstance(t.obj, pcbnew.PCB_ARC) else [run[0], run[-1]]
 
 
 def chains(net, a, b):
@@ -351,6 +441,52 @@ def fill(polys, x0, y0, step, shape):
     return out
 
 
+def spans(polys, y0, pitch, rows):
+    """Where the lines y = y0 + pitch * (row + 0.5) are inside the polygons: one (row, from, to) for each stretch."""
+    edges = []
+    for i in range(polys.OutlineCount()):
+        rings = [ring(polys.Outline(i))] + [ring(polys.Hole(i, h)) for h in range(polys.HoleCount(i))]
+        for r in rings:
+            edges += [(*p, *q) for p, q in zip(r, r[1:] + r[:1])]
+    x1, y1, x2, y2 = np.array(edges or np.empty((0, 4)), float).T
+    first = np.clip(np.ceil((np.minimum(y1, y2) - y0) / pitch - 0.5), 0, rows).astype(int)
+    count = np.clip(np.ceil((np.maximum(y1, y2) - y0) / pitch - 0.5), 0, rows).astype(int) - first
+    e = np.repeat(np.arange(count.size), count)     # one for each place an edge crosses a line
+    row = first[e] + np.arange(e.size) - np.repeat(np.cumsum(count) - count, count)
+    x = x1[e] + (y0 + pitch * (row + 0.5) - y1[e]) * (x2[e] - x1[e]) / (y2[e] - y1[e])
+    order = np.lexsort((x, row))
+    return row[order][::2], x[order][::2], x[order][1::2]
+
+
+def each(first, last):
+    """For every i, the numbers first[i] to last[i] - 1: which i, and the number."""
+    count = np.maximum(last - first, 0)
+    i = np.repeat(np.arange(count.size), count)
+    return i, first[i] + np.arange(i.size) - np.repeat(np.cumsum(count) - count, count)
+
+
+def sides(polys, x0, y0, step, shape):
+    """The share of copper on each side between two neighbouring cells: (left and right, above and below).
+
+    It is never more than there is. The copper is first made thinner by half a sample on every edge, so a
+    whole number of samples can never add up to more than the true width.
+    """
+    rows, cols = shape
+    thin = pcbnew.SHAPE_POLY_SET(polys)
+    thin.Deflate(int(step / FINE / 2) + 1, pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, ERR)
+    x = np.zeros((rows, cols - 1))      # the upright side, sampled at FINE heights
+    r, left, right = spans(thin, y0, step / FINE, rows * FINE)
+    i, c = each(np.clip(np.ceil((left - x0) / step), 1, cols).astype(int),
+                np.clip(np.ceil((right - x0) / step), 1, cols).astype(int))
+    np.add.at(x, (r[i] // FINE, c - 1), 1 / FINE)
+    y = np.zeros((rows + 1, cols))      # the level side, measured exactly along it
+    r, left, right = spans(thin, y0 - step / 2, step, rows + 1)
+    i, c = each(np.clip(np.floor((left - x0) / step), 0, cols).astype(int),
+                np.clip(np.ceil((right - x0) / step), 0, cols).astype(int))
+    np.add.at(y, (r[i], c), (np.minimum(right[i], x0 + step * (c + 1)) - np.maximum(left[i], x0 + step * c)) / step)
+    return x, y[1:-1]
+
+
 def solve(n, i, j, g, one, zero):
     """Potentials of a resistor network with node `one` at 1 and `zero` at 0, by conjugate gradients."""
     diag = np.bincount(i, g, n) + np.bincount(j, g, n)
@@ -385,7 +521,10 @@ def solve(n, i, j, g, one, zero):
 
 
 def path_ohms(net, a, b, thick, grid):
-    """Resistance from the pads `a` to the pads `b` on a square grid; vias and pads are perfect joins."""
+    """Resistance from the pads `a` to the pads `b` on a square grid; vias and pads are perfect joins.
+
+    Two cells conduct as much as the copper on the side they share, so a narrow track is never read as wider.
+    """
     rho = 1.724e-05     # Ω·mm
     layers = list(net.names)
     copper = [net.copper(l) for l in layers]
@@ -394,7 +533,15 @@ def path_ohms(net, a, b, thick, grid):
     x1, y1 = max(b_[2] for b_ in boxes), max(b_[3] for b_ in boxes)
     step = nm(grid)
     shape = (int((y1 - y0) // step) + 1, int((x1 - x0) // step) + 1)
+    if shape[0] * shape[1] * len(layers) > 20_000_000:
+        raise ValueError("the net is too large for the grid")
+    share = [sides(c, x0, y0, step, shape) for c in copper]
     cells = np.array([fill(c, x0, y0, step, shape) for c in copper])
+    for k, (x, y) in enumerate(share):      # also every cell that copper passes into or out of
+        cells[k][:, :-1] |= x > 0
+        cells[k][:, 1:] |= x > 0
+        cells[k][:-1] |= y > 0
+        cells[k][1:] |= y > 0
     if cells.sum() > 2_000_000:
         raise ValueError("the net is too large for the grid")
     index = np.arange(cells.size).reshape(cells.shape)
@@ -443,12 +590,13 @@ def path_ohms(net, a, b, thick, grid):
     i, j, g = [], [], []
     for k, l in enumerate(layers):
         conductance = thick.get(net.names[l], 0) / rho
-        for first, second, on in ((index[k][:, :-1], index[k][:, 1:], cells[k][:, :-1] & cells[k][:, 1:]),
-                                  (index[k][:-1], index[k][1:], cells[k][:-1] & cells[k][1:])):
+        for first, second, part in ((index[k][:, :-1], index[k][:, 1:], share[k][0]),
+                                    (index[k][:-1], index[k][1:], share[k][1])):
+            on = part > 0
             if on.any():
                 i.append(roots[first[on]])
                 j.append(roots[second[on]])
-                g.append(np.full(int(on.sum()), conductance))
+                g.append(conductance * part[on])
     one, zero = roots[source], roots[load]
     if not i or one == zero:
         raise ValueError("the grid does not show a way from source to load")
@@ -486,7 +634,7 @@ def run(job):
     if what == "measure":
         out = {"joined": net.joined(a, b), "neck": net.neck(a, b)}
         if job.get("ids"):
-            out["free"] = free_strip(net, job["ids"])
+            out["free"] = free_strip(net, job["ids"], a, b)
         return out
     if what == "path":
         vias = [i for i in net.items if i.kind == "via"]
