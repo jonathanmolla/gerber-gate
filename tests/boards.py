@@ -1,5 +1,8 @@
 """Builds small .kicad_pcb files with known geometry."""
 import math
+import os
+
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "2")    # must be set before NumPy loads, or the matrix maths can take minutes
 
 
 def pad(ref, x, y, w=1.0, h=1.0, net="P", shape="rect", layers='"F.Cu"', drill=None, num="1", rot=0, pr=None):

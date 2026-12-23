@@ -8,9 +8,9 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest import mock
 
+from boards import board, pad, seg, via, zone    # before NumPy: it sets the thread limit
 import numpy as np
 
-from boards import board, pad, seg, via, zone
 from pcbverify import auto, highspeed, makers, network, pdn, radio, thermal
 from pcbverify.kicad import read_board
 

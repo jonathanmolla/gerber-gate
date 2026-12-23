@@ -10,14 +10,13 @@ Commit the session's work and push it to `origin` (private repo `jonathanmolla/p
 
 ## Run the tests
 
-Use KiCad's Python, because the desktop shortcut runs the app with it. Set the thread limit: without it, the matrix maths can take minutes instead of seconds.
+Use KiCad's Python, because the desktop shortcut runs the app with it.
 
 ```powershell
-$env:OPENBLAS_NUM_THREADS = "2"
-& "$env:USERPROFILE\AppData\Local\Programs\KiCad\10.0\bin\python.exe" -m unittest discover -s tests -p test_gates.py
+& "$env:USERPROFILE\AppData\Local\Programs\KiCad\10.0\bin\python.exe" tests\run.py
 ```
 
-Run one file at a time, up to three side by side.
+It runs every test file, three at a time, with a 180 s limit each. Name files to run only those: `tests\run.py test_gates test_thermal`. The tests set their own thread limit.
 
 ## Where things are
 

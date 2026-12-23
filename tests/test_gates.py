@@ -9,9 +9,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from boards import board, pad, seg, via, zone    # before NumPy: it sets the thread limit
 import numpy as np
 
-from boards import board, pad, seg, via, zone
 from pcbverify.checks import FAIL, INCONCLUSIVE, NOT_CHECKED, PASS
 from pcbverify.gates import bom, gate, ir, rf, si, spice
 from pcbverify.gates.common import Refused, lock_limits
