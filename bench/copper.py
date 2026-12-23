@@ -456,19 +456,17 @@ def path_ohms(net, a, b, thick, grid):
     keep = i != j
     i, j, g = i[keep], j[keep], g[keep]
     # only the copper the source can reach has a potential
-    reach = np.zeros(node.size, bool)
-    reach[one] = True
-    while True:
-        more = reach.copy()
-        more[j[reach[i]]] = True
-        more[i[reach[j]]] = True
-        if more.sum() == reach.sum():
-            break
-        reach = more
-    if not reach[zero]:
+    for x, y in zip(i.tolist(), j.tolist()):
+        x, y = find(x), find(y)
+        if x != y:
+            node[x] = y
+    part = np.array([find(x) for x in range(node.size)])
+    if part[zero] != part[one]:
         raise ValueError("the grid does not show a way from source to load")
-    on = reach[i]
-    _, amps = solve(node.size, i[on], j[on], g[on], one, zero)
+    on = part[i] == part[one]
+    i, j, g = i[on], j[on], g[on]
+    used, at = np.unique(np.concatenate([i, j, [one, zero]]), return_inverse=True)     # copper only, not the whole box
+    _, amps = solve(used.size, at[:i.size], at[i.size:-2], g, at[-2], at[-1])
     return 1.0 / amps
 
 

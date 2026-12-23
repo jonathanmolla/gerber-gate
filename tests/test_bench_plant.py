@@ -3,7 +3,6 @@
 Tests that start KiCad are skipped without it. Real boards are only the visible ones.
 """
 import json
-import math
 import os
 import re
 import subprocess
@@ -192,6 +191,18 @@ class Pooled(unittest.TestCase):
 
 POURED = TALL + seg(0, 10, 40, 10) + pour(-0.5, 12, 40.5, 16)
 UNDER = TALL + seg(0, 10, 40, 10) + pour(-0.5, 11, 40.5, 16, "B.Cu") + via(0, 12.5) + via(40, 12.5)
+
+
+class Thickness(unittest.TestCase):
+    def test_copper_nobody_states(self):
+        """Refused before KiCad is started, which would write a stackup of its own into the file."""
+        with tempfile.TemporaryDirectory() as d:
+            entry = base(d, STRAIGHT)
+            pcb = Path(entry.pcb)
+            pcb.write_text(made.board(STRAIGHT + OUTLINE, stackup=False), encoding="utf-8")
+            with self.assertRaises(plant.Skip) as e:
+                plant.ready(entry, Path(d, "work"), "no-kicad")
+        self.assertEqual(e.exception.code, "no_thickness")
 
 
 @needs_kicad

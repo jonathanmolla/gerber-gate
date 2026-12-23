@@ -138,11 +138,6 @@ def _stable_ids(text, before, key):
     return text, names
 
 
-def _renamed(found, names):
-    return {(kind, tuple(sorted(names.get(i, i) for i in ids))) if isinstance(kind, str)
-            else (tuple(sorted(names.get(i, i) for i in kind)), ids) for kind, ids in found}
-
-
 def _text(pcb):
     return Path(pcb).read_bytes().decode("utf-8")
 
@@ -161,7 +156,11 @@ def ready(base, work, cli):
     report = _drc(cli, pcb)
     text, names = _stable_ids(_text(pcb), set(_ids(original.text)), f"{base.id}/ready")
     pcb.write_bytes(text.encode("utf-8"))
-    return Ready(base, pcb, text, thick, _renamed(_errors(report), names), _renamed(_unconnected(report), names), cli)
+    for _, finding in kicad_cli.problems(report):       # the report must name the items as the file now does
+        for item in finding.get("items", []):
+            if item.get("uuid") in names:
+                item["uuid"] = names[item["uuid"]]
+    return Ready(base, pcb, text, thick, _errors(report), _unconnected(report), cli)
 
 
 # ---- widths and labels -----------------------------------------------------------------------------
@@ -288,10 +287,6 @@ def narrow(ready, rail, strength, site=0):
     got = _ask(ready.cli, "chains", _question(rail, ready.pcb), on_error="no_only_path")
     if not got["joined"]:
         raise Skip("no_only_path", "the copper of the net does not join the source to the load")
-    if strength == "harmless":
-        drop = rail["amps"] * _whole_way(ready, rail, ready.pcb)
-        if drop > truth.SMALL_DROP * rail["volts"]:
-            raise Skip("base_drops_too_much", f"the unchanged supply already loses {100 * drop / rail['volts']:.2f}%")
     chains = got["chains"]
     if not chains and got["tracks"]:
         raise Skip("parallel_path", "no track is the only way: there is a parallel way past each one")
@@ -299,6 +294,10 @@ def narrow(ready, rail, strength, site=0):
         raise Skip("no_only_path", f"there is no chain number {site} that all the current passes"
                    if chains else "the supply has no tracks that all the current passes")
     ids = chains[site]
+    if strength == "harmless":
+        drop = rail["amps"] * _whole_way(ready, rail, ready.pcb)
+        if drop > truth.SMALL_DROP * rail["volts"]:
+            raise Skip("base_drops_too_much", f"the unchanged supply already loses {100 * drop / rail['volts']:.2f}%")
 
     before = _ask(ready.cli, "measure", _question(rail, ready.pcb, ids=ids), on_error="not_one_strip")
     free = before["free"]
