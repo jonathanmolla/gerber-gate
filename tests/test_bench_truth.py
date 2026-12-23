@@ -115,6 +115,39 @@ class Strength(unittest.TestCase):
         self.assertEqual(strength(rise=61, tj=30, tj_max=125), "borderline")
         self.assertEqual(strength(rise=296, volts_left=3.29, **v), "harmful")
 
+    def test_no_published_minimum_voltage(self):
+        v = dict(volts_nominal=3.3)
+        for want, args in (
+                ("harmless", dict(volts_left=3.3)), ("harmless", dict(volts_left=3.29)),
+                ("borderline", dict(volts_left=3.2)), ("borderline", dict(volts_left=-1)),
+                ("borderline", dict(volts_left=3.0, rise=0)), ("borderline", dict(volts_left=3.29, rise=61)),
+                ("harmful", dict(volts_left=3.29, rise=296)), ("harmful", dict(volts_left=0, tj=130, tj_max=125))):
+            with self.subTest(**args):
+                self.assertEqual(strength(**v, **args), want)
+                self.assertEqual(strength(volts_min=None, **v, **args), want)
+
+    def test_a_minimum_equal_to_the_supply(self):
+        v = dict(volts_min=3.3, volts_nominal=3.3)
+        self.assertEqual(strength(volts_left=3.3, **v), "harmless")
+        self.assertEqual(strength(volts_left=3.299, **v), "harmful")
+
+    def test_a_drop_of_exactly_one_percent_is_harmless(self):
+        for nominal in (1.0, 1.2, 1.8, 2.5, 3.0, 3.3, 5.0, 9.0, 12.0, 15.0, 24.0, 48.0):
+            edge = nominal - 0.01 * nominal
+            for left in (edge, math.nextafter(edge, 0), math.nextafter(edge, nominal), nominal * 0.99):
+                with self.subTest(nominal=nominal, left=left):
+                    self.assertEqual(strength(volts_left=left, volts_nominal=nominal), "harmless")
+            with self.subTest(nominal=nominal):
+                self.assertEqual(strength(volts_left=nominal * 0.98999, volts_nominal=nominal), "borderline")
+
+    def test_a_junction_exactly_25_below_its_maximum_is_harmless(self):
+        for most in (85.0, 105.0, 125.0, 150.0, 175.0):
+            for tj in (most - 25, math.nextafter(most - 25, 0), math.nextafter(most - 25, most)):
+                with self.subTest(tj=tj, most=most):
+                    self.assertEqual(strength(tj=tj, tj_max=most), "harmless")
+            with self.subTest(most=most):
+                self.assertEqual(strength(tj=most - 24.999, tj_max=most), "borderline")
+
     def test_refused(self):
         with self.assertRaises(ValueError):
             strength()
@@ -124,10 +157,13 @@ class Strength(unittest.TestCase):
                 if bad is not None:
                     with self.subTest(name=name, value=str(bad)[:20]), self.assertRaisesRegex(ValueError, name):
                         strength(**{**full, name: bad})
-        for name in ("volts_left", "volts_min", "volts_nominal", "tj", "tj_max"):
+        for name in ("volts_left", "volts_nominal", "tj", "tj_max"):
             with self.subTest(missing=name), self.assertRaisesRegex(ValueError, name):
                 strength(**{**full, name: None})
-        for name, args in (("rise", dict(rise=-1)),
+        for name, args in (("volts_left", dict(volts_min=3.0)), ("volts_nominal", dict(volts_left=3.0)),
+                           ("volts_left", dict(volts_nominal=3.3)), ("volts_left", dict(volts_left=3.4, volts_nominal=3.3)),
+                           ("volts_nominal", dict(volts_left=0, volts_nominal=0)),
+                           ("rise", dict(rise=-1)),
                            ("volts_nominal", dict(volts_left=0, volts_min=1, volts_nominal=0)),
                            ("volts_min", dict(volts_left=1, volts_min=0, volts_nominal=3.3)),
                            ("volts_min", dict(volts_left=1, volts_min=3.4, volts_nominal=3.3)),

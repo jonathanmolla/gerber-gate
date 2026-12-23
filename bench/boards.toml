@@ -1,1 +1,17 @@
 # Base boards for the answer key, read by boards.load(). No boards yet.
+#
+# One [[board]] per board. Every key is required unless marked optional, and unknown keys are refused.
+#   id, family   a-z, 0-9 and -; id is unique, family is the design that all its versions share
+#   licence      text
+#   commit       40 hex digits
+#   pcb          the path of the board file, one of the files below, ending in .kicad_pcb
+#   hidden       true or false, as hidden() in boards.py says
+#   copper_mm, copper_basis    optional, both or neither: copper thickness from 0.015 to 0.105
+# [[board.files]]       at least one: path, url (https, containing the commit), sha256
+# [[board.rails]]       optional: net, source and load (pads such as ["U1.3"]), amps (up to 35),
+#                       outer (true or false), volts, basis
+#                       and, optional, both or neither: volts_min (at most volts) and volts_min_basis.
+#                       Give them only for a published minimum voltage; never make one up.
+# [[board.regulators]]  optional: ref, watts, theta_ja (smallest copper area), tj_max, basis
+# A board needs a rail or a regulator. A basis is an https link, a space, then the place, such as "p. 4".
+# Before scoring, the list is sealed with a line  frozen = "<hash>"  above the first [[board]].

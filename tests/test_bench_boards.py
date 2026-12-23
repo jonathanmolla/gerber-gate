@@ -5,7 +5,7 @@ import json
 import os
 import tempfile
 import unittest
-from http.client import IncompleteRead
+from http.client import HTTPResponse, IncompleteRead
 from pathlib import Path
 from unittest import mock
 
@@ -34,6 +34,7 @@ amps = 3.0
 outer = true
 volts = 5.0
 volts_min = 4.75
+volts_min_basis = "https://example.com/load.pdf p. 3"
 basis = "https://example.com/demo-manual.pdf p. 4"
 [[board.regulators]]
 ref = "U2"
@@ -100,11 +101,26 @@ class Load(Temp):
         start = EXAMPLE.index("[[board.files]]")
         self.refused(EXAMPLE[:start] + EXAMPLE[RAILS:], "board 'demo-buck': files is missing")
         for table, at, keys in (("files", start, ("path", "url", "sha256")),
-                                ("rails", RAILS, ("net", "source", "load", "amps", "outer", "volts", "volts_min", "basis")),
+                                ("rails", RAILS, ("net", "source", "load", "amps", "outer", "volts", "basis")),
                                 ("regulators", REGS, ("ref", "watts", "theta_ja", "tj_max", "basis"))):
             for key in keys:
                 tail = EXAMPLE[at:]
                 self.refused(EXAMPLE[:at] + tail.replace(line(key, tail), "", 1), f"board 'demo-buck': {table}[1].{key} is missing")
+
+    def test_the_minimum_voltage_is_optional(self):
+        [b] = self.load(changed(line("volts_min"), "", changed(line("volts_min_basis"), "")))
+        self.assertNotIn("volts_min", b.rails[0])
+        self.assertNotIn("volts_min_basis", b.rails[0])
+        [b] = self.load(EXAMPLE)
+        self.assertEqual((b.rails[0]["volts_min"], b.rails[0]["volts_min_basis"]), (4.75, "https://example.com/load.pdf p. 3"))
+
+    def test_the_minimum_voltage_and_its_basis_go_together(self):
+        for given, missing in (("volts_min", "volts_min_basis"), ("volts_min_basis", "volts_min")):
+            self.refused(changed(line(missing), ""), f"board 'demo-buck': rails[1].{missing} is missing (net '+5V')")
+
+    def test_a_minimum_equal_to_the_supply_is_accepted(self):
+        [b] = self.load(changed("volts_min = 4.75", "volts_min = 5.0"))
+        self.assertEqual(b.rails[0]["volts_min"], 5.0)
 
     def test_unknown_keys(self):
         self.refused(changed("licence =", "licens ="), "board 'demo-buck': unknown key 'licens'")
@@ -126,6 +142,7 @@ class Load(Temp):
                 ("amps", "1" + "0" * 400, "rails[1].amps"), ("outer", "1", "rails[1].outer"), ("volts", "0", "rails[1].volts"),
                 ("volts_min", "0", "rails[1].volts_min"), ("volts_min", "5.1", "rails[1].volts_min"),
                 ("basis", '"https://example.com/demo-manual.pdf"', "rails[1].basis"),
+                ("volts_min_basis", '"p. 3"', "rails[1].volts_min_basis"),
                 ("ref", "[]", "regulators[1].ref"), ("watts", "0", "regulators[1].watts"),
                 ("theta_ja", "-1", "regulators[1].theta_ja"), ("tj_max", "25", "regulators[1].tj_max")):
             at = REGS if field.startswith("regulators") else 0
@@ -172,6 +189,16 @@ class Load(Temp):
                      "board 'family-03': hidden must be true, by the rule in hidden()")
         self.refused(changed("hidden = false", "hidden = true"), "board 'demo-buck': hidden must be false, by the rule in hidden()")
 
+    def test_hidden_goes_by_family_not_by_id(self):
+        families = [f"family-{i:02}" for i in range(1, 11)]
+        ids = [f"board-{i:02}" for i in range(10, 0, -1)]      # in the opposite order to the families
+        secret = {"family-08", "family-03", "family-05"}
+        under_secret = {i for i, f in zip(ids, families) if f in secret}
+        self.assertNotEqual(under_secret, boards.hidden(ids))  # or this test could not tell the two apart
+        text = "".join(changed('id = "demo-buck"\nfamily = "demo-buck"', f'id = "{i}"\nfamily = "{f}"',
+                               changed("hidden = false", f"hidden = {str(f in secret).lower()}")) for i, f in zip(ids, families))
+        self.assertEqual({b.id for b in self.load(text) if b.hidden}, under_secret)
+
     def test_frozen(self):
         seal = boards.fingerprint(self.load(EXAMPLE))
         self.assertRegex(seal, "^[0-9a-f]{64}$")
@@ -193,6 +220,15 @@ class Load(Temp):
 class Cut(io.BytesIO):
     def read(self, *a):
         raise IncompleteRead(b"(ki")
+
+
+def reply(headers, body):
+    """What urlopen gives back when the server sends `body` and then closes the connection."""
+    sock = mock.Mock()
+    sock.makefile.return_value = io.BytesIO(b"HTTP/1.1 200 OK\r\n" + headers + b"\r\n\r\n" + body)
+    r = HTTPResponse(sock)
+    r.begin()
+    return r
 
 
 class Fetch(Temp):
@@ -238,7 +274,7 @@ class Fetch(Temp):
         def bad_url():
             raise ValueError("Invalid IPv6 URL")
 
-        start = "could not download demo/buck.kicad_pcb: "
+        start = f"could not download demo/buck.kicad_pcb from {self.base.files[0]['url']}: "
         for answer, message in ((lambda: io.BytesIO(b"other"), "demo/buck.kicad_pcb does not match its recorded hash"),
                                 (Cut, start + "IncompleteRead(3 bytes read)"), (timeout, start + "timed out"),
                                 (bad_url, start + "Invalid IPv6 URL")):
@@ -248,6 +284,22 @@ class Fetch(Temp):
                 self.assertFalse(self.dest.exists())
                 self.assertEqual(self.parts(), [])
         self.answer = lambda: io.BytesIO(BOARD)
+        self.assertEqual(boards.fetch(self.base), self.dest)
+
+    def test_a_cut_off_download(self):
+        start = f"could not download demo/buck.kicad_pcb from {self.base.files[0]['url']}: IncompleteRead("
+        sized = b"Content-Length: %d" % len(BOARD)
+        for name, answer in (("shorter than announced", lambda: reply(sized, BOARD[:5])),
+                             ("nothing at all", lambda: reply(sized, b"")),
+                             ("in chunks", lambda: reply(b"Transfer-Encoding: chunked", b"%x\r\n" % len(BOARD) + BOARD[:5]))):
+            with self.subTest(name):
+                self.answer = answer
+                with self.assertRaises(OSError) as e:
+                    boards.fetch(self.base)
+                self.assertIn(start, str(e.exception))
+                self.assertEqual((self.dest.exists(), self.parts()), (False, []))
+                self.assertEqual([p for p in self.cache.rglob("*") if p.is_file()], [])
+        self.answer = lambda: reply(sized, BOARD)
         self.assertEqual(boards.fetch(self.base), self.dest)
 
     def test_too_large(self):

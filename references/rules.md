@@ -46,6 +46,11 @@ Checked on 2026-12-22. `tests/test_rules.py` fails when a limit in the code is m
 
 Used by `bench/` to decide how harmful a planted fault is. The app never reads them.
 
+- **Harmful:** the copper gets hotter than the FR-4 limit, the voltage falls below the published minimum, or a chip goes over its maximum temperature.
+- **Harmless:** the rise is under 10 °C, the drop is 1% of the supply or less, and a chip stays at least 25 °C under its maximum, for whichever apply.
+- **Borderline:** everything in between.
+- **No published minimum voltage:** none is made up. Only temperature can then make a fault harmful; a drop over 1% still stops it from being harmless.
+
 | Name | Value | Basis | Source | Example |
 |---|---|---|---|---|
 | bench `truth.FR4_LIMIT` | `130.0` | Published | [Isola DE104][de104] p. 2: relative thermal index (UL 796) of an ordinary FR-4. A long-term rating; some FR-4 reaches 150 °C | In 25 °C air, copper may rise 105 °C |

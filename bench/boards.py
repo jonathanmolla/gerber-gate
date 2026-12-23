@@ -7,7 +7,7 @@ import re
 import tempfile
 import tomllib
 from dataclasses import asdict, dataclass
-from http.client import HTTPException
+from http.client import HTTPException, IncompleteRead
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -65,7 +65,7 @@ BOARD = {"id": NAME, "family": NAME, "licence": TEXT, "commit": _match("40 lower
          "rails": TABLES, "regulators": TABLES, "hidden": BOOL,
          "copper_mm": _number("a number from 0.015 to 0.105", lambda x: 0.015 <= x <= 0.105), "copper_basis": BASIS}
 RAIL = {"net": TEXT, "source": PADS, "load": PADS, "amps": _number("a number above 0 and at most 35", lambda x: 0 < x <= 35),
-        "outer": BOOL, "volts": POSITIVE, "volts_min": POSITIVE, "basis": BASIS}
+        "outer": BOOL, "volts": POSITIVE, "volts_min": POSITIVE, "volts_min_basis": BASIS, "basis": BASIS}
 REGULATOR = {"ref": TEXT, "watts": POSITIVE, "theta_ja": POSITIVE, "tj_max": _number("a number above 25", lambda x: x > 25),
              "basis": BASIS}
 
@@ -116,9 +116,13 @@ def _base(data):
         seen.add(path.lower())
     if b["pcb"] not in [f["path"] for f in b["files"]]:
         raise ValueError(f"pcb is not one of the files: {b['pcb']!r}")
-    b["rails"] = [_table(r, RAIL, f"rails[{i}].") for i, r in enumerate(b.get("rails", []), 1)]
+    b["rails"] = [_table(r, RAIL, f"rails[{i}].", optional=("volts_min", "volts_min_basis"))
+                  for i, r in enumerate(b.get("rails", []), 1)]
     for i, r in enumerate(b["rails"], 1):
-        if r["volts_min"] > r["volts"]:
+        if ("volts_min" in r) != ("volts_min_basis" in r):
+            missing = "volts_min_basis" if "volts_min" in r else "volts_min"
+            raise ValueError(f"rails[{i}].{missing} is missing (net {r['net']!r})")
+        if "volts_min" in r and r["volts_min"] > r["volts"]:
             raise ValueError(f"rails[{i}].volts_min must be at most volts, got {r['volts_min']!r}")
     b["regulators"] = [_table(r, REGULATOR, f"regulators[{i}].") for i, r in enumerate(b.get("regulators", []), 1)]
     if not b["rails"] and not b["regulators"]:
@@ -192,6 +196,8 @@ def _get(folder, file):
                     return f"{name} is larger than 100 MB"
                 h.update(piece)
                 out.write(piece)
+            if left := getattr(r, "length", None):   # bytes announced but never sent; read() does not complain
+                raise IncompleteRead(b"", left)
         if h.hexdigest() != file["sha256"]:
             return f"{name} does not match its recorded hash"
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -215,7 +221,7 @@ def fetch(base):
             CACHE.mkdir(parents=True, exist_ok=True)
             wrong = _get(folder, file)
         except (OSError, HTTPException, ValueError, RuntimeError) as e:   # a link urlopen cannot read, a link loop
-            raise OSError(f"board '{base.id}': could not download {file['path']}: {e}") from e
+            raise OSError(f"board '{base.id}': could not download {file['path']} from {file['url']}: {e}") from e
         if wrong:
             raise OSError(f"board '{base.id}': {wrong}")
     return folder / base.pcb

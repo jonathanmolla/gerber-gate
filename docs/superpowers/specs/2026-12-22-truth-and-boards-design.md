@@ -64,13 +64,14 @@ There are three measures. A measure is used when its values are given:
 | Measure | Values | Harmful | Harmless |
 |---|---|---|---|
 | Copper | `rise` | `AIR + rise > FR4_LIMIT` | `rise < SMALL_RISE` |
-| Voltage | `volts_left`, `volts_min`, `volts_nominal` | `volts_left < volts_min` | `volts_nominal - volts_left < SMALL_DROP * volts_nominal` |
+| Voltage | `volts_left`, `volts_nominal`, and `volts_min` if one is published | `volts_left < volts_min`; never without `volts_min` | `volts_nominal - volts_left <= SMALL_DROP * volts_nominal` |
 | Chip | `tj`, `tj_max` | `tj > tj_max` | `tj <= tj_max - TJ_MARGIN` |
+- **No published minimum voltage** (`volts_min=None`): none is made up. The voltage can't make a fault harmful, so temperature alone decides between harmful and borderline. A fault is still harmless only if the drop is 1% of `volts_nominal` or less; a larger drop with a harmless temperature is borderline.
 - **When measures disagree, the worst wins:** any harmful gives `"harmful"`; otherwise all harmless gives `"harmless"`; otherwise `"borderline"`.
 
 `ValueError` when: no measure is given; only part of a measure is given (name the missing value); `rise < 0`; `volts_nominal <= 0`; `volts_min <= 0`; `volts_min > volts_nominal`; `volts_left > volts_nominal`; any value is not a finite number. A negative `volts_left` is allowed: a large calculated drop can produce it, and it is harmful.
 
-Exactly at a limit: a rise of 105 is borderline, 10 is borderline, `volts_left == volts_min` is not harmful, `tj == tj_max` is borderline, `tj == tj_max - 25` is harmless.
+Exactly at a limit: a rise of 105 is borderline, 10 is borderline, `volts_left == volts_min` is not harmful, `tj == tj_max` is borderline, `tj == tj_max - 25` is harmless, a drop of exactly 1% is harmless. For the last two, a difference of one part in 10⁹ counts as equal, so float rounding can't move them. `volts_min == volts_nominal` is accepted: then any drop is harmful.
 ## 1.5 Test values
 The brief's values are all correct (recalculated: 0.049257 Ω, 295.97 °C, 61.25 °C, 0.300 mm). Keep them and add these:
 
@@ -116,6 +117,7 @@ amps = 3.0
 outer = true
 volts = 5.0
 volts_min = 4.75
+volts_min_basis = "https://example.com/load.pdf p. 3"
 basis = "https://example.com/demo-manual.pdf p. 4"
 [[board.regulators]]
 ref = "U2"
@@ -136,9 +138,9 @@ All are required unless marked optional. "Text" is a non-blank string. "Number" 
 | `hidden` | true or false; must agree with 2.5 |
 | `copper_mm`, `copper_basis` | optional, but both or neither. Number from 0.015 to 0.105, and a basis. **Change:** the brief allows boards that state a copper weight but have no stackup, and Task 5 needs that number |
 | `files` | at least one. `path`: see 2.4. `url`: starts with `https://` and contains `commit`. `sha256`: 64 lowercase hex digits |
-| `rails` | optional list. `net`: text. `source`, `load`: non-empty lists of pad names such as `"U1.3"` (part, dot, pad). `amps`: above 0, at most 35, flowing from `source` to `load`. `outer`: bool. `volts` above 0; `volts_min` above 0 and at most `volts` |
+| `rails` | optional list. `net`: text. `source`, `load`: non-empty lists of pad names such as `"U1.3"` (part, dot, pad). `amps`: above 0, at most 35, flowing from `source` to `load`. `outer`: bool. `volts` above 0. `volts_min` (above 0, at most `volts`, so equal is accepted) and `volts_min_basis` are optional, but both or neither; with neither, the loaded rail has no such keys |
 | `regulators` | optional list. `ref`: text. `watts`, `theta_ja` above 0. `tj_max` above 25. `theta_ja` is the datasheet value for the **smallest** copper area (Task 6 needs that one) |
-| `basis`, `copper_basis` | a link, a space, then the place: matches `https://\S+ \S.*` |
+| `basis`, `copper_basis`, `volts_min_basis` | a link, a space, then the place: matches `https://\S+ \S.*` |
 
 A board needs at least one rail or one regulator. `Base` is a frozen dataclass with the fields in the brief's order, then `copper_mm=None, copper_basis=None`. `files`, `rails` and `regulators` are lists of plain dicts; missing optional lists become `[]`.
 ## 2.3 load(path, frozen=False) -> list[Base]
@@ -148,6 +150,7 @@ Reads UTF-8 with `tomllib`. No `board` key gives `[]`. Any fault raises `ValueEr
 |---|---|
 | Missing key | `licence is missing` / `rails[1].basis is missing` (lists count from 1) |
 | Unknown key | `unknown key 'licens'` |
+| Only one of `volts_min` and `volts_min_basis` | `rails[1].volts_min_basis is missing (net '+5V')` |
 | Wrong type or value | `<field> must be <rule>, got <value>` |
 | Unsafe path | `files[1].path leaves the board's folder or is not a safe name: '../x'` |
 | Repeated id; repeated path (ignoring case) | `this id is used twice`; `files[2].path is used twice: 'a.kicad_pcb'` |
@@ -167,7 +170,7 @@ Unknown top-level keys (anything but `board` and `frozen`): `boards.toml: unknow
 
 Return `folder / pcb`. A file with its real name is therefore always complete and checked; a stopped download leaves only an unused `part-` file, outside the board's folder. Nobody may write into the board's folder: Tasks 5 and 6 work on copies.
 - **Errors.** Always `OSError`, always naming the board. Catch `OSError` and `http.client.HTTPException` (a cut-off download raises the second) and re-raise with `from`:
-- `board 'demo-buck': could not download demo/buck.kicad_pcb: <reason>`
+- `board 'demo-buck': could not download demo/buck.kicad_pcb from <url>: <reason>`. A download that stops short of the announced length is reported this way, not as a wrong hash: `read(n)` returns the short data without an error, so `_get` checks what is left (`r.length`)
 - `board 'demo-buck': demo/buck.kicad_pcb does not match its recorded hash`
 - `board 'demo-buck': <full path> was changed; delete it and run again`
 - `board 'demo-buck': demo/buck.kicad_pcb is larger than 100 MB`

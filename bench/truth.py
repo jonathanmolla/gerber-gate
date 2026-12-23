@@ -112,21 +112,32 @@ def _measure(**values):
     return [_number(name, v) for name, v in values.items()]
 
 
+def _at_most(x, limit):
+    """x <= limit, where a difference that only float rounding can make does not count."""
+    return x <= limit or math.isclose(x, limit, rel_tol=1e-9)
+
+
 def strength(rise=None, volts_left=None, volts_min=None, volts_nominal=None, tj=None, tj_max=None):
-    """'harmful', 'borderline' or 'harmless'. The worst of the measures given decides."""
+    """'harmful', 'borderline' or 'harmless'. The worst of the measures given decides.
+
+    volts_min is None when nobody published a minimum voltage. The voltage can then never say
+    harmful, only whether the drop is small enough to be harmless.
+    """
     said = []   # (harmful, harmless) for each measure
     if _measure(rise=rise):
         r = _number("rise", rise, "at least 0", lambda x: x >= 0)
         said.append((AIR + r > FR4_LIMIT, r < SMALL_RISE))
-    if voltage := _measure(volts_left=volts_left, volts_min=volts_min, volts_nominal=volts_nominal):
-        left = voltage[0]
-        nominal = _above0("volts_nominal", volts_nominal)
-        least = _number("volts_min", volts_min, "above 0 and at most volts_nominal", lambda x: 0 < x <= nominal)
+    if any(v is not None for v in (volts_left, volts_min, volts_nominal)):
+        left, nominal = _measure(volts_left=volts_left, volts_nominal=volts_nominal) or _measure(
+            volts_left=volts_left, volts_min=volts_min, volts_nominal=volts_nominal)   # names what is missing
+        _above0("volts_nominal", nominal)
+        least = None if volts_min is None else _number(
+            "volts_min", volts_min, "above 0 and at most volts_nominal", lambda x: 0 < x <= nominal)
         _number("volts_left", volts_left, "at most volts_nominal", lambda x: x <= nominal)
-        said.append((left < least, nominal - left < SMALL_DROP * nominal))
+        said.append((least is not None and left < least, _at_most(nominal - left, SMALL_DROP * nominal)))
     if chip := _measure(tj=tj, tj_max=tj_max):
         t, most = chip
-        said.append((t > most, t <= most - TJ_MARGIN))
+        said.append((t > most, _at_most(t, most - TJ_MARGIN)))
     if not said:
         raise ValueError("no measure given: need rise, volts_left or tj")
     if any(harmful for harmful, _ in said):
