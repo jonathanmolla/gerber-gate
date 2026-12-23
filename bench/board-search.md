@@ -735,3 +735,149 @@ Copper: none stated for any. All convert with unchanged counts.
 - hwde-boards PCB-0001 stm32-blinky, PCB-0020 esp32c3-node: LDO with no load current in the brief.
 - Other hwde-boards folders: not examined (same author).
 - acmo0/PedalBoard-Power-Supply-Diy, Itzmejayy/SRA: no rail current seen in README.
+
+## Base boards, batch four: boards not made in KiCad (2026-12-23)
+
+8 candidates: 4 Altium that the app converts as they are, 4 Eagle that it **cannot** convert without a repair. None approved.
+Tags: C = copper thickness not stated by the design, 1 oz assumed. T not used (no theta-JA was looked up).
+No toml entries or SHA-256 hashes yet.
+
+### Totals
+
+| | |
+|---|---|
+| Fully qualify (all requirements, converts unaided) | 2: eload (1.93 A), ahpr. buck12 also, with C |
+| Qualify with a concern on the rail itself | 1: charger (5 V 2 A terminal does not match its net) |
+| Eagle, conversion needs repair | 4: dcm220, rambo, ap63357, bigeasy |
+| Linear regulator with heat workable | 2, both with a caveat: charger (TP4056), bigeasy (LM317L) |
+
+So 3 boards are clean (eload, ahpr, buck12), 1 more Altium has a doubt, and all 4 Eagle boards depend on the owner accepting a repair step.
+
+### The Eagle import fault (affects every Eagle board tried)
+`pcbverify/gates/convert.py` refused dcm220, rambo, ap63357 and bigeasy: "KiCad converted a.brd but cannot open its own result".
+(Not tried through the app: none other. Monster Moto is binary pre-XML Eagle and does not convert at all.)
+- Cause: KiCad 10.0 writes some Eagle graphics on a layer named `UNDEFINED`, which it cannot read back.
+- Repair used here (on a scratch copy): delete every item on layer `UNDEFINED`, then `kicad-cli pcb drc --refill-zones --save-board`.
+  Scripts: `undef.py` in `%TEMP%\claude\s\842751786645\scratchpad\scout4\_scripts`.
+- Removed items include some zones (dcm220 2, rambo 22; layer not copper, contents not checked). Compare with the original before trusting.
+- bigeasy also needs its 49 through vias (Eagle extent 1-16) changed back from the "blind F.Cu-In1.Cu" that KiCad wrote.
+- Counts for Eagle boards below are from the repaired files.
+
+---
+
+### 1. eload: DC electronic load, power board (Altium)
+- https://github.com/WeymenKoo/DC-Electronic-Load/tree/7d32dd2dae4d9f02f138c37bc42f05c68a17022b
+- File: https://raw.githubusercontent.com/WeymenKoo/DC-Electronic-Load/7d32dd2dae4d9f02f138c37bc42f05c68a17022b/hardware/power_board/Power%20Electronics.PcbDoc (4179456 bytes)
+- Licence: CERN-OHL-S-2.0 for `hardware/`, `LICENSE`.
+- 1.93 A: README, "measured to 1.93 A" and "**0 to 1.93 A**". Measured, not a guess. Below the preferred 2 A.
+- Rail: load current path XF1.3/4 (`DUT Input`) → fuse → `NetQ1_2` (XF1.1/2 to Q1.2, Q2.2 drains) → `Source1`/`Source2` → R12-R15 → return. Pours.
+- Copper: stackup carried over, 0.035 mm, 4 layers.
+- Converted (app, unaided): 160 tracks, 115 pads, 27 nets, 292 vias, 31 pours. 0 unconnected. Netlist file in repo to check against.
+- Concerns: DUT voltage is not fixed (it is a load), so `volts` has no single value. Two MOSFETs share, about 1 A each.
+
+### 2. ahpr: Raspberry Pi HAT power board (Altium)
+- https://github.com/bjornhbengtsson/AHPR-Electrical-Boards/tree/e2dcfd4fd348ed155f7a6cbf1bf86dd30fe004df
+- File: https://raw.githubusercontent.com/bjornhbengtsson/AHPR-Electrical-Boards/e2dcfd4fd348ed155f7a6cbf1bf86dd30fe004df/AHPR_Power_Management_and_Controls_Board_Rev3/AHPR_Power_Management_and_Controls_Board_Rev3.PcbDoc (5730816 bytes)
+- Licence: CERN-OHL-P-2.0, `LICENSE`.
+- 3.6 A on +5V_ACT: board README, "The eFuse limits the actuator rail to about 3.6 A." 2.5 A on +5V to the Pi: same file line 242, "69 mV at 2.5 A".
+  https://github.com/bjornhbengtsson/AHPR-Electrical-Boards/blob/e2dcfd4fd348ed155f7a6cbf1bf86dd30fe004df/AHPR_Power_Management_and_Controls_Board_Rev3/README.md
+- Rails: +5V, U1.4/5 (Murata buck module) to J2.2/4; +5V_ACT, U12.5 (eFuse) to J13.2, J14.2. 5.0 V.
+- Copper: README stackup, 1 oz outer, 0.5 oz inner (not carried over by the converter; enter it).
+- Converted (app, unaided): 667 tracks, 253 pads, 40 nets, 167 vias, 36 pours. 0 unconnected.
+- Concerns: **much of +5V_ACT and part of +5V arrive as drawn copper graphics with net names** (+5V_ACT has only 2 mm of track).
+  `read_board` puts these in `drawn`, which the power checks do not read. Use +5V (145 mm of track, up to 2.5 mm) and check its path first.
+- U2, U13 are TLV75533 LDOs, but no load current is stated for either, so no heat case.
+
+### 3. buck12: 12 V to 5 V 2 A breakout (Altium) [C]
+- https://github.com/ethanmpeterson/boards/tree/b220f8e1919d7dafb9000b797956049176052399
+- File: https://raw.githubusercontent.com/ethanmpeterson/boards/b220f8e1919d7dafb9000b797956049176052399/Buck/Buck.PcbDoc (1262080 bytes)
+- Licence: MIT, `LICENSE`.
+- 2 A: README, "regulates 12V supply to a 5V 2A output". https://github.com/ethanmpeterson/boards/blob/b220f8e1919d7dafb9000b797956049176052399/README.md
+- Rail VCC5V, L1.2 to J3.1 (TPS56339). Input VCC_BATT, J1.1 to U1.3, 12 V. Pour and tracks.
+- Copper: converter reports the Altium stackup incomplete.
+- Converted (app, unaided): 36 tracks, 40 pads, 8 nets, 10 vias, 9 pours. 0 unconnected.
+- Concerns: tiny board (18 parts), short paths; J1/J3 are single-pin test jacks. "Example" circuit; built: not established.
+
+### 4. charger: 4-cell 18650 charger with 5 V output (Altium) [C] [regulator]
+- https://github.com/Abdul-Hakim88/4-Cell-Li-Ion-18650-Battery-Charger-and-Dual-Output-Power-Supply/tree/b48b764f2c0096049a479858c668a13fa004ec2a
+- File: https://raw.githubusercontent.com/Abdul-Hakim88/4-Cell-Li-Ion-18650-Battery-Charger-and-Dual-Output-Power-Supply/b48b764f2c0096049a479858c668a13fa004ec2a/batteries/PCB1.PcbDoc (2494976 bytes)
+- Licence: MIT, `LICENSE`.
+- 2 A: README, "Output rail 1: 5V 2A — regulated, from buck converter". 500 mA: "4 independent CC/CV charging channels at 500mA per cell".
+  https://github.com/Abdul-Hakim88/4-Cell-Li-Ion-18650-Battery-Charger-and-Dual-Output-Power-Supply/blob/b48b764f2c0096049a479858c668a13fa004ec2a/README.md
+- Rail +5: VR1.4 (LM2576-5.0) / L1.2 to J2.2 and U1,U3,U5,U7 pins 4 and 8. 1.78 mm tracks, 532 mm in total.
+- Regulator: TP4056 linear charger x4 (SOP-8), in 5 V, 500 mA each (PROG 2 kΩ). Output is the cell voltage: README says "3.7V" per cell,
+  so (5 − 3.7) × 0.5 = 0.65 W nominal. It changes as the cell charges; the owner must accept a chosen cell voltage.
+- Converted (app, unaided): 588 tracks, 206 pads, 58 nets, 46 vias, 31 pours. 2 unconnected GND items (as converted).
+- Concerns: **the terminal whose value says "OUTPUT 5V 2A" (designator "OUTPUT 4.3V 2A") is on net BV2, not +5**; only J2 ("Regulated 5V",
+  a bypass input per the README) is on +5. The design may be wrong there. Load pad for the 2 A is not certain. GND is on one layer pour.
+
+### 5. dcm220: EEZ BB3 dual buck supply module (Eagle) [C] [repair]
+- https://github.com/eez-open/modular-psu/tree/c3d30a6210cdd23bfa65dfc6d33a673687253be2
+- File: https://raw.githubusercontent.com/eez-open/modular-psu/c3d30a6210cdd23bfa65dfc6d33a673687253be2/dcm220/Eagle%20files/EEZ%20DIB%20DCM220%20r2B8.brd (1703473 bytes)
+- Licence: TAPR OHL 1.0, `LICENSE.TXT`.
+- 4 A per output: dcm220/README.md, "Current regulation (CC), 0.3 – 4 A". 1-20 V, input "48 Vdc".
+  https://github.com/eez-open/modular-psu/blob/c3d30a6210cdd23bfa65dfc6d33a673687253be2/dcm220/README.md
+- Rails: VOUT_LC1+ (L3.2 to J2.1), VOUT_LC2+ (L5.2 to J4.1); DC+ input X1.1. Tracks to 3.81 mm plus pours.
+- Copper: design rules hold 0.035 mm (Eagle's usual default).
+- Converted (repaired): 1836 tracks, 710 pads, 170 nets, 446 vias, 42 pours. 4 unconnected: the second pads (1.1) of J2 and J4 and two GND;
+  the original has 6 unrouted airwires.
+- Concerns: README marks it RETIRED. Same author as eez-dcp405plus (batch 2), so this is that author's second board.
+
+### 6. rambo: RAMBo 3D printer controller (Eagle) [C] [repair]
+- https://github.com/ultimachine/RAMBo/tree/8701beaa8cfdfd1b838b0de039adca724b31e615
+- File: https://raw.githubusercontent.com/ultimachine/RAMBo/8701beaa8cfdfd1b838b0de039adca724b31e615/board/RAMBo.brd (991981 bytes)
+- Licence: CC BY-SA 3.0, `license.txt`.
+- Product wiki https://reprap.org/wiki/Rambo : "Heated Bed, 15A 12-24V"; "Extruders and fans, 5A 12-24V".
+- Rails: +12V2, F3.P$2 to X11.2/4/6/8 (extruder/fan outputs, 5 A); +12V3, F4.P$2 to X11.10 (bed, 15 A), fed X33.5 → N$16 → F4.
+  The mapping of wiki rows to nets is my reading of fuses and connectors; check the schematic.
+- Copper: design rules 0.07 mm on the first value, 0.035 mm on the rest (not confirmed by any document read).
+- Converted (repaired): 3292 tracks, 1136 pads, 294 nets, 1078 vias, 570 pours, 4 layers. 1 unconnected (TX3).
+- Concerns: wiki is not fixed to the commit or board revision; which revision the file is was not checked.
+
+### 7. ap63357: SparkFun 5 V buck breakout (Eagle) [C] [repair]
+- https://github.com/sparkfun/SparkFun_Buck_Regulator_AP63357DV-7/tree/2daeae4799b416ed27fc1dfa3123d6cc68747f38
+- File: https://raw.githubusercontent.com/sparkfun/SparkFun_Buck_Regulator_AP63357DV-7/2daeae4799b416ed27fc1dfa3123d6cc68747f38/Hardware/Buck5V/SparkFun_Buck_Regulator_AP63357DV-7_Buck5V.brd (229074 bytes)
+- Licence: CC BY-SA 4.0 for hardware, `LICENSE.md`.
+- 3.5 A: docs/hardware_overview.md, "3.5A Continuous Output Current". Same file: "a maximum 3A load on the boards when using a heat sink".
+  https://github.com/sparkfun/SparkFun_Buck_Regulator_AP63357DV-7/blob/2daeae4799b416ed27fc1dfa3123d6cc68747f38/docs/hardware_overview.md
+  Use 3 A to be safe: 3.5 A is also the chip's rating.
+- Rails: 5V, L1.P$2 to J1.4 / J2.5; VIN, J1.1 to U1.P$1 (3.8-32 V). Pours only on the power path.
+- Converted (repaired): 35 tracks, 47 pads, 9 nets, 92 vias, 20 pours, 4 layers. 0 unconnected.
+- Concerns: no track run to plant a thin-track fault on.
+
+### 8. bigeasy: SparkFun Big Easy stepper driver (Eagle) [C] [repair x2] [regulator]
+- https://github.com/sparkfun/Big_Easy_Driver/tree/675d8dfd5d6cec1a6da35859dd267557b04cf717
+- File: https://raw.githubusercontent.com/sparkfun/Big_Easy_Driver/675d8dfd5d6cec1a6da35859dd267557b04cf717/Hardware/BigEasyDriver.brd (313029 bytes)
+- Licence: CC BY-SA 3.0, README "License Information" (no separate licence file).
+- 2 A: README, "driving bi-polar stepper motors at up to 2A/phase." This is phase current (COILA±, COILB± to JP5), **not** a V+ input current.
+  https://github.com/sparkfun/Big_Easy_Driver/blob/675d8dfd5d6cec1a6da35859dd267557b04cf717/README.md
+- Regulator: IC2 LM317L (SOT-89), V+ to 5V_ALT, 5 V default. Schematic notes: "For 35V V+ input"; "Voltage regulator can supply 100mA";
+  "only 15mA of which the BED needs." (Hardware/BigEasyDriver.sch at the same commit.) Supply range on the sheet: "8V to 35V DC".
+  15 mA is the board's own stated load: (35 − 5) × 0.015 = 0.45 W. 100 mA is what it offers: 3 W.
+- Converted (repaired): 252 tracks, 134 pads, 34 nets, 49 vias, 21 pours, 4 layers. 1 unconnected (two COILA+ pours), down from 21 before the via repair.
+- Concerns: two repairs to convert; the stated 2 A rail is pours only.
+
+---
+
+### Not chosen, usable if the owner wants
+- madcowswe/ODriveHardware v3 (MIT, Altium, converts cleanly, 70 um stackup, 0 unconnected): the file is from the v3.4 era (tags v3.4, v3.4b; last
+  change 2018-01). ODrive's current figures (40 A continuous with heatsink) are published for v3.6, so no current is stated for this file.
+- LZH-ang/RT8110B_Synchronous_Buck (MIT, 12 V to 5 V 5 A): converts, but the power copper arrives as drawn graphics (17 polygons), which the power checks do not read.
+
+### Rejected
+- 4Ballsz/lm1117-3v3-regulator: ideal regulator case (5 V to 3.3 V, 500 mA), but no licence.
+- sparkfun/Monster_Moto_Shield: binary old-Eagle file, KiCad cannot import it.
+- Ultimaker/Ultimaker2: CC BY-NC (non-commercial).
+- ultimachine/Einsy-Rambo: no licence file or statement seen.
+- T3P3/Duet: not downloaded (older versions Eagle, CERN OHL; README says 0.6 was KiCad).
+- tramzer/cubesat-pdu-altium: rails 0.5 A.
+- CGainsWorks/emb-multirail-smps: KiCad despite its brief.
+- QArsalan-EleEng/Low-Power-Voltage-Regulator-Prototypes: no PcbDoc.
+- MarcosCarballoV/MB102_Upgrade: no LDO load stated.
+- dw-debug/buck-converter, miyokokasey/Boost_Converter: 1 A only.
+- uwrobotics/MarsRoverHardware (CC BY-SA 4.0, many Altium power boards): no current found in the two READMEs read; "10A" only in a file name.
+- SparkFun breadboard supplies (LM317): no load current stated, only the part's 1.5 A maximum.
+- LeHuman/HeatPress-PCB: 25 A is mains current of the whole machine.
+- patsaoglou/RegulatedPowerSupply: not examined for a licence-to-current match; no regulator load current in README.
+
+Quoted currents re-read at source for all but rambo (its wiki page was not re-read). ap63357: the 3 A also needs active cooling.
