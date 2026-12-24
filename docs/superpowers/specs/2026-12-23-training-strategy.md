@@ -74,7 +74,19 @@ The owner decided this on December 23, 2026.
 - **Needs building:** datasheet figures for many more parts. Only 15 chips or chip families are built in now.
 - **Collected for the test boards too:** for each board we train on, the part numbers and datasheet limits on its supply paths, each with its source. They come only from the board's own files and the datasheets, never from the answer key. Scored as a third way of running the app, "with parts", beside "by itself" and "told the current".
 
+## Radio boards: what is required
+
+The owner decided this on December 24, 2026. The part information step above serves power, fast signals and radio alike.
+
+- **Radio chip data is required.** The part number of the radio, and from its datasheet the impedance its antenna pin expects. Without it the matching parts get no pass or fail, and the app names the missing part.
+- **Antenna rules come from the exact part.** The part number of the module or antenna gives its clear area and where the antenna sits. Without the part or a published clear area, the app says so and asks. Today only Espressif modules have a rule.
+- **Noise reaching the radio is checked.** New check: switching regulators, their coils, and fast tracks or clocks too close to the antenna, its feed line or the radio. Every distance needs a published source in `references/rules.md`; without one it can only ask for a look.
+- **3D simulation is an optional step for small pieces**, such as a feed line, a via or a printed antenna, never a whole board. First a trial of one piece against published measurements, and a check of the solver's licence.
+- **Measurement can't be done by the app**, because the board doesn't exist yet. We compare our simulation with published measurements, and can read a user's own measurement file (Touchstone) once their board is built.
+
 ## Order
+
+Changed December 24: one niche at a time, fast signals first, then radio, then back to power at step 3 below. The part information step is shared, so it is built once for all three.
 
 Changed December 23, 11 PM, after [reading how the paid tools work](2026-12-23-paid-tools-study.md). They ask the user for supplies and currents. We work them out.
 
