@@ -78,6 +78,27 @@ class Closed(unittest.TestCase):
         both, _ = solve(ends + zone(pts) + seg(0, 0, 40, 0, 0.5))
         self.near(both.drop["L"], plain.drop["L"], 0.02)
 
+    # Entering a pour adds up to one square per end: the track hands over at a single grid point.
+    def test_track_between_two_pours_carries_the_current(self):
+        square, drop = RHO / T, {}
+        for gap in (20, 40):
+            left = [(-5, -5), (5, -5), (5, 5), (-5, 5)]
+            right = [(x + gap + 10, y) for x, y in left]
+            r, _ = solve(pad("A", 0, 0, 9, 9) + pad("B", gap + 10, 0, 9, 9) + zone(left) + zone(right) +
+                         seg(0, 0, gap + 10, 0))
+            drop[gap] = r.drop["L"]
+            self.assertTrue(gap < r.drop["L"] / square < gap + 2, r.drop["L"] / square)
+        self.near(drop[40] - drop[20], 20 * square, 0.01)
+
+    def test_track_that_leaves_and_reenters_one_pour(self):
+        # A U-shaped pour: the track across its mouth is a shortcut beside the pour.
+        u = [(0, 0), (4, 0), (4, 26), (16, 26), (16, 0), (20, 0), (20, 30), (0, 30)]
+        pads = pad("A", 2, 2, 3, 3) + pad("B", 18, 2, 3, 3)
+        around = solve(pads + zone(u))[0].drop["L"]
+        across = solve(pads + zone(u) + seg(2, 2, 18, 2))[0].drop["L"]
+        beside = lambda squares: 1 / (1 / around + T / (RHO * squares))
+        self.assertTrue(beside(12) < across < beside(14), across)
+
     def test_shares_add_up_to_the_drop(self):
         body = pad("A", 0, 0) + pad("B", 30, 0) + seg(0, 0, 12, 0, .5) + seg(12, 0, 30, 0, 2)
         r, m = solve(body)
