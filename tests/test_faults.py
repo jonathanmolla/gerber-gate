@@ -158,12 +158,19 @@ class Faults(unittest.TestCase):
 
 
 class Grids(unittest.TestCase):
+    def corner(self, width):
+        """A track that ends 0.12 mm inside the corner of a pour."""
+        body = pad("L1", 2, 2, net="3V3") + pad("J2", 30, 20, net="3V3") + seg(8.88, 8.88, 30, 20, width, net="3V3") + zone([(0, 0), (9, 0), (9, 9), (0, 9)], net="3V3")
+        return find(run(board(body), SETUP.split("[[part]]")[0].replace('ground = "L1.2"\n', "").replace('ground = "J2.2"\n', "")), "drop at")
+
     def test_a_load_that_only_the_fine_grid_reaches_is_undecided(self):
-        """The track ends 0.12 mm inside the corner of the pour. Used to stop with KeyError: 'J2.1'."""
-        body = pad("L1", 2, 2, net="3V3") + pad("J2", 30, 20, net="3V3") + seg(8.88, 8.88, 30, 20, .5, net="3V3") + zone([(0, 0), (9, 0), (9, 9), (0, 9)], net="3V3")
-        c = find(run(board(body), SETUP.split("[[part]]")[0].replace('ground = "L1.2"\n', "").replace('ground = "J2.2"\n', "")), "drop at")
+        """Used to stop with KeyError: 'J2.1'."""
+        c = self.corner(.1)
         self.assertEqual((c.verdict, c.value), (INCONCLUSIVE, None))
         self.assertIn("finer of two grids", c.note)
+
+    def test_a_wider_track_that_laps_onto_the_corner_is_measured(self):
+        self.assertGreater(self.corner(.5).value, 0)
 
 
 if __name__ == "__main__":
