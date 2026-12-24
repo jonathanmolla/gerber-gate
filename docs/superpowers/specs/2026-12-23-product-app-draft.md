@@ -17,7 +17,9 @@ Status: collecting what the owner wants, one question at a time. Nothing here is
 - Every figure on the home page must be real and come from saved results. There are no users yet, so there is no satisfaction figure to show.
 - Told the supply currents, the app catches 13 of 15 planted faults; without them it catches 0 of 15 (20 trial cases, dropped-track fix included). Today's app has no place to enter them, so the new one needs a step for it.
 - Today everything runs on the user's computer and the start page promises that files stay there. Accounts change that promise unless only results are stored.
-- Three layouts for the check screen were drawn: A problems first, B board first, C guided steps. The owner has not chosen.
+- Three layouts for the check screen were drawn: A problems first, B board first, C guided steps. The owner has not chosen. A and B were then drawn as a clickable page with a real board (scratchpad `ui/layouts.py`). The power step of C goes into either.
+- The start of a check runs in processes of its own, so whatever starts the app needs the `__main__` guard. Without it the check never ends.
+- In today's app some copper areas are drawn with wrong triangles; the drawing in `layouts.py` is right.
 
 ## Decided by the owner
 
