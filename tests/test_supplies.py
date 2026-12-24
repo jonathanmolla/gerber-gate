@@ -60,5 +60,44 @@ class Regulators(unittest.TestCase):
         self.assertEqual(facts(part("U1", "chip", *(p.replace("power_out", "output") for p in pins))).regs, {})
 
 
+def mos(ref, d, g, s, **k):
+    return part(ref, "FET", f"1 {g} G", f"2 {s} S", f"3 {d} D", **k)
+
+
+def single(low="2 GND A", **k):
+    """A buck converter from a transistor, a diode and a coil. No part number and no net name says so."""
+    return two("J1", "in", "N1", "GND", y=2) + two("C1", "10uF", "N1", "GND", y=3) + mos("Q1", "N1", "DRV", "N2") + part("D1", "SK34", "1 N2 K", low, y=12) \
+        + two("L1", "33uH", "N2", "N3", y=14) + two("C2", "470uF", "N3", "GND", y=16) + two("J2", "out", "N3", "GND", y=20)
+
+
+class Converters(unittest.TestCase):
+    def test_a_converter_from_single_parts(self):
+        x = facts(single()).regs["Q1"]
+        self.assertEqual((x["in"], x["in_pad"], x["out"], x["source"], x["sw"]), ("N1", "Q1.3", "N3", "L1.2", "N2"))
+
+    def test_a_filter_coil_is_no_converter(self):
+        self.assertEqual(facts(single(low="2 N9 A")).regs, {})                                 # nothing pulls the net to ground
+        self.assertEqual(facts(single() + two("C3", "10uF", "N2", "GND", y=22)).regs, {})      # a switching net cannot hold a capacitor to ground
+        self.assertEqual(facts(single() + two("J3", "in", "N2", "GND", y=22)).regs, {})        # power comes in here
+
+    def test_capacitors_may_end_behind_a_sense_resistor(self):
+        for ohm, want in (("10m", {"Q1"}), ("0R010", {"Q1"}), ("10k", set())):
+            body = single().replace('(net "GND") (pinfunction "") (pintype "") (uuid "C2', '(net "RTN") (pinfunction "") (pintype "") (uuid "C2')
+            self.assertEqual(set(facts(body + two("R9", ohm, "RTN", "GND", y=24)).regs), want, ohm)
+
+    def test_a_boost_converter_feeds_through_its_diode(self):
+        """The coil hangs on the input here, so its far side must not be taken for the output."""
+        coil = two("L1", "10uH", "VBAT", "N2", y=14) + part("D1", "SS34", "1 VB K", "2 N2 A", y=15) + two("C1", "22uF", "VBAT", "GND", y=16) + two("C2", "22uF", "VB", "GND", y=17)
+        f = facts(coil + mos("Q1", "N2", "DRV", "GND"))
+        self.assertEqual((f.regs["L1"]["in"], f.regs["L1"]["out"], f.regs["L1"]["source"]), ("VBAT", "VB", "D1.1"))
+        f = facts(coil + part("U1", "MT3608", "1 N2 SW", "2 GND GND", "3 F FB", "4 VBAT EN", "5 VBAT IN"))
+        self.assertEqual((f.regs["U1"]["in"], f.regs["U1"]["out"], f.regs["U1"]["source"]), ("VBAT", "VB", "D1.1"))
+
+    def test_a_controller_draws_through_its_transistor(self):
+        body = single().replace("DRV", "HO") + part("U1", "LM5145", "1 N1 VIN", "2 N2 SW", "3 HO HO", "4 GND GND", y=30)
+        self.assertEqual(facts(body).regs["U1"]["in_pad"], "Q1.3")
+        self.assertEqual(facts(buck()).regs["U1"]["in_pad"], "U1.1")
+
+
 if __name__ == "__main__":
     unittest.main()

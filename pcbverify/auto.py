@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
 
-from . import parts
+from . import parts, supplies
 from .network import value
 from .parts import ASSUMED, KNOWN, TYPICAL, UNKNOWN
 
@@ -156,6 +156,7 @@ class Facts:
             self.ground = {max(left, key=left.get)} if left else set()
         self.main_ground = max(self.ground, key=lambda n: (area.get(n, 0), len(self.by_net.get(n, []))), default=None)
         self.rails = {}
+        self.back = supplies.returns(self)
         self._regulators()
         self._rails()
         self._loads()
@@ -190,8 +191,14 @@ class Facts:
                 continue
             i, o = self.pin(r, r"^(p?v_?in\w*|in\d?|vi|vcc_?in|vdd)$"), self.pin(r, r"^(v_?out\w*|out\d?|vo|vreg\w*)$")
             sw = self.pin(r, SWITCH_PIN)
+            single = None
             if sw and (kind == "switching" or self.pin(r, r"^(fb|vsns|vsense)\w*$")):
                 coil = next((q for p in self.by_net.get(sw[1], []) if p.ref[:1] == "L" for q in self.b.pads if q.ref == p.ref and q.net != sw[1]), None)
+                single = coil and supplies.converter(self, coil.ref)
+                if coil and i and coil.net == i[1]:         # a boost converter: its coil hangs on the input
+                    coil = None
+                    if not o or o[1] == i[1]:
+                        coil = next((q for p in self.by_net[sw[1]] if (d := supplies.diode(self, p.ref)) and d[0] == sw[1] for q in self.by_net[d[1]] if q.ref == p.ref), None)
                 o, kind = ((sw[0], coil.net) if coil else o), "switching"
                 source = coil.name if coil else (f"{r}.{o[0]}" if o else None)
             else:
@@ -211,7 +218,15 @@ class Facts:
                 v = float(f"{m[1]}.{m[2]}")
             if v is None:
                 v, why = self._divider(r, o[1]), "its feedback resistors"
-            self.regs[r] = {"kind": kind, "in": i[1] if i else None, "in_pad": f"{r}.{i[0]}" if i else None, "out": o[1], "source": source, "volts": v, "why": why, "sw": sw[1] if sw else None}
+            enter = single["in"].name if single and i and single["in"].net == i[1] and single["out"].name == source else f"{r}.{i[0]}" if i else None      # with a separate transistor the current goes through that
+            self.regs[r] = {"kind": kind, "in": i[1] if i else None, "in_pad": enter, "out": o[1], "source": source, "volts": v, "why": why, "sw": sw[1] if sw else None, "found": "its part number and pins"}
+        known = {x["sw"] for x in self.regs.values()} | {x["out"] for x in self.regs.values()}
+        for r in self.b.info:                              # converters whose controller is unknown, or made of single parts
+            c = supplies.converter(self, r) if supplies.is_("L", r) and self.fitted(r) else None
+            if c and not {c["sw"], c["out"].net} & known:
+                known |= {c["sw"], c["out"].net}
+                ref = c["in"].ref if c["in"].ref not in self.regs else r
+                self.regs[ref] = {"kind": "switching", "in": c["in"].net, "in_pad": c["in"].name, "out": c["out"].net, "source": c["out"].name, "volts": None, "why": "", "sw": c["sw"], "found": f"coil {r}, which is switched at {c['sw']}"}
 
     def _divider(self, r, out):
         fb = self.pin(r, r"^(v?fb\w*|adj\w*|vsns\w*|vsense\w*)$")
