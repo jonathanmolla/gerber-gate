@@ -94,7 +94,7 @@ def _safe(path):
     return len(path) <= 120 and all(part(p) for p in path.split("/"))
 
 
-def _base(data):
+def _base(data, healthy=False):
     b = _table(data, BOARD, "", optional=("rails", "regulators", "copper_mm", "copper_basis"))
     if ("copper_mm" in b) != ("copper_basis" in b):
         raise ValueError(f"{'copper_basis' if 'copper_mm' in b else 'copper_mm'} is missing")
@@ -125,7 +125,7 @@ def _base(data):
         if "volts_min" in r and r["volts_min"] > r["volts"]:
             raise ValueError(f"rails[{i}].volts_min must be at most volts, got {r['volts_min']!r}")
     b["regulators"] = [_table(r, REGULATOR, f"regulators[{i}].") for i, r in enumerate(b.get("regulators", []), 1)]
-    if not b["rails"] and not b["regulators"]:
+    if not b["rails"] and not b["regulators"] and not healthy:
         raise ValueError("needs at least one rail or regulator")
     return Base(**b)
 
@@ -171,6 +171,19 @@ def load(path, frozen=False):
         if data["frozen"] != seal:
             raise ValueError(f"boards.toml changed after it was frozen: it says {data['frozen']}, the boards give {seal}")
     return bases
+
+
+def healthy(path):
+    """Boards that are kept as they are. A failure reported on one of them is a false alarm unless it is explained. They are never planted in and never hidden."""
+    out = []
+    for t in tomllib.loads(Path(path).read_text(encoding="utf-8")).get("board", []):
+        try:
+            if "hidden" in t or t.get("id") in [b.id for b in out]:
+                raise ValueError("a healthy board has no 'hidden', and its id is used once")
+            out.append(_base({**t, "hidden": False}, healthy=True))
+        except ValueError as e:
+            raise ValueError(f"healthy board {t.get('id')!r}: {e}") from e
+    return out
 
 
 def _sha256(path):

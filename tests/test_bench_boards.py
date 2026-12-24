@@ -213,6 +213,20 @@ class Load(Temp):
         two = self.load(family("b") + family("a"))
         self.assertEqual(boards.fingerprint(two), boards.fingerprint(two[::-1]))
 
+    def test_healthy_boards(self):
+        p = self.dir / "healthy.toml"
+        plain = EXAMPLE[:RAILS].replace("hidden = false\n", "")
+        p.write_text(plain, encoding="utf-8")
+        self.assertEqual([(b.id, b.hidden, b.rails) for b in boards.healthy(p)], [("demo-buck", False, [])])
+        for text in (plain + plain, EXAMPLE[:RAILS]):          # the same board twice; one marked as hidden or not
+            p.write_text(text, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                boards.healthy(p)
+
+    def test_the_real_lists(self):
+        planted = {b.family for b in boards.load(Path(boards.__file__).with_name("boards.toml"))}
+        self.assertFalse(planted & {b.family for b in boards.healthy(Path(boards.__file__).with_name("healthy.toml"))})
+
     def test_the_real_list(self):
         boards.load(Path(boards.__file__).with_name("boards.toml"))
 

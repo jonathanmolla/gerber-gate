@@ -1,0 +1,63 @@
+# Healthy boards, kept as they are, read by boards.healthy().
+#
+# A failure that the app reports on one of these is a false alarm unless it is explained. None is planted in, hidden or part of the sealed list in boards.toml.
+# To be added, a board needs: a value or part number for every part, schematic and layout, a stackup in the file, a finished layout, and a licence that allows our use.
+
+[[board]]
+id = "stm32h753-antmicro"
+family = "stm32h753-antmicro"
+licence = "Apache-2.0"
+commit = "d310559a53ee0968312c8d0c203e4dca83eeb8ea"
+pcb = "board/stm32h7-renode-reference-platform.kicad_pcb"
+[[board.files]]
+path = "board/stm32h7-renode-reference-platform.kicad_pcb"
+url = "https://raw.githubusercontent.com/antmicro/stm32h7-renode-reference-platform/d310559a53ee0968312c8d0c203e4dca83eeb8ea/stm32h7-renode-reference-platform.kicad_pcb"
+sha256 = "e89f082a3e5c4ae069b00c4471c19659c45bcf4dc312783a2806428ad5ca64d7"
+[[board.files]]
+path = "board/stm32h7-renode-reference-platform.kicad_pro"
+url = "https://raw.githubusercontent.com/antmicro/stm32h7-renode-reference-platform/d310559a53ee0968312c8d0c203e4dca83eeb8ea/stm32h7-renode-reference-platform.kicad_pro"
+sha256 = "7a34d43c847eee36198240bc4b75fbee497dfe9769d79b96cd2691e498b29fb0"
+[[board.files]]
+path = "board/stm32h7-renode-reference-platform.kicad_sch"
+url = "https://raw.githubusercontent.com/antmicro/stm32h7-renode-reference-platform/d310559a53ee0968312c8d0c203e4dca83eeb8ea/stm32h7-renode-reference-platform.kicad_sch"
+sha256 = "f4150c1e2a22b864f3a602d0bc72145d09432fd3f07bc9702f5ac1ac3942e1a0"
+[[board.files]]
+path = "board/can.kicad_sch"
+url = "https://raw.githubusercontent.com/antmicro/stm32h7-renode-reference-platform/d310559a53ee0968312c8d0c203e4dca83eeb8ea/can.kicad_sch"
+sha256 = "0cbba8c4991f70cd98fd230cd3314758dacbea195e8a57343a6ef72cb4a65043"
+[[board.files]]
+path = "board/debug-usb-c.kicad_sch"
+url = "https://raw.githubusercontent.com/antmicro/stm32h7-renode-reference-platform/d310559a53ee0968312c8d0c203e4dca83eeb8ea/debug-usb-c.kicad_sch"
+sha256 = "523e06f456e1f6e352915250fc62568afc739cb0bff62b64c17812646c461b85"
+[[board.files]]
+path = "board/eth.kicad_sch"
+url = "https://raw.githubusercontent.com/antmicro/stm32h7-renode-reference-platform/d310559a53ee0968312c8d0c203e4dca83eeb8ea/eth.kicad_sch"
+sha256 = "202653126b5cbcdf8b8c6019eb8c39e1b4dc3c2708def166a64cb09681ee5862"
+[[board.files]]
+path = "board/expansion.kicad_sch"
+url = "https://raw.githubusercontent.com/antmicro/stm32h7-renode-reference-platform/d310559a53ee0968312c8d0c203e4dca83eeb8ea/expansion.kicad_sch"
+sha256 = "aafcb35c6e4a838ece3335240ba0c367305fad26ee651ffae3ebb9e891287c02"
+[[board.files]]
+path = "board/ios.kicad_sch"
+url = "https://raw.githubusercontent.com/antmicro/stm32h7-renode-reference-platform/d310559a53ee0968312c8d0c203e4dca83eeb8ea/ios.kicad_sch"
+sha256 = "6cd02a9adfc64be16685822cd344534f4562fd3aea7acff19bac66569fc07f58"
+[[board.files]]
+path = "board/mcu.kicad_sch"
+url = "https://raw.githubusercontent.com/antmicro/stm32h7-renode-reference-platform/d310559a53ee0968312c8d0c203e4dca83eeb8ea/mcu.kicad_sch"
+sha256 = "919170eaf0b7bb0839d48d68d0f45705827a735fa140d61087c6c8a120615e81"
+[[board.files]]
+path = "board/power.kicad_sch"
+url = "https://raw.githubusercontent.com/antmicro/stm32h7-renode-reference-platform/d310559a53ee0968312c8d0c203e4dca83eeb8ea/power.kicad_sch"
+sha256 = "9da163f242cfc4fa0426ece95a8f7ac58b11eb9697cd6fa5113601f20caf9b50"
+[[board.files]]
+path = "board/sensors.kicad_sch"
+url = "https://raw.githubusercontent.com/antmicro/stm32h7-renode-reference-platform/d310559a53ee0968312c8d0c203e4dca83eeb8ea/sensors.kicad_sch"
+sha256 = "abb67eed07a09a7313958ea40b914e2aaa6ce315f413849503be188e5f03cfea"
+[[board.files]]
+path = "board/spi-flash.kicad_sch"
+url = "https://raw.githubusercontent.com/antmicro/stm32h7-renode-reference-platform/d310559a53ee0968312c8d0c203e4dca83eeb8ea/spi-flash.kicad_sch"
+sha256 = "0bb419c9f621091350da6b1344ee601d0e431db64db1a9bc00da2738d4ea490a"
+[[board.files]]
+path = "board/usb-c.kicad_sch"
+url = "https://raw.githubusercontent.com/antmicro/stm32h7-renode-reference-platform/d310559a53ee0968312c8d0c203e4dca83eeb8ea/usb-c.kicad_sch"
+sha256 = "0263ee6f8b982b8b1faa634a522c054f939e6c28fba14f4891721a0767ddf11f"

@@ -83,6 +83,21 @@ The owner decided this on December 24, 2026. It replaces the narrower rule above
 - **Not asked for:** sockets, switches, jumpers, test points, net ties, fiducials and heat sinks. No figure of theirs is used yet. The current that leaves through a socket is asked for separately.
 - **Built:** December 24, in `parts.needed()` and `analyse.run()`. The scoring in `bench/` calls the power checks directly, so its scores don't include this rule yet.
 
+## Healthy boards
+
+Real, finished boards that we keep as they are, listed in `bench/healthy.toml`. Every failure on one must be explained, and every pass must rest on known figures. They are not planted in, not hidden, and not part of the sealed scoring list.
+
+A board that meets these criteria is added without asking the owner, who is told afterwards: a value or part number for every part, schematic and layout, a stackup in the file, a finished layout, and a licence that allows our use.
+
+| Board | Parts known | Failures | Judged |
+|---|---|---|---|
+| `stm32h753-antmicro` (December 24) | 329 of 329 | 2, both JLCPCB limits: 0.10 mm via holes (limit 0.15) and pads 0.13 mm from the edge (limit 0.20) | Both true for JLCPCB. The board's own rules allow 0.10 mm holes, and its designer accepted the edge pads one by one |
+
+What it showed:
+
+- **A pass that nothing supported, fixed:** heating in ground passed although it was worked out from placeholder currents. Now it passes only if every current that returns through ground is known.
+- **Still wrong:** a 3 V coin cell holder that isn't fitted is treated as a 4.2 V lithium cell, because the net is called VBAT.
+
 ## No guesswork
 
 A figure in a verdict comes from the board file, a datasheet, the user, or physics with a source. If one is missing, the answer is "can't be decided" and what is needed.

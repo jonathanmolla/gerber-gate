@@ -146,6 +146,21 @@ class Heat(unittest.TestCase):
         got = [c for c in verify_physics(b, s)[0] if c.name.startswith("Hottest")]
         self.assertTrue(all(c.verdict == INCONCLUSIVE for c in got), got)
 
+    def test_ground_heating_is_no_surer_than_the_currents_that_return(self):
+        """Ground is not a supply, so it has no loads of its own; that must not read as 'every current is known'."""
+        from pcbverify import analyse
+        chip = '(footprint "t:t" (layer "F.Cu") (at 30 10) (property "Reference" "U1") (property "Value" "v")' + "".join(
+            f' (pad "{n}" smd rect (at 0 {y}) (size 1 1) (layers "F.Cu") (net "{net}") (uuid "u{n}"))' for n, y, net in ((1, 0, "+3V3"), (2, 4, "GND"), (3, 8, "A"))) + ")"
+        body = pad("J1", 2, 10, 1, 1, "+3V3") + pad("J1", 2, 14, 1, 1, "GND", num="2") + chip
+        f = auto.Facts(load(board(body + seg(2, 10, 30, 10, 1, net="+3V3") + seg(2, 14, 30, 14, 1, net="GND"))))
+        for grade, verdict in ((auto.UNKNOWN, "NOT CHECKED"), (auto.ASSUMED, "NOT CHECKED"), (auto.KNOWN, "PASS")):
+            with self.subTest(grade=grade):
+                for l in f.rails["+3V3"]["loads"].values():
+                    l["grade"] = grade
+                got = {c.name: c.verdict for c in analyse.power(f)[0]}
+                self.assertEqual(got["GND track heating"], verdict)
+                self.assertEqual(got["+3V3 track heating"], verdict)
+
     def test_bracket_that_kicad_leaves_out(self):
         from pcbverify.sexpr import parse
         n = parse("(pad (teardrops (curved_edges no)filter_ratio 0.9) (enabled yes)))")
