@@ -3,7 +3,7 @@ import re
 import unittest
 
 from boards import board, zone
-from pcbverify import auto, parts, pdn, supplies
+from pcbverify import analyse, auto, parts, pdn, supplies
 from test_analyse import load
 
 GND = zone([(-5, 30), (60, 30), (60, 40), (-5, 40)], net="GND")
@@ -300,6 +300,28 @@ class Loads(unittest.TestCase):
     def test_an_oscillator_is_no_connector(self):
         f = facts(buck(), part("X1", "TCXO 25MHz", "1 +5V VDD", "2 GND GND", "3 CLK OUT", y=40, lib="Oscillator:X"))
         self.assertEqual(set(f.rails["+5V"]["loads"]), {"J2"})
+
+
+class Words(unittest.TestCase):
+    def test_every_supply_says_how_it_was_found(self):
+        rows = {r["what"]: r for r in analyse.describe(facts(buck()), [], 25)}
+        self.assertEqual(rows["+5V"]["why"], "Voltage: U1, from its feedback resistors. Surely a supply: output of U1, its name, 1 capacitor to ground and goes to connector J2. It starts at L1.2, output of U1")
+        self.assertEqual(rows["+5V"]["grade"], "known")                                         # the grade is that of the voltage, as before
+        rows = {r["what"]: r for r in analyse.describe(facts(*Clues.CHIPS), [], 25)}
+        self.assertEqual(rows["NA"]["why"], "Voltage: not stated anywhere. Likely a supply: supply pins of U1, U2 and 1 capacitor to ground. No source was recognised")
+
+    def test_a_supply_that_cannot_be_judged_is_listed_with_the_reason(self):
+        left = facts(*Clues.CHIPS).setup()["left"]
+        self.assertEqual(left, {"NA": "no source was recognised"})
+        self.assertEqual(facts(two("J1", "in", "+5V", "GND")).setup()["left"], {"+5V": "no part that draws from it was recognised"})
+        self.assertEqual(facts(buck(), labels={"J2": {"ma": 0.5}}).setup()["left"]["+5V"], "its loads draw less than 1 mA")
+        self.assertEqual(facts(buck()).setup()["left"], {})
+
+    def test_the_app_lists_it_as_not_checked(self):
+        checks, _, _, _ = analyse.power(facts(*Clues.CHIPS), 25)
+        c = next(c for c in checks if c.name == "NA voltage drop")
+        self.assertEqual((c.verdict, c.value), ("NOT CHECKED", None))
+        self.assertEqual(c.note, "Likely a supply: supply pins of U1, U2 and 1 capacitor to ground. Not judged: no source was recognised.")
 
 
 if __name__ == "__main__":

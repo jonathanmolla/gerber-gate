@@ -377,13 +377,14 @@ class Facts:
 
     def setup(self, ambient=25.0):
         """Rails and hot parts in the form the solver takes."""
-        out = {"board": {"ambient_c": ambient}, "rail": [], "part": []}
+        out = {"board": {"ambient_c": ambient}, "rail": [], "part": [], "left": {}}      # left: supplies that cannot be solved, with the reason
         g = self.main_ground
         gnd = lambda ref: [p for p in self.by_net.get(g, []) if p.ref == ref][:12]
         find = lambda name, net: [p for p in self.by_net[net] if p.name == name]
         for n, r in self.rails.items():
             loads = {k: l for k, l in r["loads"].items() if l["amps"] >= 0.001}
             if not r["source"] or not loads:
+                out["left"][n] = "no source was recognised" if not r["source"] else "its loads draw less than 1 mA" if any(l["amps"] for l in r["loads"].values()) else "no part that draws from it was recognised"
                 continue
             src = find(r["source"], n)
             if r["through"]:                               # the current comes through all pads of a part in series
@@ -399,7 +400,9 @@ class Facts:
             while root["up"] in self.rails:                # the return current goes back to where the supply started
                 root = self.rails[root["up"]]
             sg = gnd(src[0].ref) or (gnd(r["reg"]) if r["reg"] else []) or gnd((root["source"] or "").rsplit(".", 1)[0]) or (gnd(root["reg"]) if root["reg"] else [])
-            if rows:
+            if not rows:
+                out["left"][n] = "what draws from it sits on the pad it comes from"
+            else:
                 out["rail"].append({"net": n, "volts": r["volts"], "source": src, "ground": sg, "load": [{**l, "ground": l["ground"] if sg else []} for l in rows]})
         for ref, x in self.regs.items():
             if x.get("watts", 0) > 0.01 and x["grade"] != UNKNOWN:

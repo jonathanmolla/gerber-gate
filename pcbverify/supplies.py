@@ -228,6 +228,12 @@ def links(f):
     return {a: [(ref, b, s or (a, b) in switched) for ref, b, s in x] for a, x in out.items()}
 
 
+def words(rail):
+    """How a supply was found and how sure that is, for a person to judge."""
+    *most, last = rail["clues"]
+    return f"{'Surely' if rail['sure'] == 'sure' else 'Likely'} a supply: {', '.join(most) + ' and ' if most else ''}{last}."
+
+
 def find(f):
     """{net: {clues, sure, source, source_why, up, through}} of every supply, each after the one that feeds it.
 

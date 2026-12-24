@@ -30,6 +30,7 @@ Checked on 2026-12-22. `tests/test_rules.py` fails when a limit in the code is m
 | `supplies.SURE` | `4.0` | Internal | Our choice: from here the app says "sure" instead of "likely" | Output of a regulator (3) with capacitors (1) |
 | `supplies.SENSE` | `0.5` | Estimate | Our choice: a larger resistor is not taken for a part that measures or joins a supply | At 1 A, 0.5 Ω already loses 0.5 V |
 | `supplies.LEAST_COIL` | `1e-07` | Estimate | Our choice: coils of converters are larger than this, coils of radio matching smaller | 0.47 µH in a 2 MHz converter, 10 nH at an antenna |
+| `analyse.MOST_RAILS` | `16` | Internal | Our choice, to keep a run short. The others are listed as not judged | |
 | `analyse.BOARD_LIMIT` | `85.0` | Design goal | The top of the industrial range many parts are sold for. Your parts may allow more or less | |
 | `analyse.COPPER_RISE` | `20.0` | Design goal | As `pdn.RISE` | |
 | `highspeed.OPEN_EYE` | `0.5` | Design goal | No common figure: every receiver has its own mask | |

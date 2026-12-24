@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import highspeed, layers, parts as identity, pdn, radio
+from . import highspeed, layers, parts as identity, pdn, radio, supplies
 from .auto import ASSUMED, KNOWN, TYPICAL, UNKNOWN, Facts, read_bom
 from .checks import FAIL, INCONCLUSIVE, NOT_CHECKED, PASS, Check, fitting, verify_physics
 from .gates import bom as parts, gate, ir
@@ -20,6 +20,7 @@ from .kicad import read_board
 from .kicad_cli import find_cli, verify_rules
 from .report import write_html
 
+MOST_RAILS = 16           # supplies solved in one run, those with the most current first
 BOARD_LIMIT, COPPER_RISE = 85.0, pdn.RISE     # design choices, so going over them is a warning and never a failure
 ERRORS = (MemoryError, ValueError, OSError, RuntimeError, ArithmeticError, LookupError, np.linalg.LinAlgError, subprocess.TimeoutExpired)
 
@@ -35,7 +36,8 @@ def power(f, ambient=25.0, workers=None):
         s["board"]["copper_um"] = 35
         said.append(("Copper thickness", "35 µm (1 oz)", "the board file has no stackup", ASSUMED))
     s["rail"].sort(key=lambda r: -sum(l["amps"] for l in r["load"]))
-    s["rail"] = s["rail"][:10]
+    s["left"].update({r["net"]: f"only the {MOST_RAILS} supplies with the most current are solved" for r in s["rail"][MOST_RAILS:]})
+    s["rail"] = s["rail"][:MOST_RAILS]
     for r in s["rail"]:
         f.rails[r["net"]]["solved"] = sum(l["amps"] for l in r["load"])
     out, maps = verify_physics(b, s, workers=workers)
@@ -64,7 +66,8 @@ def power(f, ambient=25.0, workers=None):
     can, rows = pdn.capacity(f, checks, maps.get("res", {}))
     if not s["rail"]:
         checks.append(Check("power", "Voltage drop and current", NOT_CHECKED, note="No supply with both a recognised source and loads was found."))
-    return checks + can, maps, rows, said
+    left = [Check("power", f"{n} voltage drop", NOT_CHECKED, note=f"{supplies.words(f.rails[n])} Not judged: {why}.") for n, why in s["left"].items()]
+    return checks + can + left, maps, rows, said
 
 
 def flow(f, maps, most=6000):
@@ -236,7 +239,8 @@ def describe(f, said, ambient):
     rows = [{"what": a, "value": b, "why": c, "grade": g} for a, b, c, g in said]
     rows.append({"what": "Air around the board", "value": f"{ambient:g} °C", "why": "default", "grade": ASSUMED})
     for n, r in f.rails.items():
-        rows.append({"what": n, "value": f"{r['volts']:g} V" if r["volts"] else "voltage unknown", "why": r["why"], "grade": r["grade"]})
+        rows.append({"what": n, "value": f"{r['volts']:g} V" if r["volts"] else "voltage unknown", "grade": r["grade"],
+                     "why": f"Voltage: {r['why']}. {supplies.words(r)} " + (f"It starts at {r['source']}, {r['source_why']}" if r["source"] else "No source was recognised")})
         for k, l in r["loads"].items():
             rows.append({"what": f"{k} on {n}", "value": f"{1000 * l['amps']:.3g} mA", "why": l["why"], "grade": l["grade"]})
     for k, x in f.regs.items():
