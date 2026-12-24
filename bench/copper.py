@@ -319,7 +319,7 @@ def only_way(found, find, touched, a, b, end):
     ends = hang(a), hang(b)
     best, at = None, 0.0
     for low, high in sorted(found.values()) + [(end, end)]:
-        if low > at:
+        if low > at + nm(STEP):
             sides = [{found[r][0] >= low for r in roots} for roots in ends]
             if len(sides[0]) == 1 and len(sides[1]) == 1 and sides[0] != sides[1] and (not best or low - at > best[1] - best[0]):
                 best = (at, low)
