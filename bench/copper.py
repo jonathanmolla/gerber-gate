@@ -512,6 +512,14 @@ def chains(net, a, b):
     return [sorted(t.id for t in g) for g in groups]
 
 
+def halfway(net, ids):
+    """The point halfway along a chain of tracks, in mm."""
+    pts = [p for _, run in walk([i for i in net.items if i.id in ids], nm(STEP)) for p in run]
+    cum = np.concatenate([[0.0], np.cumsum([math.dist(p, q) for p, q in zip(pts, pts[1:])])])
+    x, y = pts[int(np.searchsorted(cum, cum[-1] / 2))]
+    return [round(x / 1e6, 4), round(y / 1e6, 4)]
+
+
 # ---- the whole way from source to load -----------------------------------------------------------
 
 def spans(polys, y0, pitch, rows):
@@ -1068,7 +1076,9 @@ def run(job):
     if what == "chains":
         if not net.joined(a, b):
             return {"joined": False}
-        return {"joined": True, "tracks": sum(i.kind == "track" for i in net.items), "chains": chains(net, a, b)}
+        found = chains(net, a, b)
+        return {"joined": True, "tracks": sum(i.kind == "track" for i in net.items), "chains": found,
+                "middles": [halfway(net, c) for c in found]}
     if what == "measure":
         out = {"joined": net.joined(a, b), "neck": net.neck(a, b)}
         if job.get("ids"):

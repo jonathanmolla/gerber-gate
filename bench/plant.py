@@ -5,6 +5,7 @@ and the formulas of truth.py. Nothing of the app's power or heat checks is used.
 """
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -32,6 +33,7 @@ DROP_CLEAR = 0.012
 NARROWER = 0.9          # the new width, of the old one
 SPREAD = 1.25           # the two lengths, longer over shorter
 NECK_TOL = 0.03         # mm
+STRENGTHS = ("harmful", "borderline", "harmless")
 PLATING = 0.018         # mm
 GRID = 0.2              # mm
 GRID_MARGIN = 1.05
@@ -42,6 +44,8 @@ EDGE = 0.3              # mm: from the edge of the board
 RINGS = ((3, 0.3), (3, 1), (2, 0.3), (2, 1), (3, 2), (4, 1), (2, 2), (4, 2), (3, 3.5), (2, 3.5), (1.5, 0.3),
          (1.5, 1), (1, 0.3), (1, 0.8), (1.5, 2), (1, 1.5))
 LENGTHS = (10, 8, 12, 6)    # mm of free strip wanted, unless it goes straight across
+CHAINS_APART = 10.0     # mm between the middles of two chains that are both narrowed
+STRIPS_APART = 5.0      # mm between the strips of the two ends of a supply
 
 COPPER = Path(__file__).with_name("copper.py")
 
@@ -650,3 +654,76 @@ def neck_ground(ready, rail, strength):
                                on_ground=True)
     detail["assumes"] = "the load's current returns through the connector that feeds it"
     return text, Fault(ready.base.id, "neck_ground", strength, net, _refs(rail["load"]), xy, detail)
+
+
+# ---- every fault of one board --------------------------------------------------------------------------
+
+def _narrow_sites(ready, rail):
+    """At most two chains: the longest, and the next one whose middle is far enough from it."""
+    try:
+        got = _ask(ready.cli, "chains", _question(rail, ready.pcb), on_error="no_only_path")
+    except Skip as e:
+        if e.code == "kicad_failed":
+            raise
+        return [0]      # `narrow` will say why
+    middles = got.get("middles", [])
+    return [0] + [i for i, m in enumerate(middles) if i and math.dist(m, middles[0]) >= CHAINS_APART][:1]
+
+
+def _apart(a, b):
+    """The smallest distance between two lines of points that do not cross."""
+    def off(p, q, r):
+        dx, dy = r[0] - q[0], r[1] - q[1]
+        n = dx * dx + dy * dy
+        f = max(0.0, min(1.0, ((p[0] - q[0]) * dx + (p[1] - q[1]) * dy) / n)) if n else 0.0
+        return math.dist(p, (q[0] + dx * f, q[1] + dy * f))
+
+    return min(off(p, q, r) for one, other in ((a, b), (b, a)) for p in one for q, r in zip(other, other[1:]))
+
+
+def plant_all(ready):
+    """Every fault the board takes, and why each of the others was not planted.
+
+    The order never changes: the rails as listed; for each, `narrow`, `thin_path` at the load and then the
+    source, `neck_ground` and `drop_vias`; for each of these, harmful, borderline and harmless.
+    """
+    cases, skips = [], []
+
+    def skip(number, kind, site, strength, e):
+        skips.append({"board": ready.base.id, "rail": number, "kind": kind, "site": site, "strength": strength,
+                      "code": e.code, "reason": str(e)})
+
+    def one(number, kind, site, strength, plant_it, other=None):
+        """`other` is the case this one must not sit beside."""
+        try:
+            text, fault = plant_it()
+            if other and _apart(other.detail["line"], fault.detail["line"]) < STRIPS_APART:
+                raise Skip("duplicate", f"the strip is within {STRIPS_APART:g} mm of the one at the other end")
+        except Skip as e:
+            skip(number, kind, site, strength, e)
+            return None
+        cases.append((text, fault))
+        return fault
+
+    for number, rail in enumerate(ready.base.rails, 1):
+        try:
+            sites = _narrow_sites(ready, rail)
+        except Skip as e:
+            sites = []
+            for strength in STRENGTHS:
+                skip(number, "narrow", 0, strength, e)
+        for site in sites:
+            for strength in STRENGTHS:
+                one(number, "narrow", site, strength, lambda: narrow(ready, number, strength, site))
+        at_load = {}
+        for site, end in enumerate(("load", "source")):
+            for strength in STRENGTHS:
+                made = one(number, "thin_path", site, strength, lambda: thin_path(ready, number, strength, end),
+                           at_load.get(strength) if end == "source" else None)
+                if end == "load":
+                    at_load[strength] = made
+        for strength in STRENGTHS:
+            one(number, "neck_ground", 0, strength, lambda: neck_ground(ready, number, strength))
+        for strength in STRENGTHS:
+            one(number, "drop_vias", 0, strength, lambda: drop_vias(ready, number, strength))
+    return cases, skips

@@ -81,6 +81,8 @@ Used by `bench/` to decide how harmful a planted fault is. The app never reads t
 | bench `plant.TIME_LIMIT` | `60.0` | Internal | Design choice: one measurement that takes longer is given up | |
 | bench `plant.CLEAR` | `0.2` | Design goal | Design choice: room around an added strip; the net class's clearance if that is larger | |
 | bench `plant.EDGE` | `0.3` | Design goal | Design choice: room between an added strip and the edge of the board | |
+| bench `plant.CHAINS_APART` | `10.0` | Design goal | Design choice: two narrowed chains this far apart (mm) are two cases | |
+| bench `plant.STRIPS_APART` | `5.0` | Design goal | Design choice: a strip at one end closer (mm) than this to the other end's repeats it | |
 | bench `copper.ERR` | `1000` | Internal | Design choice: circles are drawn to within 1000 nm | |
 | bench `copper.JOIN` | `0.05` | Internal | Design choice: track ends this close (mm) are one chain | |
 | bench `copper.STEP` | `0.01` | Internal | Design choice: step (mm) along a strip's centre line | |
