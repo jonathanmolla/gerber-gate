@@ -1,6 +1,6 @@
 # PCB Verify as a product: draft
 
-Status: collecting what the owner wants, one question at a time. Nothing here is approved or built yet.
+Status: **parked on December 23, 2026.** The owner wants the app trained to assess boards first, and this picked up afterwards. Nothing here is built yet.
 
 ## What the owner asked for (December 23, 2026)
 
@@ -31,7 +31,7 @@ Status: collecting what the owner wants, one question at a time. Nothing here is
 - The argument against other free tools: they need manual export, meshing and scripts. This one starts from the board file.
 - PC only. No phone layout. Windows from half a screen to a large monitor must work.
 - The green look and the first layout were rejected as cheap and "vibe coded". Changing only the colours did not fix it.
-- A new name, one that hints at the idea without saying what the app does. Not chosen yet.
+- A new name, one that hints at the idea without saying what the app does. Not chosen yet. On the owner's list: **Cupel** (the small cup used to test how pure gold is).
 
 ## Proposed, not confirmed yet
 

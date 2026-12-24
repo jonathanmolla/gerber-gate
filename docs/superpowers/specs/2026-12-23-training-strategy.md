@@ -64,9 +64,14 @@ With this few cases, one extra catch is a hint and not proof. Reports give count
 
 ## Order
 
-1. Dropped-track bug, then re-score the practice cases.
-2. Starting score, on the old version saved in Git (`7a8183c`).
-3. "0.0 °C" passes on a supply it couldn't check.
-4. Supplies it doesn't recognise by itself. Probably the biggest gain, because in a normal run such a fault is never looked at.
-5. Remaining fault types, as the tester approves them.
-6. Hidden-board exam and the report.
+Changed December 23, 11 PM, after [reading how the paid tools work](2026-12-23-paid-tools-study.md). They ask the user for supplies and currents. We work them out.
+
+1. Done: dropped-track bug. With currents given, the app went from 9 to 13 of 15 faults caught, and from 2 false alarms to 0.
+2. Now: supplies it doesn't recognise by itself. With nothing filled in it catches 0 of 15, and 12 are lost here.
+3. Weakest point of a supply, found without knowing the current.
+4. "0.0 °C" passes on a supply it couldn't check.
+5. Replant the cases (some strips stop 0.0001 mm short of their pad), have them tested, and take the official starting score on the old version (`7a8183c`) and the new one.
+6. Heat formula, checked against measured boards.
+7. Prove the fix: solve again with the suggested width.
+8. Hidden-board exam and the report.
+9. Later: fast signals, then a trial of 3D solving on a single via.
