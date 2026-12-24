@@ -95,6 +95,15 @@ class Ring(unittest.TestCase):
                     aside = max(22.5 - x, x - 23.5, 0), max(0.5 - y, y - 3.5, 0)     # from the pad of the net Q
                     self.assertGreaterEqual(math.hypot(*aside) - 0.15, plant.CLEAR - 0.002, (x, y))
 
+    def test_strips_end_well_inside_the_copper(self):
+        """Not on the edge of the pad, where one program sees a joint and another does not."""
+        body = ENDS + made.zone([(-4, 0.5), (16.3, 0.5), (16.3, 19.5), (-4, 19.5)], "F.Cu", "P")      # none around J2
+        for length in (3, 10):
+            strips = self.ask(body, "route", taken=[uid("J2", "1")], tries=[("F.Cu", length, 0.3)], clear=plant.CLEAR, edge=plant.EDGE)["strips"]
+            for strip in strips:
+                x, y = min((strip["points"][0], strip["points"][-1]), key=lambda p: math.dist(p, (20, 10)))
+                self.assertLessEqual(max(abs(x - 20), abs(y - 10)), 0.5 - 0.05, (length, x, y))
+
     def test_a_part_of_a_pour_that_gets_no_copper_is_dropped(self):
         """A pour that runs on past J2, where a pad of another net leaves no room for copper."""
         body = ENDS + pad("J3", 32, 10, 18, 5, net="Q") + pour(-4, 8.5, 40, 11.5)

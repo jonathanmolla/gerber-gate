@@ -29,9 +29,11 @@ ARC_STEP = 0.2          # mm: corners of the recorded line along an arc; no chor
 NEAR = 12.0             # mm around a ring: nothing further off can be in a strip's way
 FINE = 16               # parts of a grid cell that are sampled for the copper in it
 STARTS = 0.5            # mm between the places a strip may start along the inner edge of a ring
-OVERLAP = 0.3           # mm, at least: how far a strip reaches into the copper at each end
+OVERLAP = 0.45          # mm, at least: how far a strip reaches past the edges of a ring; more than the 0.3 mm a ring may keep from a pad
+INSIDE = 0.05           # mm, at least: between the end of a strip's centre line and the edge of the copper it joins
 SIDE_GAP = 0.1          # mm, at least: between a strip that follows a ring and both edges of the ring
 BEND = 0.02             # mm: a corner of a strip that changes less than this is left out
+EIGHT = [(math.cos(k * math.pi / 4), math.sin(k * math.pi / 4)) for k in range(8)]
 TRIES = 6               # strips offered for one ring
 # the letters of the reference of parts that can pass a current from one net to another
 GROUNDS = ("GND", "PGND", "GNDPWR")
@@ -1041,7 +1043,8 @@ def route(net, inner, other, taken, r, band, tries, clear, edge):
         here = net.pieces(layer, 0.0, frozenset())
 
         def on(p, roots):
-            return any(piece.has(p) and find((layer, n)) in roots for n, piece in enumerate(here))
+            around_p = [(p[0] + x * nm(INSIDE), p[1] + y * nm(INSIDE)) for x, y in EIGHT]
+            return any(piece.has(p) and find((layer, n)) in roots and all(map(piece.has, around_p)) for n, piece in enumerate(here))
 
         fit = []
         for points in paths(inside, band, length, width):
