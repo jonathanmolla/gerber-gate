@@ -356,7 +356,7 @@ class Facts:
     def _sockets(self, n, rail):
         """Connectors that may take current from a supply. A chip beside them is surer, so then only connectors with nothing but supplies on them count, and where power comes in none, unless their current is typed in."""
         source = (rail["source"] or "").rsplit(".", 1)[0]
-        refs = {r: [p.name for p in self.by_net[n] if p.ref == r] for r in dict.fromkeys(p.ref for p in self.by_net[n]) if supplies.connector(self, r) and self.fitted(r) and r != source and r not in rail["loads"]}
+        refs = {r: [p.name for p in self.by_net[n] if p.ref == r] for r in dict.fromkeys(p.ref for p in self.by_net[n]) if supplies.connector(self, r) and r != source and r not in rail["loads"]}
         if rail["reg"] and self.regs[rail["reg"]]["kind"] == "charger":
             if refs and not rail["loads"]:
                 ref, got = next(iter(refs)), parts.charge_current(self, rail["reg"])

@@ -26,8 +26,8 @@ def is_(kinds, ref):
 
 
 def connector(f, ref):
-    """Whether a part leads off the board. X is also the letter of crystals."""
-    return is_(CONNECTOR, ref) and not re.search(r"crystal|oscillator|xtal|tcxo", f'{f.b.info[ref]["lib"]} {f.b.parts.get(ref, "")}', re.I)
+    """Whether a fitted part leads off the board. X is also the letter of crystals."""
+    return is_(CONNECTOR, ref) and f.fitted(ref) and not re.search(r"crystal|oscillator|xtal|tcxo", f'{f.b.info[ref]["lib"]} {f.b.parts.get(ref, "")}', re.I)
 
 
 def role(f, ref, pin):
@@ -91,7 +91,7 @@ def diode(f, ref):
 
 def feeds_chip(f, ref, but):
     """The pad where a chip takes its power: a supply pin by role or name, or the only net with capacitors that is left."""
-    held = {net: name for net, name in f.pins(ref).values() if net and net not in f.back | but and caps(f, net)}
+    held = {net for net in nets_of(f, ref) - f.back - but if caps(f, net)}
     named = [net for n, (net, _) in f.pins(ref).items() if net in held and takes_power(f, ref, n)]
     return pad_on(f, ref, (named or list(held))[0]) if named or len(held) == 1 else None
 
@@ -105,7 +105,7 @@ def converter(f, coil):
     ends, text = nets_of(f, coil), f.b.parts.get(coil, "")
     if len(ends) != 2 or ends & f.back or re.search(r"\d\s?(R|k|Ω|ohms?)(?!\w)", text) or (value(text)[1] or 1) < LEAST_COIL:
         return None
-    for sw in ends:
+    for sw in sorted(ends):
         far, = ends - {sw}
         near = {p.ref for p in f.by_net[sw] if f.fitted(p.ref)}
         if caps(f, sw) or not caps(f, far) or any(connector(f, r) for r in near):
@@ -177,7 +177,7 @@ def area(pts):
 def socket(f, net):
     """The connector pad that most likely carries the power of a net."""
     looks = lambda p: bool(re.search(r"usb|dc|jack|barrel|screw|power|batt|jst", f.b.info[p.ref]["lib"] + f.b.parts[p.ref], re.I))
-    return max((p for p in f.by_net[net] if connector(f, p.ref) and f.fitted(p.ref)), key=lambda p: (looks(p), max(map(area, p.polys), default=0)), default=None)
+    return max((p for p in f.by_net[net] if connector(f, p.ref)), key=lambda p: (looks(p), max(map(area, p.polys), default=0)), default=None)
 
 
 def feeder(f, net, supplies, but):
@@ -220,7 +220,7 @@ def links(f):
         if d:
             pairs = [d] if not re.search(r"(?<![a-z])led", text, re.I) else []
         elif t is not None:
-            pairs = [(a, b) for a in t for b in t if a != b]
+            pairs = [(a, b) for a in sorted(t) for b in sorted(t) if a != b]
         elif len(ends) == 2 and (is_("F|FB|L|NT", ref) or small(f, ref) or is_("JP|SW|S", ref) and not re.search(r"open|push|tact|button", text, re.I)):
             pairs = [tuple(ends), tuple(ends)[::-1]]
         elif is_("L|FL", ref) and len(ends) == 4 and len(ends & f.back) == 1 and len(plus := [n for n in ends - f.back if not n.endswith("-")]) == 2:
