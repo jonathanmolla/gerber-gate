@@ -2,7 +2,7 @@
 import unittest
 
 from boards import board, zone
-from pcbverify import auto
+from pcbverify import auto, supplies
 from test_analyse import load
 
 GND = zone([(-5, 30), (60, 30), (60, 40), (-5, 40)], net="GND")
@@ -110,6 +110,49 @@ class Converters(unittest.TestCase):
         body = single().replace("DRV", "HO") + part("U1", "LM5145", "1 N1 VIN", "2 N2 SW", "3 HO HO", "4 GND GND", y=30)
         self.assertEqual(facts(body).regs["U1"]["in_pad"], "Q1.3")
         self.assertEqual(facts(buck()).regs["U1"]["in_pad"], "U1.1")
+
+
+class Clues(unittest.TestCase):
+    CHIPS = (part("U1", "chip", "1 NA VDD", "2 GND GND", "3 S1 X"), part("U2", "chip", "1 NA VCC", "2 GND GND", "3 S1 X", y=12), two("C1", "10uF", "NA", "GND", y=14))
+
+    def test_clues_add_up_without_a_telling_name(self):
+        f = facts(*self.CHIPS)
+        self.assertEqual(set(f.rails), {"NA"})
+        self.assertEqual(f.rails["NA"]["clues"], ["supply pins of U1, U2", "1 capacitor to ground"])
+        self.assertEqual(f.rails["NA"]["sure"], "likely")
+        self.assertEqual(facts(*self.CHIPS[:2]).rails, {})                                     # one clue is not enough
+        self.assertEqual(facts(buck()).rails["+5V"]["sure"], "sure")
+
+    def test_the_role_of_a_pin_counts_like_its_name(self):
+        body = [p.replace('"VDD"', '"P1"').replace('"VCC"', '"P1"') for p in self.CHIPS]
+        self.assertEqual(facts(*body).rails, {})
+        body = [p.replace('(pinfunction "P1") (pintype "")', '(pinfunction "P1") (pintype "power_in")') for p in body]
+        self.assertEqual(set(facts(*body).rails), {"NA"})
+
+    def test_signals_are_no_supplies(self):
+        reset = two("R1", "10k", "+3V3", "NRST", y=20) + two("C5", "100nF", "NRST", "GND", y=21) + part("U5", "chip", "1 NRST RST input", "2 GND GND", "3 +3V3 VDD", y=22)
+        enable = "".join(part(f"U{k}", "gate", "1 VBUS_EN EN input", "2 GND GND", "3 +3V3 VDD", y=22 + k) for k in (6, 7)) + two("C6", "1nF", "VBUS_EN", "GND", y=31)
+        self.assertEqual(set(facts(reset, enable).rails), {"+3V3"})
+
+    def test_a_chips_own_capacitor_pin_is_no_supply(self):
+        """Current that never leaves the chip needs no copper across the board."""
+        core = part("U1", "chip", "1 CORE VDDCORE power_out", "2 GND GND", "3 CORE VDDCORE power_in") + two("C1", "2.2uF", "CORE", "GND", y=14)
+        self.assertEqual(facts(core).rails, {})
+        self.assertEqual(set(facts(core, part("U2", "chip", "1 CORE VDD", "2 GND GND", y=16)).rails), {"CORE"})
+
+    def test_a_teardrop_is_no_pour(self):
+        body = part("U1", "chip", "1 NA X", "2 GND GND") + part("U2", "chip", "1 NA VCC", "2 GND GND", y=12)
+        drop, pour = ([(10, 9.8), (10.4, 10), (10, 10.2)], [(0, 0), (9, 0), (9, 9), (0, 9)])
+        clues = lambda pts: [t for t, _ in supplies.clues(facts(body, zone(pts, net="NA")), "NA")]
+        self.assertEqual((clues(drop), clues(pour)), (["supply pins of U2"], ["supply pins of U2", "poured copper"]))
+
+    def test_a_switching_net_and_a_return_are_no_supplies(self):
+        f = facts(buck().replace("PHASEA", "+5V_LX").replace('(pinfunction "PH_1") (pintype "")', '(pinfunction "PH_1") (pintype "power_out")'))
+        self.assertNotIn("+5V_LX", f.rails)
+        shunt = two("J1", "in", "VIN", "VIN_RTN") + two("R1", "10m", "VIN_RTN", "GND", y=12) + two("C1", "10uF", "VIN", "VIN_RTN", y=14)
+        self.assertEqual(set(facts(shunt).rails), {"VIN"})
+        pair = two("J1", "out", "VOUT+", "VOUT-") + two("J2", "out", "VOUT+", "VOUT-", y=11) + two("C1", "10uF", "VOUT+", "VOUT-", y=12) + two("C2", "10uF", "VOUT+", "GND", y=14)
+        self.assertEqual(set(facts(pair).rails), {"VOUT+"})
 
 
 if __name__ == "__main__":

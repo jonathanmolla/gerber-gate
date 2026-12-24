@@ -6,11 +6,16 @@ import re
 
 from .network import value
 
+# What each clue counts for. A net with ENOUGH points is a supply, and one with SURE points certainly is.
+CLUES = {"output": 3.0, "name": 2.0, "driver": 2.0, "power out": 1.5, "volts": 1.5, "pins": 1.0, "caps": 1.0, "fed": 1.0, "feeds": 1.0, "connector": 1.0, "copper": 0.5, "signal": -1.0}
+ENOUGH, SURE = 2.0, 4.0
 SENSE = 0.5               # ohm: at 1 A a larger resistor loses more than half a volt, so it does not sit in a supply
 LEAST_COIL = 1e-7         # H: converters use larger coils; smaller ones match antennas
 SWITCH_PIN = r"v?(sw|lx|ph|phase)(_?\d{1,2}|_?[a-d]|_?node)?"      # the pin a converter's coil hangs on; SWDIO is none
 SUPPLY_PIN = r"v(cc|dd|bus|in|bat|sys|io|ref)\w*|p?v_?in\w*|avdd\w*|dvdd\w*|\+?\d+v\d*|vs|v\+"
 CONNECTOR = r"(J|P|X|CN|CON|USB|BT|BAT|TB|K)\d"
+INPUT = r"(^|[_/+.\-(])(v?in\d?|vbus|usb\w*|v?bat\w*|dc_?in|pwr_?in|power_?in|vraw|solar|ac)($|[_/+.\-)])"      # nets that bring power in
+OUTPUT = r"out|load|mot|servo|heat|fan|led|pump|valve"                                                        # and nets that take it away
 GATE = r"(g|b|gate|base)\d?"
 
 
@@ -109,3 +114,95 @@ def converter(f, coil):
         if low and up:                                     # the coil hangs on the input, and the diode charges the output: a boost converter
             return {"sw": sw, "in": pad_on(f, coil, far), "out": up}
     return None
+
+
+def clues(f, net):
+    """[(what points to a supply, points)] from the net alone, before asking where its current comes from."""
+    ps, out = [p for p in f.by_net[net] if f.fitted(p.ref)], []
+    add = lambda text, kind: out.append((text, CLUES[kind]))
+    pin = lambda p: f.pins(p.ref).get(p.number, ("", ""))[1]
+    if reg := next((r for r, x in f.regs.items() if x["out"] == net), None):
+        add(f"output of {reg}", "output")
+    named = f.named(net)
+    if named:
+        add({"name": "its name", "volts": "a voltage in its name", "signal": "but its name is that of a signal"}[named], named)
+    if named != "name" and any(re.match(CONNECTOR, p.ref) and re.fullmatch(r"vbus\w*", pin(p), re.I) for p in ps):
+        add("a USB connector's VBUS pin", "name")
+    made = [p for p in ps if role(f, p.ref, p.number) == "power_out" and not re.match(CONNECTOR, p.ref)]
+    if made and not reg:
+        add(f"{made[0].name} is marked as a power output", "power out")
+    users = list(dict.fromkeys(p.ref for p in ps if p not in made and (role(f, p.ref, p.number) == "power_in" or re.fullmatch(SUPPLY_PIN, pin(p), re.I))))
+    if users:
+        add(f"supply pins of {', '.join(users[:3])}" + (f" and {len(users) - 3} more" if len(users) > 3 else ""), "pins")
+    if n := len(caps(f, net)):
+        add(f"{n} capacitor{'s' * (n > 1)} to ground", "caps")
+    if f.area.get(net, 0) > sum(max(map(area, p.polys), default=0) for p in ps):      # a teardrop is smaller than its pad
+        add("poured copper", "copper")
+    return out
+
+
+def area(pts):
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))) / 2
+
+
+def socket(f, net):
+    """The connector pad that most likely carries the power of a net."""
+    looks = lambda p: bool(re.search(r"usb|dc|jack|barrel|screw|power|batt|jst", f.b.info[p.ref]["lib"] + f.b.parts[p.ref], re.I))
+    return max((p for p in f.by_net[net] if re.match(CONNECTOR, p.ref) and f.fitted(p.ref)), key=lambda p: (looks(p), max(map(area, p.polys), default=0)), default=None)
+
+
+def feeder(f, net, supplies):
+    """(pad, why) of the part that probably feeds a net when nothing better was found."""
+    ps = [p for p in f.by_net[net] if f.fitted(p.ref)]
+    for p in ps:
+        if not re.match(CONNECTOR, p.ref) and re.fullmatch(r"(v|sys|p)?_?out\w*|vo|vsys|d\d?", f.pins(p.ref).get(p.number, ("", ""))[1], re.I) and channel(f, p.ref) is None:
+            return p.name, f"output pin of {p.ref}"
+    def rank(p):
+        other = nets_of(f, p.ref) - {net} - f.back
+        return not other & supplies, is_("R", p.ref), value(f.b.parts.get(p.ref, ""))[1] or 0      # from another supply if there is one, and else through the smallest resistor
+    c = [p for p in ps if is_("D|F|FB|Q|SW|L|R|JP", p.ref) and nets_of(f, p.ref) - {net} - f.back and (not (d := diode(f, p.ref)) or d[1] == net)]
+    if c:
+        best = min(c, key=rank)
+        return best.name, f"{best.ref}, probably the part that feeds it"
+    p = socket(f, net)
+    return (p.name, f"connector {p.ref}") if p else (None, "no source was recognised")
+
+
+def find(f):
+    """{net: {clues, sure, source, source_why, up, through}} of every supply, each after the one that feeds it.
+
+    `up` is the supply it comes from and `through` the part in between."""
+    known = {x["sw"] for x in f.regs.values()} | {net for r in f.b.info if is_("U|IC", r) for net, name in f.pins(r).values() if re.fullmatch(SWITCH_PIN, name, re.I)}
+    skip = lambda n: not n or n in f.back or n in known and not caps(f, n) or n.endswith("-") and n[:-1] + "+" in f.by_net and not caps(f, n)
+    own = {n: clues(f, n) for n in f.by_net if not skip(n)}
+    first = {}                                             # net -> (source pad, why, the supply before it, the part between them)
+    strong = lambda: [n for n in own if n not in first and sum(w for _, w in own[n]) >= ENOUGH]
+
+    def enter(n):
+        p = socket(f, n)
+        first[n] = p.name, f"connector {p.ref}", None, None
+
+    for r, x in f.regs.items():
+        if x["out"] in own:
+            first.setdefault(x["out"], (x["source"], f"output of {r}", None, None))
+    for n in strong():
+        made = next((p for p in f.by_net[n] if role(f, p.ref, p.number) == "power_out" and f.fitted(p.ref) and not re.match(CONNECTOR, p.ref)), None)
+        p = socket(f, n)
+        if made:
+            first[n] = made.name, f"output of {made.ref}", None, None
+        elif p and (re.search(INPUT, n, re.I) or role(f, p.ref, p.number) == "power_out"):
+            enter(n)
+    for n in strong():
+        if socket(f, n) and not re.search(OUTPUT, n, re.I):
+            enter(n)
+    rest = set(strong()) | set(first)
+    for n in strong():
+        first[n] = *feeder(f, n, rest - {n}), None, None
+
+    out = {}
+    for n in [*first, *own]:
+        got, (pad, why, up, ref) = list(own[n]), first.get(n, (None, "no source was recognised", None, None))
+        points, parts = sum(w for _, w in got), {p.ref for p in f.by_net[n] if f.fitted(p.ref) and not is_("C|TP|H|MH", p.ref)}
+        if n not in out and points >= ENOUGH and (len(parts) > 1 or f.named(n) == "name"):      # current that stays at one chip needs no copper across the board
+            out[n] = {"clues": [t for t, _ in got], "sure": "sure" if points >= SURE else "likely", "source": pad, "source_why": why, "up": up, "through": ref}
+    return out

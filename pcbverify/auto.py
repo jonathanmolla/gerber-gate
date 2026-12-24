@@ -246,41 +246,33 @@ class Facts:
                 return round(best, 3) if abs(best / named - 1) < 0.08 else None
         return None
 
+    def named(self, net):
+        """What the name of a net says: "name" of a supply, "volts" if it only holds a voltage, "signal", or nothing."""
+        base = net.rsplit("/", 1)[-1]
+        if re.search(SIGNAL, net, re.I):
+            return "signal"
+        if volts_from_name(net) is not None:
+            return "name" if re.match(r"[+V]", base, re.I) else "volts"
+        supply = r"\+?(v(cc|dd|in|sys|bus|out|mot|ref)|vdda|avdd)\w*"
+        if re.search(BATTERY_NET, base, re.I) and not net.endswith("-") or re.fullmatch(supply, base, re.I):
+            return "name"
+        return "volts" if re.fullmatch(supply + r"\+", base, re.I) else ""          # VOUT+ may also be half of a pair of signals
+
     def _rails(self):
-        for n, ps in self.by_net.items():
-            if n in self.ground or not n or re.search(SIGNAL, n, re.I):
-                continue
+        for n, found in supplies.find(self).items():
+            ps = self.by_net[n]
             v, why, grade = volts_from_name(n), "its name", KNOWN
             reg = next((r for r, x in self.regs.items() if x["out"] == n), None)
             if reg and self.regs[reg]["volts"]:
                 v, why = self.regs[reg]["volts"], f"{reg}, from {self.regs[reg]['why']}"
             if v is None and re.search(BATTERY_NET, n.rsplit("/", 1)[-1], re.I) and not n.endswith("-"):
                 v, why, grade = 4.2, "a lithium cell at full charge", ASSUMED
-            power_pins = [p for p in ps if re.search(r"^(v(cc|dd|bus|in|bat|sys|io|ref)\w*|avdd\w*|dvdd\w*|\+?\d+v\d*|vs|v\+)$", self.pins(p.ref).get(p.number, ("", ""))[1], re.I)]
-            caps = [p for p in ps if p.ref[:1] == "C"]
-            if v is None and not reg and not (re.match(r"^/?([^/]*/)*\+?(v(cc|dd|in|sys|bus|out|mot|ref)|vdda|avdd)\w*$", n, re.I) or (len(power_pins) >= 2 and caps)):
-                continue
-            if v is not None and not reg and not caps and not power_pins and self.area.get(n, 0) == 0 and not re.match(r"[+V]", n.rsplit("/", 1)[-1], re.I):
-                continue                                   # a signal that happens to have a voltage in its name
             if v is None and any(p.ref[:1] in "JPX" and re.fullmatch(r"vbus\w*", self.pins(p.ref).get(p.number, ("", ""))[1], re.I) for p in ps):
                 v, why, grade = 5.0, "a USB connector's VBUS pin", KNOWN
-            self.rails[n] = {"volts": v, "why": why if v is not None else "not stated anywhere", "grade": grade if v is not None else ASSUMED, "reg": reg, "loads": {}, "area": self.area.get(n, 0)}
+            self.rails[n] = {"volts": v, "why": why if v is not None else "not stated anywhere", "grade": grade if v is not None else ASSUMED, "reg": reg, "loads": {}, "area": self.area.get(n, 0), **found}
         for r, x in self.regs.items():
             if x["in"] in self.rails:
                 self.rails[x["in"]].setdefault("feeds", []).append(r)
-        for n, rail in self.rails.items():
-            rail["source"], rail["source_why"] = self._source(n, rail)
-
-    def _source(self, n, rail):
-        if rail["reg"]:
-            return self.regs[rail["reg"]]["source"], f"output of {rail['reg']}"
-        ps = self.by_net[n]
-        for pat, why in ((r"^(J|P|X|CN|CON|USB|BT|BAT|TB|K)\d", "connector"), (r"^(D|F|FB|Q|SW|L|R|JP)\d", "the part that feeds it"), (None, "output pin of")):
-            c = [p for p in ps if (re.match(pat, p.ref) if pat else re.fullmatch(r"(v|sys|p)?_?out\w*|vo|sw\d?|vsys|d\d?", self.pins(p.ref).get(p.number, ("", ""))[1], re.I)) and self.fitted(p.ref)]
-            if c:
-                best = max(c, key=lambda p: (bool(re.search(r"usb|dc|jack|barrel|screw|power|batt|jst", self.b.info[p.ref]["lib"] + self.b.parts[p.ref], re.I)), max((_area(q) for q in p.polys), default=0)))
-                return best.name, f"{why} {best.ref}"
-        return None, "no source was recognised"
 
     def _loads(self):
         order = sorted(self.rails, key=lambda n: sum(1 for x in self.regs.values() if x["in"] == n))
