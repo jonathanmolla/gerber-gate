@@ -13,9 +13,9 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
 
-from . import parts
+from . import parts, supplies
 from .network import value
-from .parts import ASSUMED, KNOWN, TYPICAL, UNKNOWN
+from .parts import ASSUMED, KNOWN, TYPICAL, UNKNOWN, used
 
 GROUND = re.compile(r"(^|[/_\-. ])(a|d|p|s|c|e|u|gnd|v)?-?(gnd|vss|ground)\w*($|[/_\-. ])|^/?(0|0v|gnd\w*|earth|chassis|shield)$", re.I)
 
@@ -37,7 +37,7 @@ CHARGER = r"MCP738\w+|TP40\w+|BQ2\w+|LTC40\w+|IP53\w+"
 BATTERY_NET = r"(^|[/_+\-])(v?bat\w*|vbatt\w*|li-?ion|lipo)"
 
 
-SIGNAL = r"(vsync|hsync|xtal|(?<![a-z])(sda|scl|gpio|uart|reset|rst|_mux))|(_|\b)(sw|mux|en|sense|sns|flag|flt|pg|ok|good|det|int|sel|on)\d?$"      # endings of signals that carry a supply's name
+SIGNAL = r"(vsync|hsync|xtal|(?<![a-z])(sda|scl|gpio|uart|reset|rst|_mux))|(_|\b)(sw|mux|en|sense|sns|flag|flt|pg|ok|good|det|int|sel|on|pwm)\d?$"      # endings of signals that carry a supply's name
 EFFICIENCY = 0.9          # a buck converter at full load, when its curve is not known; an estimate
 PLUG_IN = r"\bCM[45]\b|COMPUTE ?MODULE|RASPBERRY|JETSON|SODIMM|M\.2|MINIPCIE"      # these get rid of their heat themselves
 
@@ -155,6 +155,7 @@ class Facts:
             self.ground = {max(left, key=left.get)} if left else set()
         self.main_ground = max(self.ground, key=lambda n: (area.get(n, 0), len(self.by_net.get(n, []))), default=None)
         self.rails = {}
+        self.back = supplies.returns(self)
         self._regulators()
         self._rails()
         self._loads()
@@ -188,15 +189,23 @@ class Facts:
             if not self.fitted(r) or r[:1] in "RCLDJ":
                 continue
             i, o = self.pin(r, r"^(p?v_?in\w*|in\d?|vi|vcc_?in|vdd)$"), self.pin(r, r"^(v_?out\w*|out\d?|vo|vreg\w*)$")
-            sw = self.pin(r, r"^(sw\w*|lx\w*|ph(ase)?)$")
+            sw = self.pin(r, rf"^({supplies.SWITCH_PIN})$")
+            single = None
             if sw and (kind == "switching" or self.pin(r, r"^(fb|vsns|vsense)\w*$")):
                 coil = next((q for p in self.by_net.get(sw[1], []) if p.ref[:1] == "L" for q in self.b.pads if q.ref == p.ref and q.net != sw[1]), None)
+                single = coil and supplies.converter(self, coil.ref)
+                if coil and i and coil.net == i[1]:         # a boost converter: its coil hangs on the input
+                    coil = None
+                    if not o or o[1] == i[1]:
+                        coil = next((q for p in self.by_net[sw[1]] if (d := supplies.diode(self, p.ref)) and d[0] == sw[1] for q in self.by_net[d[1]] if q.ref == p.ref), None)
                 o, kind = ((sw[0], coil.net) if coil else o), "switching"
                 source = coil.name if coil else (f"{r}.{o[0]}" if o else None)
             else:
                 source = f"{r}.{o[0]}" if o else None
-            if kind is None and i and o and i[1] != o[1] and 3 <= len(self.pins(r)) <= 8 and self.pin(r, r"gnd|vss"):
-                kind = "linear"                            # a small part with an input, an output and ground
+            role = lambda p: self.b.info[r].get("roles", {}).get(p[0], "")
+            if kind is None and i and o and i[1] != o[1] and self.pin(r, r"gnd|vss") and self.pin(r, r"^(p?v_?in\w*|in\d?|vi)$") \
+                    and (role(o) == "power_out" or 3 <= len(self.pins(r)) <= 8 and (role(i), role(o)) != ("input", "output")):
+                kind = "linear"                            # a small part with an input, an output and ground, or one whose output is marked as power. One that calls its input VDD uses the power itself
             if kind == "charger":
                 o = o or self.pin(r, r"^v?bat\w*$")
                 source = f"{r}.{o[0]}" if o else None
@@ -208,7 +217,15 @@ class Facts:
                 v = float(f"{m[1]}.{m[2]}")
             if v is None:
                 v, why = self._divider(r, o[1]), "its feedback resistors"
-            self.regs[r] = {"kind": kind, "in": i[1] if i else None, "in_pad": f"{r}.{i[0]}" if i else None, "out": o[1], "source": source, "volts": v, "why": why, "sw": sw[1] if sw else None}
+            enter = single["in"].name if single and i and single["in"].net == i[1] and single["out"].name == source else f"{r}.{i[0]}" if i else None      # with a separate transistor the current goes through that
+            self.regs[r] = {"kind": kind, "in": i[1] if i else None, "in_pad": enter, "out": o[1], "source": source, "volts": v, "why": why, "sw": sw[1] if sw else None, "found": "its part number and pins"}
+        known = {x["sw"] for x in self.regs.values()} | {x["out"] for x in self.regs.values()}
+        for r in self.b.info:                              # converters whose controller is unknown, or made of single parts
+            c = supplies.converter(self, r) if supplies.is_("L", r) and self.fitted(r) else None
+            if c and not {c["sw"], c["out"].net} & known:
+                known |= {c["sw"], c["out"].net}
+                ref = c["in"].ref if c["in"].ref not in self.regs else r
+                self.regs[ref] = {"kind": "switching", "in": c["in"].net, "in_pad": c["in"].name, "out": c["out"].net, "source": c["out"].name, "volts": None, "why": "", "sw": c["sw"], "found": f"coil {r}, which is switched at {c['sw']}"}
 
     def _divider(self, r, out):
         fb = self.pin(r, r"^(v?fb\w*|adj\w*|vsns\w*|vsense\w*)$")
@@ -229,41 +246,44 @@ class Facts:
                 return round(best, 3) if abs(best / named - 1) < 0.08 else None
         return None
 
+    def named(self, net):
+        """What the name of a net says: "name" of a supply, "volts" if it only holds a voltage, "signal", or nothing."""
+        base = net.rsplit("/", 1)[-1]
+        if re.search(SIGNAL, net, re.I):
+            return "signal"
+        if volts_from_name(net) is not None:
+            return "name" if re.match(r"[+V]", base, re.I) else "volts"
+        supply = r"(\+?(v(cc|dd|in|sys|bus|out|mot|ref)|vdda|avdd)|\+v(?!se?ns))\w*"
+        if re.search(BATTERY_NET, base, re.I) and not net.endswith("-") or re.fullmatch(supply, base, re.I):
+            return "name"
+        return "volts" if re.fullmatch(supply + r"\+", base, re.I) else ""          # VOUT+ may also be half of a pair of signals
+
     def _rails(self):
-        for n, ps in self.by_net.items():
-            if n in self.ground or not n or re.search(SIGNAL, n, re.I):
-                continue
+        for n, found in supplies.find(self).items():
+            ps = self.by_net[n]
             v, why, grade = volts_from_name(n), "its name", KNOWN
             reg = next((r for r, x in self.regs.items() if x["out"] == n), None)
             if reg and self.regs[reg]["volts"]:
                 v, why = self.regs[reg]["volts"], f"{reg}, from {self.regs[reg]['why']}"
+            usb = lambda ref: re.search(r"usb|type-?c", self.b.info[ref]["lib"] + self.b.parts.get(ref, "") + self.name[ref] + ref, re.I)
+            if v == 5 and not re.search(r"\d", n.rsplit("/", 1)[-1]) and found["source_why"].startswith("connector") and not usb(found["source"].rsplit(".", 1)[0]):
+                v = None                                   # VBUS from anything but a USB socket may be the supply of a motor drive, of any voltage
+            up = self.rails.get(found["up"])
+            if v is None and up and up["volts"]:           # a part in series passes the voltage on; a transistor may be off and a diode loses some
+                v, origin = up["volts"], up.get("origin") or f"that of {found['up']}, {up['why']}"
+                why = found["origin"] = origin
+                grade = ASSUMED if supplies.diode(self, found["through"]) or supplies.channel(self, found["through"]) is not None else up["grade"]
             if v is None and re.search(BATTERY_NET, n.rsplit("/", 1)[-1], re.I) and not n.endswith("-"):
                 v, why, grade = 4.2, "a lithium cell at full charge", ASSUMED
-            power_pins = [p for p in ps if re.search(r"^(v(cc|dd|bus|in|bat|sys|io|ref)\w*|avdd\w*|dvdd\w*|\+?\d+v\d*|vs|v\+)$", self.pins(p.ref).get(p.number, ("", ""))[1], re.I)]
-            caps = [p for p in ps if p.ref[:1] == "C"]
-            if v is None and not reg and not (re.match(r"^/?([^/]*/)*\+?(v(cc|dd|in|sys|bus|out|mot|ref)|vdda|avdd)\w*$", n, re.I) or (len(power_pins) >= 2 and caps)):
-                continue
-            if v is not None and not reg and not caps and not power_pins and self.area.get(n, 0) == 0 and not re.match(r"[+V]", n.rsplit("/", 1)[-1], re.I):
-                continue                                   # a signal that happens to have a voltage in its name
             if v is None and any(p.ref[:1] in "JPX" and re.fullmatch(r"vbus\w*", self.pins(p.ref).get(p.number, ("", ""))[1], re.I) for p in ps):
                 v, why, grade = 5.0, "a USB connector's VBUS pin", KNOWN
-            self.rails[n] = {"volts": v, "why": why if v is not None else "not stated anywhere", "grade": grade if v is not None else ASSUMED, "reg": reg, "loads": {}, "area": self.area.get(n, 0)}
+            self.rails[n] = {"volts": v, "why": why if v is not None else "not stated anywhere", "grade": grade if v is not None else ASSUMED, "reg": reg, "loads": {}, "area": self.area.get(n, 0), **found}
         for r, x in self.regs.items():
             if x["in"] in self.rails:
                 self.rails[x["in"]].setdefault("feeds", []).append(r)
-        for n, rail in self.rails.items():
-            rail["source"], rail["source_why"] = self._source(n, rail)
-
-    def _source(self, n, rail):
-        if rail["reg"]:
-            return self.regs[rail["reg"]]["source"], f"output of {rail['reg']}"
-        ps = self.by_net[n]
-        for pat, why in ((r"^(J|P|X|CN|CON|USB|BT|BAT|TB|K)\d", "connector"), (r"^(D|F|FB|Q|SW|L|R|JP)\d", "the part that feeds it"), (None, "output pin of")):
-            c = [p for p in ps if (re.match(pat, p.ref) if pat else re.fullmatch(r"(v|sys|p)?_?out\w*|vo|sw\d?|vsys|d\d?", self.pins(p.ref).get(p.number, ("", ""))[1], re.I)) and self.fitted(p.ref)]
-            if c:
-                best = max(c, key=lambda p: (bool(re.search(r"usb|dc|jack|barrel|screw|power|batt|jst", self.b.info[p.ref]["lib"] + self.b.parts[p.ref], re.I)), max((_area(q) for q in p.polys), default=0)))
-                return best.name, f"{why} {best.ref}"
-        return None, "no source was recognised"
+        for n, r in self.rails.items():
+            if r["up"] in self.rails:
+                self.rails[r["up"]].setdefault("passes", {}).setdefault(r["through"], []).append(n)
 
     def _loads(self):
         order = sorted(self.rails, key=lambda n: sum(1 for x in self.regs.values() if x["in"] == n))
@@ -293,22 +313,18 @@ class Facts:
                     count = lambda net: sum(1 for x, _ in self.pins(r).values() if x == net)
                     ma *= count(n) / sum(map(count, rails_of))
                 rail["loads"].setdefault(r, {"pads": [], "amps": ma / 1000, "grade": grade, "why": why})["pads"].append(p.name)
-            if rail["reg"] and not rail["loads"]:           # a supply for something off the board
-                out = next((p for p in self.by_net[n] if re.match(r"^(J|P|X|CN|CON)\d", p.ref) and self.fitted(p.ref)), None)
-                if out:
-                    got = parts.charge_current(self, rail["reg"]) if self.regs[rail["reg"]]["kind"] == "charger" else None
-                    rail["loads"][out.ref] = {"pads": [out.name], **(self._socket(out.ref, got[0], KNOWN, f"the battery, charged at the current set by {got[1][0]}") if got else self._socket(out.ref, 100, UNKNOWN, "leaves through this connector; not known, a placeholder"))}
+            self._sockets(n, rail)
         done = {}
-        def total(n, depth=0):                             # regulators draw what their own output needs
-            if n in done or depth > 8:
-                return done.get(n, 0)
-            rail = self.rails[n]
+        def total(n):                                      # regulators draw what their own output needs, and parts in series what is drawn behind them
+            if n in done:
+                return done[n]
+            rail, done[n] = self.rails[n], 0               # 0 ends a loop
             for r in rail.get("feeds", []):
                 x = self.regs[r]
                 out = x["out"]
                 if out not in self.rails or out == n:
                     continue
-                i_out, vi, vo = total(out, depth + 1), rail["volts"], self.rails[out]["volts"]
+                i_out, vi, vo = total(out), rail["volts"], self.rails[out]["volts"]
                 worst, why = min((l["grade"] for l in self.rails[out]["loads"].values()), key=[UNKNOWN, ASSUMED, TYPICAL, KNOWN].index, default=UNKNOWN), f"feeds {out}"
                 own = parts.library(self.name[r])[1] or {}
                 set_ = parts.charge_current(self, r) if x["kind"] == "charger" else None
@@ -321,10 +337,39 @@ class Facts:
                 empty = own.get("trickle", 0.64) * 4.2      # full current starts at this cell voltage, which is when a linear charger is hottest
                 loss = (vi - vo) * i_out if x["kind"] == "linear" and vi and vo else (1 / EFFICIENCY - 1) * (vo or 0) * i_out if x["kind"] == "switching" or x["sw"] else (vi - empty) * i_out if x["kind"] == "charger" and vi else 0
                 x.update(amps=i_out, watts=max(0, loss), grade=worst)
+            for ref, nets in rail.get("passes", {}).items():
+                on = {}                                    # what leaves and comes back through one part, as at a motor, counts once
+                for m in nets:
+                    total(m)
+                    for k, l in self.rails[m]["loads"].items():
+                        on[k] = max(on.get(k, l), l, key=lambda l: l["amps"])
+                if on:
+                    old = rail["loads"].get(ref, {"pads": [p.name for p in self.by_net[n] if p.ref == ref], "amps": 0, "grade": KNOWN, "why": ""})
+                    amps = sum(l["amps"] for l in on.values())
+                    worst = min((old["grade"], *(l["grade"] for l in on.values())), key=[UNKNOWN, ASSUMED, TYPICAL, KNOWN].index)
+                    rail["loads"][ref] = {**old, "amps": old["amps"] + amps, "passed": amps, "grade": worst, "why": f"{old['why']}; passes it on to {', '.join(nets)}".lstrip("; ")}
             done[n] = sum(l["amps"] for l in rail["loads"].values())
             return done[n]
         for n in self.rails:
             self.rails[n]["amps"] = total(n)
+
+    def _sockets(self, n, rail):
+        """Connectors that may take current from a supply. A chip beside them is surer, so then only connectors with nothing but supplies on them count, and where power comes in none, unless their current is typed in."""
+        source = (rail["source"] or "").rsplit(".", 1)[0]
+        refs = {r: [p.name for p in self.by_net[n] if p.ref == r] for r in dict.fromkeys(p.ref for p in self.by_net[n]) if supplies.connector(self, r) and r != source and r not in rail["loads"]}
+        if rail["reg"] and self.regs[rail["reg"]]["kind"] == "charger":
+            if refs and not rail["loads"]:
+                ref, got = next(iter(refs)), parts.charge_current(self, rail["reg"])
+                rail["loads"][ref] = {"pads": refs[ref][:1], **(self._socket(ref, got[0], KNOWN, f"the battery, charged at the current set by {got[1][0]}") if got else self._socket(ref, 100, UNKNOWN, "leaves through this connector; not known, a placeholder"))}
+            return
+        typed = {r for r in refs if self.labels.get(r, {}).get("ma") is not None}
+        if rail["source_why"].startswith("connector") and (rail["loads"] or rail.get("feeds") or rail.get("passes")):
+            refs = {r: x for r, x in refs.items() if r in typed}
+        elif rail["loads"]:
+            power = lambda r: all(net in self.rails or net in self.back for net, _ in self.pins(r).values() if net and not net.startswith("unconnected-"))
+            refs = {r: x for r, x in refs.items() if r in typed or power(r)}
+        for r, pads in refs.items():
+            rail["loads"][r] = {"pads": pads, **self._socket(r, 100 / max(1, len(refs.keys() - typed)), UNKNOWN, "leaves through this connector; not known, a placeholder")}
 
     def _socket(self, ref, ma, grade, why):
         typed = self.labels.get(ref, {}).get("ma")
@@ -332,15 +377,18 @@ class Facts:
 
     def setup(self, ambient=25.0):
         """Rails and hot parts in the form the solver takes."""
-        out = {"board": {"ambient_c": ambient}, "rail": [], "part": []}
+        out = {"board": {"ambient_c": ambient}, "rail": [], "part": [], "left": {}}      # left: supplies that cannot be solved, with the reason
         g = self.main_ground
         gnd = lambda ref: [p for p in self.by_net.get(g, []) if p.ref == ref][:12]
         find = lambda name, net: [p for p in self.by_net[net] if p.name == name]
         for n, r in self.rails.items():
             loads = {k: l for k, l in r["loads"].items() if l["amps"] >= 0.001}
             if not r["source"] or not loads:
+                out["left"][n] = "no source was recognised" if not r["source"] else "its loads draw less than 1 mA" if any(l["amps"] for l in r["loads"].values()) else "no part that draws from it was recognised"
                 continue
             src = find(r["source"], n)
+            if r["through"]:                               # the current comes through all pads of a part in series
+                src = [p for p in self.by_net[n] if p.ref == r["through"]] if r["through"] not in self.regs and n not in self.drivers else src
             if not src:
                 continue
             rows = []
@@ -348,22 +396,27 @@ class Facts:
                 ps = [p for name in dict.fromkeys(l["pads"]) for p in find(name, n)]
                 if ps and not {p.name for p in ps} & {p.name for p in src}:
                     rows.append({"name": ref, "at": ps, "amps": l["amps"], "ground": gnd(ref), "max_drop_mv": 1000 * 0.03 * (r["volts"] or 3.3)})
-            sg = gnd(src[0].ref) or (gnd(r["reg"]) if r["reg"] else [])
-            if rows:
+            root = r
+            while root["up"] in self.rails:                # the return current goes back to where the supply started
+                root = self.rails[root["up"]]
+            sg = gnd(src[0].ref) or (gnd(r["reg"]) if r["reg"] else []) or gnd((root["source"] or "").rsplit(".", 1)[0]) or (gnd(root["reg"]) if root["reg"] else [])
+            if not rows:
+                out["left"][n] = "what draws from it sits on the pad it comes from"
+            else:
                 out["rail"].append({"net": n, "volts": r["volts"], "source": src, "ground": sg, "load": [{**l, "ground": l["ground"] if sg else []} for l in rows]})
         for ref, x in self.regs.items():
             if x.get("watts", 0) > 0.01 and x["grade"] != UNKNOWN:
                 out["part"].append({"ref": ref, "watts": x["watts"]})
-        out["unheated"] = sorted({ref for r in self.rails.values() for ref, l in r["loads"].items() if (not r["volts"] and l["amps"] >= 0.01 or l["grade"] == UNKNOWN)
+        out["unheated"] = sorted({ref for r in self.rails.values() for ref, l in r["loads"].items() if used(l) and (not r["volts"] and used(l) >= 0.01 or l["grade"] == UNKNOWN)
                                   and ref[:1] not in "JPX" and not self.plug_in(ref)} | set(parts.missing(self)))
         for n, r in self.rails.items():
             for ref, l in r["loads"].items():
-                if ref not in self.regs and ref[:1] not in "JPX" and not self.plug_in(ref) and l["grade"] != UNKNOWN and (r["volts"] or 0) * l["amps"] > 0.05:
+                if ref not in self.regs and ref[:1] not in "JPX" and not self.plug_in(ref) and l["grade"] != UNKNOWN and (r["volts"] or 0) * used(l) > 0.05:
                     old = next((p for p in out["part"] if p["ref"] == ref), None)
                     if old:
-                        old["watts"] += r["volts"] * l["amps"]
+                        old["watts"] += r["volts"] * used(l)
                     else:
-                        out["part"].append({"ref": ref, "watts": r["volts"] * l["amps"]})
+                        out["part"].append({"ref": ref, "watts": r["volts"] * used(l)})
         return out
 
     # ------------------------------------------------------------ clocks and radios

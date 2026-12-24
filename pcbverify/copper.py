@@ -92,6 +92,13 @@ def _project(p, a, b):
     return t, math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1])
 
 
+def _beside(a, b, poly):
+    """(t, distance) of the point of a-b nearest to a polygon that a-b does not enter."""
+    near = [_project(p, a, b) for p in poly]
+    near += [(t, _project(e, p, q)[1]) for t, e in ((0.0, a), (1.0, b)) for p, q in zip(poly, poly[1:] + poly[:1])]
+    return min(near, key=lambda x: x[1])
+
+
 def _cross(a, b, c, d):
     """Parameter on ab where it crosses cd, or None."""
     rx, ry, sx, sy = b[0] - a[0], b[1] - a[1], d[0] - c[0], d[1] - c[1]
@@ -252,6 +259,19 @@ class NetModel:
                     u.join(node, int(base[layer][c]))
             return True
 
+        def beside_pour(node, layer, at, r):
+            """Joins a round end whose centre is outside the pour but whose rim lies on it."""
+            for f in board.fills:
+                if layer not in grids or f.net != net or f.layer != layer:
+                    continue
+                d, x, y = min((math.dist(at, q), *q) for a, b in zip(f.pts, f.pts[1:] + f.pts[:1])
+                              for k in [_project(at, a, b)[0]] for q in [(a[0] + k * (b[0] - a[0]), a[1] + k * (b[1] - a[1]))])
+                if d <= r and (c := grids[layer].cell(x, y)):
+                    g = grids[layer]
+                    near = [(i, j) for i in range(max(0, c[0] - 1), min(g.nx, c[0] + 2)) for j in range(max(0, c[1] - 1), min(g.ny, c[1] + 2)) if g.used[i, j]]
+                    if near:
+                        u.join(node, int(base[layer][max(near, key=lambda n: g.fill[n])]))
+
         # Vias
         via_nodes = []
         for v in vias:
@@ -265,7 +285,8 @@ class NetModel:
                                        nodes[a], nodes[b], self.rho * abs(board.z[b] - board.z[a]) / area,
                                        v.uuid, p=v.at, q=v.at))
             for l in v.layers:
-                to_pour(nodes[l], l, *v.at, r=v.drill / 2)
+                if not to_pour(nodes[l], l, *v.at, r=v.drill / 2):
+                    beside_pour(nodes[l], l, v.at, v.size / 2)
                 for p in self.pads:
                     if l in p.layers and any(inside(q, *v.at) for q in p.polys):
                         u.join(nodes[l], self.pad_node[id(p)])
@@ -320,6 +341,10 @@ class NetModel:
                         u.join(node_at(i, t), nodes[layer])
                     else:
                         overlaps.append((d, i, t, None, nodes[layer]))
+                for p in pads:                      # a via that touches a pad with its rim
+                    for poly in p.polys:
+                        if not inside(poly, *v.at) and (d := _beside(v.at, v.at, poly)[1]) <= v.size / 2:
+                            overlaps.append((d, None, nodes[layer], None, self.pad_node[id(p)]))
 
             for i, s in enumerate(segs):
                 length = math.dist(s.a, s.b)
@@ -328,6 +353,7 @@ class NetModel:
                     if math.dist(p.at, at(_project(p.at, s.a, s.b)[0])) > 30:
                         continue
                     for poly in p.polys:
+                        hit = False
                         ts = [0.0, 1.0]
                         for a, b in zip(poly, poly[1:] + poly[:1]):
                             c = _cross(s.a, s.b, a, b)
@@ -336,8 +362,13 @@ class NetModel:
                         ts.sort()
                         for a, b in zip(ts, ts[1:]):
                             if b - a > 1e-9 and inside(poly, *at((a + b) / 2)):
+                                hit = True
                                 for t in [a, b] + [t for t in cuts[i] if a < t < b]:
                                     u.join(node_at(i, t), self.pad_node[id(p)])
+                        if not hit:                 # the track may still touch the pad with its width
+                            t, d = _beside(s.a, s.b, poly)
+                            if d <= s.width / 2 + 1e-6:
+                                overlaps.append((d, i, t, None, self.pad_node[id(p)]))
 
             linked = _Union()                   # what is already connected, through copper of any length
             linked.p = list(u.p)
@@ -345,10 +376,10 @@ class NetModel:
                 for k in c.values():
                     linked.join(c[0.0], k)
             for d, i, t, j, end in sorted(overlaps, key=lambda o: o[0]):
-                other = end if j is None else cuts[j][end]
-                if linked.find(cuts[i][0.0]) != linked.find(other):
-                    linked.join(cuts[i][0.0], other)
-                    u.join(node_at(i, t), other)
+                one, other = t if i is None else cuts[i][0.0], end if j is None else cuts[j][end]
+                if linked.find(one) != linked.find(other):
+                    linked.join(one, other)
+                    u.join(t if i is None else node_at(i, t), other)
 
             for i, s in enumerate(segs):
                 length = math.dist(s.a, s.b)
@@ -361,6 +392,9 @@ class NetModel:
                             nd = node_at(i, t)
                             to_pour(nd, layer, *at(t))
                             poured.add(nd)
+                    if not poured:
+                        for t in (0.0, 1.0):
+                            beside_pour(cuts[i][t], layer, at(t), s.width / 2)
                 order = sorted(cuts[i].items())
                 for (ta, a), (tb, b) in zip(order, order[1:]):
                     if tb - ta < 1e-12:

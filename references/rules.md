@@ -25,6 +25,12 @@ Checked on 2026-12-22. `tests/test_rules.py` fails when a limit in the code is m
 | `pdn.RISE` | `20.0` | Design goal | IPC-2221 gives the current for a rise you choose. [Altium's guide][altium-ipc] uses 20 °C | See `checks.IPC_SPREAD` |
 | `pdn.TOP` | `50000000.0` | Estimate | Above some tens of MHz the package and die decide ([AMD UG483][ug483] p. 15-20), and their data is not in a layout | The plot stops at 50 MHz |
 | `auto.EFFICIENCY` | `0.9` | Estimate | [TI SLVA477][slva477] p. 2 suggests 90% when the curve is not known | 1 W out, 0.11 W of heat |
+| `supplies.CLUES` | `{'output': 3.0, 'name': 2.0, 'driver': 2.0, 'power out': 1.5, 'volts': 1.5, 'pins': 1.0, 'caps': 1.0, 'fed': 1.0, 'feeds': 1.0, 'connector': 1.0, 'copper': 0.5, 'signal': -1.0}` | Internal | Our choice: points for each sign that a net is a supply. They decide what is looked at, and never fail a board | Supply pins of two chips (1) and a capacitor to ground (1): 2, a supply |
+| `supplies.ENOUGH` | `2.0` | Internal | Our choice: only a clear name or the output of a regulator is enough alone | A capacitor alone (1) is a filter |
+| `supplies.SURE` | `4.0` | Internal | Our choice: from here the app says "sure" instead of "likely" | Output of a regulator (3) with capacitors (1) |
+| `supplies.SENSE` | `0.5` | Estimate | Our choice: a larger resistor is not taken for a part that measures or joins a supply | At 1 A, 0.5 Ω already loses 0.5 V |
+| `supplies.LEAST_COIL` | `1e-07` | Estimate | Our choice: coils of converters are larger than this, coils of radio matching smaller | 0.47 µH in a 2 MHz converter, 10 nH at an antenna |
+| `analyse.MOST_RAILS` | `16` | Internal | Our choice, to keep a run short. The others are listed as not judged | |
 | `analyse.BOARD_LIMIT` | `85.0` | Design goal | The top of the industrial range many parts are sold for. Your parts may allow more or less | |
 | `analyse.COPPER_RISE` | `20.0` | Design goal | As `pdn.RISE` | |
 | `highspeed.OPEN_EYE` | `0.5` | Design goal | No common figure: every receiver has its own mask | |
@@ -103,7 +109,8 @@ Used by `bench/` to decide how harmful a planted fault is. The app never reads t
 | bench `copper.FINE` | `16` | Internal | Design choice: sample lines per grid cell of the whole-way resistance; the copper is thinned by half a sample, so it is never read as wider and a gap is never bridged | |
 | bench `copper.NEAR` | `12.0` | Internal | Design choice: copper further than this (mm) from a ring is not looked at when routing across it | |
 | bench `copper.STARTS` | `0.5` | Internal | Design choice: step (mm) between the places a strip may start on the inner edge of a ring | |
-| bench `copper.OVERLAP` | `0.3` | Internal | Design choice: a strip reaches at least this far (mm) into the copper at each end, and half its width | |
+| bench `copper.OVERLAP` | `0.45` | Internal | Design choice: a strip reaches at least this far (mm) into the copper at each end, and half its width | |
+| bench `copper.INSIDE` | `0.05` | Internal | Design choice: least distance (mm) from the end of a strip to the edge of the copper it joins, so that no program can read the joint as open | |
 | bench `copper.SIDE_GAP` | `0.1` | Internal | Design choice: room (mm) between a strip that follows a ring and both its edges | |
 | bench `copper.BEND` | `0.02` | Internal | Design choice: corners of a strip that change it less than this (mm) are left out | |
 | bench `copper.TRIES` | `6` | Internal | Design choice: strips tried for one ring | |

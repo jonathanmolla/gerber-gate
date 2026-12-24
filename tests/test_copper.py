@@ -133,6 +133,27 @@ class Closed(unittest.TestCase):
         self.assertNotIn("L", r.broken)
         self.near(r.drop["L"], RHO * (19.5 + 4.1) / T, 0.03)
 
+    def test_copper_that_only_touches_with_its_width_still_connects(self):
+        """Its centre line stays outside, as KiCad allows. Copper just short of touching is open."""
+        both = '"F.Cu" "B.Cu"'
+        square = [(10, -5), (20, -5), (20, 5), (10, 5)]
+        for name, body in {
+            "a track beside a pad": lambda gap: pad("A", 0, 0) + pad("B", 20, 1.5 + gap) + seg(0, 0, 20, 0, 2),
+            "a track that ends before a pad": lambda gap: pad("A", 0, 0) + pad("B", 20, 0) + seg(0, 0, 18.5 - gap, 0, 2),
+            "a via beside a pad": lambda gap: pad("A", 0, 0) + pad("B", 20, 0.8 + gap, layers='"B.Cu"') + seg(0, 0, 20, 0) + via(20, 0),
+            "a via beside a pour": lambda gap: pad("A", 0, 0) + pad("B", 15, 0, layers='"B.Cu"') + zone(square, "B.Cu") + seg(0, 0, 9.7 - gap, 0) + via(9.7 - gap, 0),
+            "a track that ends before a pour": lambda gap: pad("A", 0, 0) + pad("B", 15, 0) + zone(square) + seg(0, 0, 9 - gap, 0, 2),
+        }.items():
+            with self.subTest(name):
+                r, _ = solve(body(-0.3))
+                self.assertGreater(r.drop["L"], 0)
+                self.assertIn("L", solve(body(0.05))[0].broken)
+
+    def test_a_pad_that_touches_a_connected_track_is_no_shortcut(self):
+        """The pad at the end is reached already, so touching the side of a bent track adds nothing."""
+        bent = pad("A", 0, 0) + seg(0, 0, 10, 0) + seg(10, 0, 10, 1.6) + seg(10, 1.6, 0, 1.6)
+        self.near(solve(bent + pad("B", 0, 1.6, h=1.4))[0].drop["L"], solve(bent + pad("B", 0, 1.6, h=1.0))[0].drop["L"], 0.03)
+
     def test_via_on_a_wide_track_of_short_pieces(self):
         pts = [(k * 0.5, 0) for k in range(61)]
         body = pad("A", 0, 0) + pad("B", 30, 0) + "".join(seg(*a, *b, 4) for a, b in zip(pts, pts[1:]))

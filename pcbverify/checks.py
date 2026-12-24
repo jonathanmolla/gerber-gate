@@ -344,6 +344,11 @@ def verify_physics(board, setup, workers=None):
                                  note=mine[0] + "." if mine else "Another load on this path is disconnected, "
                                  "so the current here is not realistic. Fix that first."))
                 continue
+            if any(k in res[n, COARSE]["broken"] for n in nets for k in keys):      # without the second grid the error is unknown
+                out.append(Check("power", title, INCONCLUSIVE, limit=limit, unit="mV",
+                                 note=f"Only the finer of two grids finds copper all the way to {l['name']}, so a very narrow "
+                                 "spot may be on the way, such as a track that barely touches a pour. Look at it."))
+                continue
             parts = []
             for s in (1.0, COARSE):
                 fwd = res[net, s]["drop"][l["name"]]
