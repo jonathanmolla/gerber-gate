@@ -2,14 +2,17 @@
 import math
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 import boards as made
 import test_bench_plant as t
 from bench import plant
+from pcbverify.kicad import read_board
 from test_bench_copper import drawn
 from test_bench_plant import CLI, base, make_ready, needs_kicad, pad, pour, seg, uid
-from test_bench_thin import ENDS
+from test_bench_thin import ENDS, POURED
 
 
 def setUpModule():
@@ -91,6 +94,30 @@ class Ring(unittest.TestCase):
                     self.assertGreaterEqual(y - 0.15, plant.EDGE - 0.002, (x, y))
                     aside = max(22.5 - x, x - 23.5, 0), max(0.5 - y, y - 3.5, 0)     # from the pad of the net Q
                     self.assertGreaterEqual(math.hypot(*aside) - 0.15, plant.CLEAR - 0.002, (x, y))
+
+    def test_a_part_of_a_pour_that_gets_no_copper_is_dropped(self):
+        """A pour that runs on past J2, where a pad of another net leaves no room for copper."""
+        body = ENDS + pad("J3", 32, 10, 18, 5, net="Q") + pour(-4, 8.5, 40, 11.5)
+        ready = make_ready(base(self.dir, body, 5.0, name="past"), self.dir / "work")
+        rail = ready.base.rails[0]
+        case, _ = plant._ring(ready, rail, rail["load"], rail["source"], 3, 0.3, False, "x")
+        self.assertEqual(plant._unfilled(case.text), set())
+        self.assertEqual(read_board(case.pcb).unfilled, [])
+        self.assertEqual(case.text.count("(zone"), 2)        # inside the ring, and between J1 and the ring
+
+    def test_a_cut_that_upsets_kicad(self):
+        """No strip could take the error away, so none is tried."""
+        real = plant._build
+
+        def build(ready, text, folder):
+            case = real(ready, text, folder)
+            return replace(case, errors=case.errors | {("starved_thermal", ("a",))})
+
+        ready = make_ready(base(self.dir, POURED, 5.0, name="upset"), self.dir / "work")
+        rail = ready.base.rails[0]
+        with mock.patch.object(plant, "_build", build), self.assertRaises(plant.Skip) as e:
+            plant._ring(ready, rail, rail["load"], rail["source"], 3, 0.3, False, "x")
+        self.assertEqual(e.exception.code, "side_effect")
 
     def test_a_ring_that_leaves_a_pad_without_copper(self):
         """J3 is fed by a narrow pour that runs past J2, so the ring cuts it off."""

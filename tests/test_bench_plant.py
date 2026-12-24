@@ -216,7 +216,7 @@ class Checks(unittest.TestCase):
         pcb.write_text(made.board(STRAIGHT + OUTLINE), encoding="utf-8")
         rail = base(d.name, STRAIGHT).rails[0]
         entry = replace(base(d.name, STRAIGHT, name="other"), rails=[rail])
-        self.ready = plant.Ready(entry, pcb, "", {"F.Cu": 0.035}, set(), set(), "no-kicad")
+        self.ready = plant.Ready(entry, pcb, pcb.read_text(encoding="utf-8"), {"F.Cu": 0.035}, set(), set(), "no-kicad")
         self.case = plant._Case(pcb, pcb.read_text(encoding="utf-8"), set(), set())
         self.stripped = replace(self.case, unconnected={("x", 1)})
         self.free = {"layer": "F.Cu", "outer": True, "pieces": 1, "loops": 0, "area": 11.2, "length": 40.0,
@@ -295,6 +295,15 @@ class Checks(unittest.TestCase):
     def test_a_harmful_strip_that_is_not_the_narrowest(self):
         self.neck = 0.4
         self.refused("not_narrowest")
+
+    def test_a_pour_left_without_copper(self):
+        """The app refuses a net with one, and it would give the change away."""
+        text = self.case.text
+        end = text.rindex(")")
+        self.case = replace(self.case, text=text[:end] + '(zone (net "P") (layer "F.Cu") (uuid "empty"))' + text[end:])
+        self.refused("unfilled_pour")
+        self.ready = replace(self.ready, text=self.case.text)       # it was like that before
+        self.prove()
 
     def test_a_new_error_from_kicad(self):
         self.case = replace(self.case, errors={("clearance", ("a",))})

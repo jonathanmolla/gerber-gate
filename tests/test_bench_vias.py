@@ -94,7 +94,8 @@ class ViaChecks(unittest.TestCase):
         pcb.write_text(made.board(UNDER + via(20, 10) + OUTLINE), encoding="utf-8")
         self.kept = uid("v", 20, 10)
         entry = base(d.name, UNDER)
-        self.ready = plant.Ready(entry, pcb, "", {"F.Cu": 0.035, "B.Cu": 0.035}, set(), set(), "no-kicad")
+        text = pcb.read_text(encoding="utf-8")
+        self.ready = plant.Ready(entry, pcb, text, {"F.Cu": 0.035, "B.Cu": 0.035}, set(), set(), "no-kicad")
         self.case = plant._Case(pcb, pcb.read_text(encoding="utf-8"), set(), set())
         self.stripped = replace(self.case, unconnected={("x", 1)})
         self.neck, self.joined, self.way_round, self.whole = 0.6, True, False, 0.005
@@ -130,6 +131,12 @@ class ViaChecks(unittest.TestCase):
     def test_a_new_narrow_place(self):
         self.neck = 0.5
         self.refused("new_neck")
+
+    def test_a_pour_left_without_copper(self):
+        text = self.case.text
+        end = text.rindex(")")
+        self.case = replace(self.case, text=text[:end] + '(zone (net "P") (layer "F.Cu") (uuid "empty"))' + text[end:])
+        self.refused("unfilled_pour")
 
     def test_a_new_error_from_kicad(self):
         self.case = replace(self.case, errors={("clearance", ("a",))})

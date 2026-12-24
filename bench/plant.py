@@ -273,6 +273,18 @@ def _new_errors(ready, case, ids):
     return sorted({kind for kind, _ in new})
 
 
+def _unfilled(text):
+    """The ids of the pours that have a net and no copper. The app refuses to measure a net with one."""
+    return {z.value("uuid") for z in parse(text).all("zone")
+            if z.get("keepout") is None and z.value("net") and not z.all("filled_polygon")}
+
+
+def _filled(ready, case):
+    """No pour is left without copper that had some before."""
+    if _unfilled(case.text) - _unfilled(ready.text):
+        raise Skip("unfilled_pour", "a pour of the board has no copper left")
+
+
 def _readable(case):
     try:
         read_board(case.pcb)
@@ -314,6 +326,7 @@ def _prove(ready, case, ids, number, strength, width, neck_before, one_piece=Tru
     if strength == "harmless":
         r_high = whole(case.pcb) if whole else _whole_way(ready, rail, case.pcb)
     rise_long, rise_short = _labels(strength, rail, width, thick, free["outer"], low, r_high)
+    _filled(ready, case)
     _readable(case)
     return {"layer": free["layer"], "outer": free["outer"], "thick": thick, "amps": rail["amps"], "volts": rail["volts"],
             "width": width, "length_low": low, "length_high": high, "rise_long": rise_long, "rise_short": rise_short,
@@ -445,11 +458,19 @@ def _ring(ready, rail, inner, other, band, r, on_ground, folder_name):
     got = _ask(ready.cli, "ring", _question(rail, ready.pcb, inner=inner, other=other, band=band, r=r, on_ground=on_ground))
     folder = Path(tempfile.mkdtemp(prefix=f"{folder_name}-ring-", dir=ready.pcb.parent.parent))
     case = _build(ready, _cut(ready.text, got, folder_name), folder)
+    empty = _unfilled(case.text) - _unfilled(ready.text)
+    if empty:       # a part of a cut pour that reaches nothing gets no copper, and would give the cut away
+        gone = [(z.start, z.end, "") for z in parse(case.text).all("zone") if z.value("uuid") in empty]
+        case = _build(ready, splice(case.text, gone), folder / "filled")
     more = len(case.unconnected) - len(ready.unconnected)
     if more == 0:
         raise Skip("parallel_path", "KiCad finds a parallel way past the ring")
     if more != 1:
         raise Skip("ring_strands_pads", "cutting the ring leaves other copper of the net unconnected")
+    # a strip takes no error away, so there is no need to try one on such a ring
+    new = sorted({kind for kind, _ in case.errors - ready.errors})
+    if new:
+        raise Skip("side_effect", f"cutting the ring gives new errors in KiCad: {', '.join(new)}")
     return case, got
 
 
@@ -579,6 +600,7 @@ def _prove_vias(ready, case, kept, number, drill, depth, neck_before):
                 raise Skip("wrong_strength", f"the drop of {1000 * drops[-1]:.1f} mV makes it {said}, not harmless")
     except ValueError as e:
         raise Skip("wrong_strength", str(e)) from e
+    _filled(ready, case)
     _readable(case)
     return {"drop_strip": drops[0], "drop_total": drops[1], "neck_before": neck_before, "neck_after": got["neck"],
             "base_neck": neck_before, "kicad_new": new}
