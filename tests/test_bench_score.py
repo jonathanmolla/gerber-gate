@@ -1,13 +1,16 @@
 """Matching the app's findings to a planted fault, and power_only."""
+import ast
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from boards import board, pad, seg, zone    # before NumPy: it sets the thread limit
 from test_analyse import load
 
-from bench import score
+from bench import run, score
 from bench.plant import Fault
-from pcbverify import analyse
+from pcbverify import analyse, checks, copper
 from pcbverify.checks import FAIL, INCONCLUSIVE, NOT_CHECKED, PASS, Check
 
 STRIP = "0.2 mm track on F.Cu, (10.00, 10.00) to (20.00, 10.00)"
@@ -102,7 +105,7 @@ class Results(unittest.TestCase):
 
 
 class Stages(unittest.TestCase):
-    RAIL = {"net": "+5V", "load": ["U1.1"]}
+    RAIL = {"net": "+5V", "load": ["U1.1"], "amps": 5.0}
 
     def at(self, *after, told=True):
         return score.stage(fault(), self.RAIL, list(after), told)
@@ -111,6 +114,16 @@ class Stages(unittest.TestCase):
         self.assertEqual(self.at(heat(PASS), told=False), "supply")
         self.assertEqual(self.at(drop(load="U9"), heat(PASS), told=False), "supply")
         self.assertEqual(self.at(drop(load="U1"), heat(PASS), told=False), "heat")
+
+    def test_current(self):
+        def carries(amps):
+            c = heat(NOT_CHECKED, 1.0)
+            c.note = f"Carries {amps} A, 9 A/mm². IPC-2221 estimate."
+            return [drop(load="U1"), c]
+        self.assertEqual(self.at(*carries("0.10"), told=False), "current")
+        self.assertEqual(self.at(*carries("12.00"), told=False), "current")
+        self.assertEqual(self.at(*carries("2.60"), told=False), "heat")
+        self.assertEqual(self.at(*carries("0.10")), "heat")     # `told` was given the current
 
     def test_connect(self):
         lost = drop(FAIL, None, note="U1.1 is not connected to the source by copper.")
@@ -134,6 +147,42 @@ class Stages(unittest.TestCase):
     def test_unknown(self):
         self.assertEqual(self.at(), "unknown")
         self.assertEqual(self.at(heat()), "unknown")        # failed there, but it did before too
+
+
+def solve_errors():
+    """Every (status, text) pcbverify can raise when it cannot solve a net, read from its source."""
+    found = []
+    for path in Path(copper.__file__).parent.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", "")) == "SolveError":
+                status, said = node.args
+                parts = said.values if isinstance(said, ast.JoinedStr) else [said]
+                found.append((status.value, "".join(p.value if isinstance(p, ast.Constant) else "7" for p in parts)))
+    return found
+
+
+class CannotJudge(unittest.TestCase):
+    def test_every_solver_error_is_covered(self):
+        found = solve_errors()
+        self.assertGreaterEqual(len(found), 5)
+        b = small()
+        rail = {"net": "+5V", "source": ["J1.1"], "load": ["U1.1"], "amps": 1.0, "volts": 5.0}
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "s.toml").write_text(run.told_setup(rail, {"F.Cu": 0.035}), encoding="utf-8")
+            for status, said in found:
+                with mock.patch.object(checks, "NetModel", side_effect=copper.SolveError(status, said)):
+                    told = checks.verify_physics(b, checks.load_setup(Path(d, "s.toml"), b))[0]
+                    auto = analyse.power_only(b)
+                for mode in (told, auto):
+                    drops = [c for c in mode if " drop at " in c.name]
+                    self.assertTrue(drops, said)
+                    self.assertTrue(all(map(score.cannot_judge, drops)), said)
+                self.assertEqual(score.result(fault(), [], told, told=True), "not checked", said)
+
+    def test_a_number_is_a_judgement(self):
+        self.assertFalse(score.cannot_judge(drop(FAIL, 90.0)))
+        self.assertFalse(score.cannot_judge(drop(NOT_CHECKED, None)))
+        self.assertTrue(score.cannot_judge(drop(INCONCLUSIVE, float("nan"))))
 
 
 def small():
