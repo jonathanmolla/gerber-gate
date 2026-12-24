@@ -252,3 +252,5 @@ These win over the sections above.
 6. **Hidden boards:** skip reasons can hold lengths and widths, so nothing may print or log them for a hidden board.
 7. **Nearby copper is not joined by the grid.** In the whole-way resistance, separate patches of copper inside one grid cell stay separate, so a gap narrower than a cell never becomes a short cut.
 8. **Drawn copper counts.** Lines, arcs, rectangles, circles and polygons drawn on a copper layer with a net are copper of that net, as KiCad treats them. If a kind can't be measured, skip every fault on that net with `drawn_copper`; never leave it out silently.
+9. **Only source and load pads are perfect joins.** In the whole-way resistance, any other pad is ordinary copper of its layer; plated holes and vias still join layers. This replaces "vias and pads are perfect joins" in section 7, which read 4% low on `servo-hub`.
+10. **Drawn copper without a net** that touches the supply's copper could be a way round, so skip that net with `drawn_copper`. If it touches nothing of the net, ignore it.
