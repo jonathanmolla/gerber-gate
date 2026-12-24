@@ -200,6 +200,17 @@ class Paths(unittest.TestCase):
         f = facts(single() + mos("Q9", "N3", "G9", "N1", y=30) + two("F1", "5A", "N0", "N1", y=31) + two("J9", "in", "N0", "GND", y=32))
         self.assertEqual((f.rails["N3"]["source"], f.rails["N1"]["up"]), ("L1.2", None))
 
+    def test_a_choke_in_both_wires_of_a_supply(self):
+        body = lambda back: part("J1", "in", "1 DC- P1", "2 DC+ P2", y=2) + part("L1", "RN112", "1 DC+", "2 N1", "3 DC-", f"4 {back}", y=3) + two("C1", "10uF", "N1", "GND", y=4) + part("U1", "chip", "1 N1 VIN", "2 GND GND", y=20)
+        self.assertEqual({n: r["up"] for n, r in facts(body("GND")).rails.items()}, {"DC+": None, "N1": "DC+"})
+        self.assertNotIn("DC+", {r["up"] for r in facts(body("N5")).rails.values()})            # in a pair of signals nothing goes back to ground
+
+    def test_a_resistor_feeds_only_from_another_supply(self):
+        body = lambda far: two("J1", "in", "+5V", "GND", y=2) + two("R1", "10R", far, "VCC") + two("C1", "1nF", "N4", "GND", y=3) + part("U1", "chip", "1 VCC VCC", "2 GND GND", y=20)
+        self.assertEqual(facts(body("+5V")).rails["VCC"]["source"], "R1.2")
+        f = facts(body("N4"))                                                                   # a snubber
+        self.assertEqual((f.rails["VCC"]["source"], f.rails["VCC"]["source_why"]), (None, "no source was recognised"))
+
     def test_the_voltage_goes_along(self):
         f = facts(switched().replace('"VIN"', '"+12V"'))
         self.assertEqual({(n, r["volts"]) for n, r in f.rails.items()}, {(n, 12.0) for n in ("+12V", "N1", "VCC", "N2", "N3")})

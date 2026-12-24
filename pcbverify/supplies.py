@@ -160,7 +160,7 @@ def feeder(f, net, supplies):
     def rank(p):
         other = nets_of(f, p.ref) - {net} - f.back
         return not other & supplies, is_("R", p.ref), value(f.b.parts.get(p.ref, ""))[1] or 0      # from another supply if there is one, and else through the smallest resistor
-    c = [p for p in ps if is_("D|F|FB|Q|SW|L|R|JP", p.ref) and nets_of(f, p.ref) - {net} - f.back and (not (d := diode(f, p.ref)) or d[1] == net)]
+    c = [p for p in ps if is_("D|F|FB|Q|SW|L|R|JP", p.ref) and (x := nets_of(f, p.ref) - {net} - f.back) and (x & supplies or not is_("R", p.ref)) and (not (d := diode(f, p.ref)) or d[1] == net)]
     if c:
         best = min(c, key=rank)
         return best.name, f"{best.ref}, probably the part that feeds it"
@@ -194,6 +194,8 @@ def links(f):
             pairs = [(a, b) for a in t for b in t if a != b]
         elif len(ends) == 2 and (is_("F|FB|L|NT", ref) or small(f, ref) or is_("JP|SW|S", ref) and not re.search(r"open|push|tact|button", text, re.I)):
             pairs = [tuple(ends), tuple(ends)[::-1]]
+        elif is_("L|FL", ref) and len(ends) == 4 and len(ends & f.back) == 1 and len(plus := [n for n in ends - f.back if not n.endswith("-")]) == 2:
+            pairs = [tuple(plus), tuple(plus)[::-1]]       # a choke in both wires of a supply: one of them ends in ground, and the other wire is left
         else:
             continue
         for a, b in pairs:
