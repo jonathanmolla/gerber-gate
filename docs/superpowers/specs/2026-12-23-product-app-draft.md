@@ -22,7 +22,7 @@ Status: collecting what the owner wants, one question at a time. Nothing here is
 ## Decided by the owner
 
 - Checks run on the user's own computer (December 23). Board files stay there. The account stores results and a small picture, never the design files.
-- Free: 7 saved boards. Paid: 15 US dollars a year for up to 15 saved boards (December 23).
+- Three plans (December 23): free with 7 saved boards; 15 US dollars a year for up to 15; 50 US dollars a year for unlimited.
 
 ## Proposed, not confirmed yet
 
