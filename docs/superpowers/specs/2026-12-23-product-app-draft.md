@@ -22,9 +22,11 @@ Status: collecting what the owner wants, one question at a time. Nothing here is
 ## Decided by the owner
 
 - Checks run on the user's own computer (December 23). Board files stay there. The account stores results and a small picture, never the design files.
+- Free: 7 saved boards. Paid: 15 US dollars a year for up to 15 saved boards (December 23).
 
 ## Proposed, not confirmed yet
 
+- Cancelling keeps the paid plan until the year ends. An email comes before each renewal.
 - Two parts that share one account: a website (home, sign-up, payment, saved results) and the installed app (checks, results, saved boards, settings).
 - Checking a board needs no account. Saving a review does.
 - Sign in with email and password or with Google, through an existing sign-in service. Password reset, and deleting a board or the account for good.
@@ -36,6 +38,5 @@ Status: collecting what the owner wants, one question at a time. Nothing here is
 
 ## Open questions, in this order
 
-1. Paying once or by subscription, then the price.
-2. Layout of the check screen, then home, saved boards and settings.
-3. Open source or not, because a paid limit is easy to remove from open code.
+1. Layout of the check screen, then home, saved boards and settings.
+2. Open source or not, because a paid limit is easy to remove from open code.
