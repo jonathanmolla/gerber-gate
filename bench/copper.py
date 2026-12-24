@@ -64,14 +64,18 @@ class Drawn(ValueError):
     code = "drawn_copper"
 
 
+def written(text, uuid):
+    """What the file says of the drawn shape with this id, up to the id."""
+    at = text.find(f'(uuid "{uuid}")')
+    return text[max(text.rfind("(gr_", 0, at), text.rfind("(fp_", 0, at), 0):at] if at >= 0 else ""
+
+
 def whole_line(text, uuid):
     """Whether the file says the outline of the shape with this id is drawn unbroken.
 
     Read from the file, because KiCad's Python cannot tell, and gives a dashed line's shape as if it were whole.
     """
-    at = text.find(f'(uuid "{uuid}")')
-    block = text[max(text.rfind("(gr_", 0, at), text.rfind("(fp_", 0, at), 0):at] if at >= 0 else ""
-    said = re.search(r"\(stroke\b.*?\(type (\w+)\)", block, re.S)
+    said = re.search(r"\(stroke\b.*?\(type (\w+)\)", written(text, uuid), re.S)
     return bool(said) and said[1] in ("solid", "default")
 
 
@@ -155,13 +159,20 @@ class Net:
                     on = [l for l in copper if p.IsOnLayer(l)]
                     self.items.append(Item(p, "pad", on, pad=f"{f.GetReference()}.{p.GetNumber()}",
                                            part=f.m_Uuid.AsString()))
-        drawn = [d for d in [*board.GetDrawings(), *(g for f in board.GetFootprints() for g in f.GraphicalItems())]
-                 if isinstance(d, pcbnew.PCB_SHAPE) and d.GetLayer() in copper and d.GetNetname() == name]
-        if drawn:
+        shapes = [d for d in [*board.GetDrawings(), *(g for f in board.GetFootprints() for g in f.GraphicalItems())]
+                  if isinstance(d, pcbnew.PCB_SHAPE) and d.GetLayer() in copper]
+        if shapes:
             with open(board.GetFileName(), encoding="utf-8") as f:
                 text = f.read()
-        for d in drawn:
+        # KiCad gives a drawing without a net the net of copper it touches, so only the file can tell
+        unnamed = [d for d in shapes if "(net" not in written(text, d.m_Uuid.AsString())]
+        ids = {d.m_Uuid.AsString() for d in unnamed}
+        for d in shapes:
+            if d.GetNetname() != name:
+                continue
             item = Item(d, "drawing", [d.GetLayer()])
+            if item.id in ids:
+                raise Drawn(f"copper drawn without a net on {self.names[d.GetLayer()]} touches the net")
             if (d.GetWidth() > 0 and not whole_line(text, item.id)) or not item.shape(d.GetLayer()).OutlineCount():
                 raise Drawn(f"the net has a drawn shape on {self.names[d.GetLayer()]} that cannot be measured")
             self.items.append(item)
@@ -176,6 +187,18 @@ class Net:
                     self.zones.append(filled)       # the polygons live as long as this does
                     self.fills[l].append(filled)
         self.cache = {}
+        here = {}       # copper drawn without a net may be a way round, if it touches this one
+        for d in unnamed:
+            if d.GetNetname():
+                continue        # another net's
+            l = d.GetLayer()
+            if l not in here:
+                here[l] = self.copper(l)
+            both = outline_of(d, l)
+            both.Inflate(nm(TOUCH), pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, ERR)
+            both.BooleanIntersection(here[l])
+            if both.OutlineCount():
+                raise Drawn(f"copper drawn without a net on {self.names[l]} touches the net")
 
     def joins(self, item):
         return item.kind == "via" or item.kind == "pad" and item.obj.GetAttribute() == pcbnew.PAD_ATTRIB_PTH
@@ -556,8 +579,17 @@ def solve(n, i, j, g, one, zero):
     return v, (np.bincount(i, current, n) - np.bincount(j, current, n))[one]
 
 
+def hole_of(pad):
+    s = pcbnew.SHAPE_POLY_SET()
+    pad.TransformHoleToPolygon(s, 0, ERR, pcbnew.ERROR_INSIDE)
+    return s
+
+
 def path_ohms(net, a, b, thick, grid):
-    """Resistance from the pads `a` to the pads `b` on a square grid; vias and pads are perfect joins.
+    """Resistance from the pads `a` to the pads `b` on a square grid.
+
+    Those pads and the vias are perfect joins. Any other pad is ordinary copper; a plated one also joins the
+    layers at its hole.
 
     Two patches conduct as much as the copper they share on the border of their cells, so a narrow track is
     never read as wider.
@@ -579,15 +611,22 @@ def path_ohms(net, a, b, thick, grid):
 
     source, load = first[-1], first[-1] + 1
     a_ids, b_ids = {p.id for p in net.pads(a)}, {p.id for p in net.pads(b)}
-    one_of, other = [], []      # the patches that pads and vias join
+    one_of, other = [], []      # the patches joined into one node
     for item in net.items:
         if item.kind not in ("pad", "via"):
             continue
         end = [source] if item.id in a_ids else [load] if item.id in b_ids else []
-        found = [first[k] + grids[k].under(item.shape(l)) for k, l in enumerate(layers) if l in item.layers]
-        for group in [np.concatenate(found + [end]).astype(int)] if end or net.joins(item) else found:
-            one_of.append(group[1:])
-            other.append(np.repeat(group[:1], max(group.size - 1, 0)))
+        if end or item.kind == "via":
+            shape_of = item.shape
+        elif net.joins(item):
+            hole = hole_of(item.obj)
+            shape_of = lambda l: hole
+        else:
+            continue
+        found = [first[k] + grids[k].under(shape_of(l)) for k, l in enumerate(layers) if l in item.layers]
+        group = np.concatenate(found + [end]).astype(int)
+        one_of.append(group[1:])
+        other.append(np.repeat(group[:1], max(group.size - 1, 0)))
     roots = groups(first[-1] + 2, np.concatenate(one_of), np.concatenate(other))
 
     i = roots[np.concatenate([first[k] + g.i for k, g in enumerate(grids)])]
@@ -615,6 +654,8 @@ def run(job):
     net = Net(board, job["net"])
     a, b = job["source"], job["load"]
     what = job["job"]
+    if what == "drawn":
+        return {}       # reading the net was the check
     if what == "joined":
         return {"joined": net.joined(a, b)}
     if what == "chains":

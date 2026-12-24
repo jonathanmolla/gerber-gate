@@ -68,6 +68,7 @@ class Ready:
     errors: set
     unconnected: set
     cli: str
+    original: Path = None       # the board before KiCad saved it
 
 
 @dataclass(frozen=True)
@@ -152,6 +153,7 @@ def ready(base, work, cli):
     for layer, t in thick.items():
         if t is None or not truth.MIN_THICK <= t <= truth.MAX_THICK:
             raise Skip("no_thickness", f"the copper thickness of {layer} is not known")
+    untouched = kicad_cli.copy_project(source, Path(work, "original"))
     pcb = kicad_cli.copy_project(source, Path(work, "ready"))
     report = _drc(cli, pcb)
     text, names = _stable_ids(_text(pcb), set(_ids(original.text)), f"{base.id}/ready")
@@ -160,7 +162,7 @@ def ready(base, work, cli):
         for item in finding.get("items", []):
             if item.get("uuid") in names:
                 item["uuid"] = names[item["uuid"]]
-    return Ready(base, pcb, text, thick, _errors(report), _unconnected(report), cli)
+    return Ready(base, pcb, text, thick, _errors(report), _unconnected(report), cli, untouched)
 
 
 # ---- widths and labels -----------------------------------------------------------------------------
@@ -297,6 +299,8 @@ def _prove(ready, case, ids, number, strength, width, neck_before, one_piece=Tru
 def narrow(ready, rail, strength, site=0):
     """Narrows one chain of tracks that all the supply's current must pass. `rail` is counted from 1."""
     number, rail = rail, _rail(ready, rail)
+    # a drawing without a net can only be told apart before KiCad saves the board and names it
+    _ask(ready.cli, "drawn", _question(rail, ready.original))
     got = _ask(ready.cli, "chains", _question(rail, ready.pcb), on_error="no_only_path")
     if not got["joined"]:
         raise Skip("no_only_path", "the copper of the net does not join the source to the load")

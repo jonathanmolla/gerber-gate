@@ -55,16 +55,16 @@ def detour(layer="F.Cu", y=14, w=2.0, foot=10):
     return (seg(8, foot, 8, y, w, layer) + seg(8, y, 38, y, w, layer) + seg(38, y, 38, foot, w, layer))
 
 
-def drawn(kind, points, w=2.0, style="solid", fill="no", layer="F.Cu"):
-    """A shape drawn on copper, with the net P."""
+def drawn(kind, points, w=2.0, style="solid", fill="no", layer="F.Cu", net="P"):
+    """A shape drawn on copper, with the net P or with none."""
     if kind in ("poly", "curve"):
         at = f'(pts {" ".join(f"(xy {x} {y})" for x, y in points)})'
     else:
         names = {"arc": ("start", "mid", "end"), "circle": ("center", "end")}.get(kind, ("start", "end"))
         at = " ".join(f"({n} {x} {y})" for n, (x, y) in zip(names, points))
     fill = f" (fill {fill})" if kind in ("rect", "circle", "poly") else ""
-    return (f'(gr_{kind} {at} (stroke (width {w}) (type {style})){fill} (layer "{layer}") (net "P")'
-            f' (uuid "{uid("g", kind, points)}"))\n')
+    return (f'(gr_{kind} {at} (stroke (width {w}) (type {style})){fill} (layer "{layer}")' + (f' (net "{net}")' if net else "")
+            + f' (uuid "{uid("g", kind, points, layer)}"))\n')
 
 
 def drawn_path(*points, w=2.0):
@@ -109,7 +109,8 @@ class Stretch(t.Pooled):
                 "two_pads": of(STRAIGHT + part("R1", (8, 10), (38, 10))),
                 "lossy": (t.outcome, (LOSSY, "harmless", 1, 1.0), {}),
                 "drawn_beside": of(STRAIGHT + drawn_path((0, 10), (0, 14), (40, 14), (40, 10))),
-                "drawn_detour": of(STRAIGHT + drawn_path((8, 10), (8, 14), (38, 14), (38, 10), w=0.5), "borderline")}
+                "drawn_detour": of(STRAIGHT + drawn_path((8, 10), (8, 14), (38, 14), (38, 10), w=0.5), "borderline"),
+                "unnamed": of(STRAIGHT + drawn("line", [(8, 10), (8, 14)], 0.5, net=""))}
 
     def test_a_dead_end_is_not_the_strip(self):
         """40 mm of track, but the current leaves it after 2.5 mm."""
@@ -139,6 +140,10 @@ class Stretch(t.Pooled):
     def test_a_drawn_detour_shares_the_current(self):
         _, fault = self.done["drawn_detour"].result()
         self.assertLess(fault.detail["length_high"], 7.5)
+
+    def test_a_drawing_without_a_net_that_touches_the_supply(self):
+        """KiCad gives it the net when it loads the board, and writes that when it saves."""
+        self.skipped("drawn_copper", "unnamed")
 
     def test_a_pad_halfway_leaves_only_the_longer_part(self):
         _, fault = self.done["halfway"].result()
@@ -321,6 +326,31 @@ class Measuring(unittest.TestCase):
         with self.assertRaises(plant.Skip) as e:
             self.measure(ENDS + drawn("line", [(0, 10), (40, 10)], style="dash"), "joined")
         self.assertEqual(e.exception.code, "drawn_copper")
+
+    def test_only_the_source_and_load_pads_are_perfect_joins(self):
+        """A pad as wide as the track, partway along it, is just more track; a plated one too, but for its hole."""
+        bar = pad("J1", 0, 10) + pad("J2", 40, 10) + seg(0, 10, 40, 10)
+        jobs = [self.path_job(bar, "bare"), self.path_job(bar + pad("J3", 20, 10, 6, 2), "smd"),
+                self.path_job(bar + pad("J3", 20, 10, 6, 2, layers='"*.Cu"', drill=0.3), "plated")]
+        bare, smd, plated = (got["ohms"] for got in copper_py(self.dir, jobs))
+        self.assertGreaterEqual(smd, 0.999 * bare)
+        self.assertGreaterEqual(plated, 0.97 * bare)
+
+    def test_a_plated_hole_still_joins_the_layers(self):
+        body = (pad("J1", 0, 10) + pad("J2", 40, 10) + seg(0, 10, 20, 10)
+                + pad("J3", 20, 10, 3, 3, layers='"*.Cu"', drill=1.0) + seg(20, 10, 40, 10, layer="B.Cu") + via(40, 10))
+        got = self.measure(body, "path", thick={"F.Cu": 0.035, "B.Cu": 0.035}, grid=plant.GRID)
+        self.assertAlmostEqual(got["ohms"], truth.track_ohms(37.5, 2, 0.035), delta=0.05 * got["ohms"])
+
+    def test_drawn_copper_without_a_net_that_touches(self):
+        """It could be a way round."""
+        with self.assertRaises(plant.Skip) as e:
+            self.measure(ENDS + seg(0, 10, 40, 10) + drawn("line", [(10, 10), (30, 14)], 0.5, net=""), "joined")
+        self.assertEqual(e.exception.code, "drawn_copper")
+
+    def test_drawn_copper_without_a_net_elsewhere_is_ignored(self):
+        away = drawn("line", [(10, 14), (30, 14)], 0.5, net="") + drawn("line", [(10, 10), (30, 10)], net="", layer="B.Cu")
+        self.assertTrue(self.measure(ENDS + seg(0, 10, 40, 10) + away, "joined")["joined"])
 
     def test_resistance_of_a_bar(self):
         bar = made.zone([(0, 8.5), (20, 8.5), (20, 11.5), (0, 11.5)])

@@ -86,7 +86,7 @@ Used by `bench/` to decide how harmful a planted fault is. The app never reads t
 | bench `copper.NECK_MAX` | `12.0` | Internal | Design choice: widest neck (mm) looked for, above `truth.MAX_WIDTH` | |
 | bench `copper.NECK_STEP` | `0.01` | Internal | Design choice: step (mm) of the neck measurement | |
 | bench `copper.SIDES` | `16` | Internal | Design choice: points looked at on the edge of a pad or via | |
-| bench `copper.TOUCH` | `0.001` | Internal | Design choice: copper this close (mm) to a strip touches it | |
+| bench `copper.TOUCH` | `0.001` | Internal | Design choice: copper this close (mm) to a strip, or a drawing without a net this close to the net, touches it | |
 | bench `copper.ARC_STEP` | `0.2` | Internal | Design choice: step (mm) of the recorded line along an arc | No chord of 0.2 mm is more than 0.1 mm from its arc |
 | bench `copper.FINE` | `16` | Internal | Design choice: sample lines per grid cell of the whole-way resistance; the copper is thinned by half a sample, so it is never read as wider and a gap is never bridged | |
 
