@@ -153,7 +153,9 @@ def _job(args):
     heat = {}
     for e, w in zip(m.el, watt[:n]):
         x, y = ((e.p[0] + e.q[0]) / 2, (e.p[1] + e.q[1]) / 2)
-        heat[round(x), round(y)] = heat.get((round(x), round(y)), 0.0) + float(w)
+        ls = e.layer.split("-")                        # a via piece is named after the two layers it joins
+        for l in ls:
+            heat[round(x), round(y), l] = heat.get((round(x), round(y), l), 0.0) + float(w) / len(ls)
     at, dense = n, (0.0, None, "")
     flow = {}                                      # layer -> {mm cell: [jx sum, count, jy sum, count]}, A/mm2
     ends = [p.at for p in get(source)] + [p.at for k, _ in loads.values() for p in get(k)]
@@ -161,7 +163,7 @@ def _job(args):
         w = watt[at:at + len(i)]
         q = np.rint(xyz[i, :2]).astype(int)
         for (x, y), v in zip(*_sum_by(q, w)):
-            heat[int(x), int(y)] = heat.get((int(x), int(y)), 0.0) + float(v)
+            heat[int(x), int(y), layer] = heat.get((int(x), int(y), layer), 0.0) + float(v)
         face = g * m.rho / thickness[layer]
         amps = np.abs(m._x[A[at:at + len(i)]] - m._x[B[at:at + len(i)]]) * g
         h = m.grids[layer].h
@@ -186,7 +188,7 @@ def _job(args):
             if d[k] > dense[0]:
                 dense = (float(d[k]), (float(xyz[i[k], 0]), float(xyz[i[k], 1])), layer)
         at += len(i)
-    out["heat"] = [(x, y, w) for (x, y), w in heat.items()]
+    out["heat"] = [(x, y, l, w) for (x, y, l), w in heat.items()]
     out["dense"] = dense
     out["flow"] = {l: [(x, y, e[0] / max(1, e[1]), e[2] / max(1, e[3])) for (x, y), e in c.items()] for l, c in flow.items()}
     out["runs"] = _runs(m, r)
@@ -316,7 +318,7 @@ def verify_physics(board, setup, workers=None):
         res = {t: _job(a) for t, a in zip(todo, args)}
 
     good = [n for n in jobs if "error" not in res[n, 1.0] and "error" not in res[n, COARSE]]
-    heat = [([(x, y)], w) for n in good for x, y, w in res[n, 1.0]["heat"]]
+    heat = [([(x, y)], w, l) for n in good for x, y, l, w in res[n, 1.0]["heat"]]
     copper_c, factor = _temperatures(board, setup, thick, heat, out, maps)
 
     # Voltage drop, supply plus return
@@ -429,22 +431,22 @@ def _temperatures(board, setup, thick, heat, out, maps):
                          note=why + f" Copper is assumed to be at {fallback:.0f} °C."))
         return fallback, alpha(fallback)
     p = Plate(board, thick, cells=5000)
-    joule = [([p.cell(*c) for c in cells], w) for cells, w in heat]
+    joule = [([p.cell(*c) for c in cells], w, l) for cells, w, l in heat]
     pads = [[q for q in board.pads if q.ref == x["ref"]] for x in hot]
     parts = [(q, x["watts"]) for q, x in zip(pads, hot)]
     film = b.get("film_w_m2k")                               # without it, cooling follows from the temperature
     runs = []
     for k in (1.0, 0.8, 1.25):
         r = p.settle(board, parts, joule, amb, k, alpha, film)
-        r["any"] = np.maximum(r["top"], r["bottom"])
+        r["any"] = r["layers"].max(0)                        # an inner layer can be the hottest
         runs.append(r)
     base = runs[0]["any"]
     peak = amb + float(base.max())
     spread = lambda f: max(abs(f(r) - f(runs[0])) for r in runs[1:]) + MODEL * f(runs[0])
     i, j = np.unravel_index(int(base.argmax()), base.shape)
     xy = (p.x0 + (i + .5) * p.h, p.y0 + (j + .5) * p.h)
-    total = sum(w for _, w in parts) + sum(w for _, w in joule) * alpha(peak)
-    note = (f"{total:.2f} W in total, {sum(w for _, w in joule) * alpha(peak) * 1e3:.0f} mW of it in copper. "
+    total = sum(w for _, w in parts) + sum(w for _, w, _ in joule) * alpha(peak)
+    note = (f"{total:.2f} W in total, {sum(w for _, w, _ in joule) * alpha(peak) * 1e3:.0f} mW of it in copper. "
             f"Estimate for still air at {amb:g} °C; the range covers airflow and the model's own error against measured boards.")
     if p.open_outline:
         note += " The outline does not close, so its bounding box was used."

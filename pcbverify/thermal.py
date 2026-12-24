@@ -116,7 +116,7 @@ class Plate:
     def settle(self, board, parts, joule, ambient, scale=1.0, alpha=lambda t: 1.0, film=None):
         """Temperature rise with every copper layer as its own sheet, joined by laminate and vias.
 
-        parts: [(pads, watts)]; joule: [(cells, watts)]. Returns {'top', 'bottom'} rise maps and 'parts', the rise of each package.
+        parts: [(pads, watts)]; joule: [(cells, watts, copper layer)]. Returns the rise maps 'top', 'bottom' and 'layers' (all, top to bottom), and 'parts', the rise of each package.
         The film depends on the temperature, so this repeats until it stops changing."""
         cu = [l for l in board.copper if l in self.own] or board.copper[:1]
         groups = [[l] for l in cu] if len(cu) <= 4 else [[cu[0]], cu[1:len(cu) // 2], cu[len(cu) // 2:-1], [cu[-1]]]
@@ -162,8 +162,9 @@ class Plate:
                 cs = [c for c in cs if self.mask[c]] or list(cs)[:1]
                 where[p, :2] = cs[0]
                 A.append(np.array([idx[c] + (0 if top else m - 1) * n for c in cs])); B.append(np.full(len(cs), m * n + p)); G.append(np.full(len(cs), g / len(cs)))
-        for cs, w in joule:
-            add(warm, cs, w, 0)
+        level = {l: k for k, g in enumerate(groups) for l in g}
+        for cs, w, l in joule:
+            add(warm, cs, w, level[l])
         free = np.concatenate([np.tile(self.mask.ravel(), m), np.ones(len(parts), bool), [False]])
         ij = np.indices((self.nx, self.ny)).reshape(2, -1).T
         keys = np.vstack([np.tile(np.c_[ij, np.zeros(n, int)], (m, 1)), where, [[0, 0, 0]]])
@@ -180,7 +181,7 @@ class Plate:
             rise, peak = new, float(new.max())
             if done or ambient + peak > 1000:
                 break
-        return {"top": rise[0], "bottom": rise[-1], "parts": x[m * n:last]}
+        return {"top": rise[0], "bottom": rise[-1], "layers": rise, "parts": x[m * n:last]}
 
     def _package(self, pads):
         """How a package touches the board: [(cells, W/K, on top?)].
