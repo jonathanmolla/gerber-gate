@@ -153,6 +153,12 @@ class Clues(unittest.TestCase):
         self.assertEqual(facts(core).rails, {})
         self.assertEqual(set(facts(core, part("U2", "chip", "1 CORE VDD", "2 GND GND", y=16)).rails), {"CORE"})
 
+    def test_a_plus_and_a_v_name_a_supply(self):
+        body = lambda net: two("R1", "1k", net, "N1") + two("R2", "1k", net, "N2", y=12)
+        self.assertEqual(set(facts(body("+VLED")).rails), {"+VLED"})
+        for net in ("+IN", "+VSENSE", "+VLED_EN", "VLED"):
+            self.assertEqual(facts(body(net)).rails, {}, net)
+
     def test_a_teardrop_is_no_pour(self):
         body = part("U1", "chip", "1 NA X", "2 GND GND") + part("U2", "chip", "1 NA VCC", "2 GND GND", y=12)
         drop, pour = ([(10, 9.8), (10.4, 10), (10, 10.2)], [(0, 0), (9, 0), (9, 9), (0, 9)])

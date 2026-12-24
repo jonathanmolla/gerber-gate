@@ -253,7 +253,7 @@ class Facts:
             return "signal"
         if volts_from_name(net) is not None:
             return "name" if re.match(r"[+V]", base, re.I) else "volts"
-        supply = r"\+?(v(cc|dd|in|sys|bus|out|mot|ref)|vdda|avdd)\w*"
+        supply = r"(\+?(v(cc|dd|in|sys|bus|out|mot|ref)|vdda|avdd)|\+v(?!se?ns))\w*"
         if re.search(BATTERY_NET, base, re.I) and not net.endswith("-") or re.fullmatch(supply, base, re.I):
             return "name"
         return "volts" if re.fullmatch(supply + r"\+", base, re.I) else ""          # VOUT+ may also be half of a pair of signals
