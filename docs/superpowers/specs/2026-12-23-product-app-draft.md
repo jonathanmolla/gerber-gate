@@ -25,6 +25,7 @@ Status: collecting what the owner wants, one question at a time. Nothing here is
 
 - Checks run on the user's own computer (December 23). Board files stay there. The account stores results and a small picture, never the design files.
 - Three plans (December 23): free with 7 saved boards; 15 US dollars a year for up to 15; 50 US dollars a year for unlimited.
+- The results screen is layout A, problems first (December 23).
 
 ## Proposed, not confirmed yet
 
@@ -40,5 +41,5 @@ Status: collecting what the owner wants, one question at a time. Nothing here is
 
 ## Open questions, in this order
 
-1. Layout of the check screen, then home, saved boards and settings.
+1. Home page, then saved boards and settings.
 2. Open source or not, because a paid limit is easy to remove from open code.
