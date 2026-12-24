@@ -21,6 +21,7 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
+from itertools import zip_longest
 from pathlib import Path
 
 from pcbverify import analyse, kicad_cli
@@ -374,7 +375,7 @@ def table(bases, store):
                 lost[where] += 1
             judged.append({"board": base.id, "case": case, "mode": mode, "result": got, "place": at, "stage": where})
             if got in ("missed", "wrongly passed") and not base.hidden:
-                misses.append((k[1], got != "wrongly passed", MODES.index(mode), f"  {mode}: {base.id} {fault.kind} {fault.strength} ({case}) {got}"))
+                misses.append((mode, k[1], got != "wrongly passed", f"  {mode}: {base.id} {fault.kind} {fault.strength} ({case}) {got}"))
         widths = (24, 6, 7, 8, 7, 8, 8, 9, 6, 7)
         out += ["", f"Mode {mode}", _row(("faults", "cases", "caught", "flagged", "missed", "wrongly", "not", "not", "top 5", "KiCad"), widths),
                 _row(("", "", "", "", "", "passed", "checked", "finished", "", ""), widths)]
@@ -386,7 +387,8 @@ def table(bases, store):
             out.append("Not caught, by stage: " + ", ".join(f"{s} {lost[s]}" for s in STAGES if lost[s]))
 
     _write(Path(store, "judged.jsonl"), "".join(json.dumps(j) + "\n" for j in judged).encode("utf-8"))
-    misses = [m[-1] for m in sorted(misses)]
+    by_mode = [[m[-1] for m in sorted(misses) if m[0] == mode] for mode in MODES]
+    misses = [m for pair in zip_longest(*by_mode) for m in pair if m]     # the worst of each mode in turn
     codes = Counter((s["code"], s["kind"]) for _, s in skips)
     why = []
     for code, n in Counter(s["code"] for _, s in skips).most_common():
