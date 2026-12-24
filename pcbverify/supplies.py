@@ -13,7 +13,7 @@ SENSE = 0.5               # ohm: at 1 A a larger resistor loses more than half a
 LEAST_COIL = 1e-7         # H: converters use larger coils; smaller ones match antennas
 SWITCH_PIN = r"v?(sw|lx|ph|phase)(_?\d{1,2}|_?[a-d]|_?node)?"      # the pin a converter's coil hangs on; SWDIO is none
 SUPPLY_PIN = r"v(cc|dd|bus|in|bat|sys|io|ref)\w*|p?v_?in\w*|avdd\w*|dvdd\w*|\+?\d+v\d*|vs|v\+"
-CONNECTOR = r"(J|P|X|CN|CON|USB|BT|BAT|TB|K)\d"
+CONNECTOR = "J|P|X|CN|CON|USB|BT|BAT|TB|K"
 INPUT = r"(^|[_/+.\-(])(v?in\d?|vbus|usb\w*|v?bat\w*|dc_?in|pwr_?in|power_?in|vraw|solar|ac)($|[_/+.\-)])"      # nets that bring power in
 OUTPUT = r"out|load|mot|servo|heat|fan|led|pump|valve"                                                        # and nets that take it away
 DRIVER_PIN = r"(vm|vmm|vmot|vbb|pvdd|pvcc|vpwr)(_?\w)?"    # where a driver takes the power for a motor or speaker, apart from its logic supply
@@ -23,6 +23,11 @@ GATE = r"(g|b|gate|base)\d?"
 
 def is_(kinds, ref):
     return bool(re.match(rf"({kinds})\d", ref))
+
+
+def connector(f, ref):
+    """Whether a part leads off the board. X is also the letter of crystals."""
+    return is_(CONNECTOR, ref) and not re.search(r"crystal|oscillator|xtal|tcxo", f'{f.b.info[ref]["lib"]} {f.b.parts.get(ref, "")}', re.I)
 
 
 def role(f, ref, pin):
@@ -97,7 +102,7 @@ def converter(f, coil):
     for sw in ends:
         far, = ends - {sw}
         near = {p.ref for p in f.by_net[sw] if f.fitted(p.ref)}
-        if caps(f, sw) or not caps(f, far) or any(re.match(CONNECTOR, r) for r in near):
+        if caps(f, sw) or not caps(f, far) or any(connector(f, r) for r in near):
             continue
         low = high = up = None
         for r in sorted(near):
@@ -144,12 +149,12 @@ def clues(f, net):
     named = f.named(net)
     if named:
         add({"name": "its name", "volts": "a voltage in its name", "signal": "but its name is that of a signal"}[named], named)
-    if named != "name" and any(re.match(CONNECTOR, p.ref) and re.fullmatch(r"vbus\w*", pin(p), re.I) for p in ps):
+    if named != "name" and any(connector(f, p.ref) and re.fullmatch(r"vbus\w*", pin(p), re.I) for p in ps):
         add("a USB connector's VBUS pin", "name")
-    made = [p for p in ps if role(f, p.ref, p.number) == "power_out" and not re.match(CONNECTOR, p.ref)]
+    made = [p for p in ps if role(f, p.ref, p.number) == "power_out" and not connector(f, p.ref)]
     if made and not reg:
         add(f"{made[0].name} is marked as a power output", "power out")
-    users = list(dict.fromkeys(p.ref for p in ps if p not in made and (role(f, p.ref, p.number) == "power_in" or re.fullmatch(SUPPLY_PIN, pin(p), re.I))))
+    users = list(dict.fromkeys(p.ref for p in ps if p not in made and (role(f, p.ref, p.number) == "power_in" or re.fullmatch(f"{SUPPLY_PIN}|{DRIVER_PIN}", pin(p), re.I))))
     if users:
         add(f"supply pins of {', '.join(users[:3])}" + (f" and {len(users) - 3} more" if len(users) > 3 else ""), "pins")
     if n := len(caps(f, net)):
@@ -166,14 +171,14 @@ def area(pts):
 def socket(f, net):
     """The connector pad that most likely carries the power of a net."""
     looks = lambda p: bool(re.search(r"usb|dc|jack|barrel|screw|power|batt|jst", f.b.info[p.ref]["lib"] + f.b.parts[p.ref], re.I))
-    return max((p for p in f.by_net[net] if re.match(CONNECTOR, p.ref) and f.fitted(p.ref)), key=lambda p: (looks(p), max(map(area, p.polys), default=0)), default=None)
+    return max((p for p in f.by_net[net] if connector(f, p.ref) and f.fitted(p.ref)), key=lambda p: (looks(p), max(map(area, p.polys), default=0)), default=None)
 
 
 def feeder(f, net, supplies):
     """(pad, why) of the part that probably feeds a net when nothing better was found."""
     ps = [p for p in f.by_net[net] if f.fitted(p.ref)]
     for p in ps:
-        if not re.match(CONNECTOR, p.ref) and re.fullmatch(r"(v|sys|p)?_?out\w*|vo|vsys|d\d?", f.pins(p.ref).get(p.number, ("", ""))[1], re.I) and channel(f, p.ref) is None:
+        if not connector(f, p.ref) and re.fullmatch(r"(v|sys|p)?_?out\w*|vo|vsys|d\d?", f.pins(p.ref).get(p.number, ("", ""))[1], re.I) and channel(f, p.ref) is None:
             return p.name, f"output pin of {p.ref}"
     def rank(p):
         other = nets_of(f, p.ref) - {net} - f.back
@@ -231,7 +236,8 @@ def find(f):
     known = {x["sw"] for x in f.regs.values()} | {net for r in f.b.info if is_("U|IC", r) for net, name in f.pins(r).values() if re.fullmatch(SWITCH_PIN, name, re.I)}
     skip = lambda n: not n or n in f.back or n in known and not caps(f, n) or n.endswith("-") and n[:-1] + "+" in f.by_net and not caps(f, n)
     own = {n: clues(f, n) for n in f.by_net if not skip(n)}
-    inputs = {x["in"] for x in f.regs.values()} & set(own)
+    inputs = {x["in"] for x in f.regs.values()} | {power for _, _, power in f.drivers.values()}
+    inputs &= set(own)
     onward, before = links(f), {}
     for a, x in onward.items():
         for ref, b, switched in x:
@@ -287,7 +293,7 @@ def find(f):
         if n in own:
             first.setdefault(n, (pad, f"output of {ref}, which passes on {power}", power if power in own else None, ref))
     for n in strong():
-        made = next((p for p in f.by_net[n] if role(f, p.ref, p.number) == "power_out" and f.fitted(p.ref) and not re.match(CONNECTOR, p.ref)), None)
+        made = next((p for p in f.by_net[n] if role(f, p.ref, p.number) == "power_out" and f.fitted(p.ref) and not connector(f, p.ref)), None)
         p = socket(f, n)
         if made:
             first[n] = made.name, f"output of {made.ref}", None, None

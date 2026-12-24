@@ -45,6 +45,11 @@ def loop(d, h, w=0.5):
     return MU0 * d * 1e-3 * h / (w + 2 * h) * 1.2 if d > 0 else 0.0
 
 
+def here(r):
+    """What is drawn from this net itself; what goes on through a coil or transistor has its own capacitors there. A."""
+    return sum(parts.used(l) for l in r["loads"].values())
+
+
 def rail(f, net, r, chips):
     """Impedance of one rail over frequency, seen from its chips: capacitors, their mounting and the path to the nearest supply pin."""
     c = caps(f, net)
@@ -64,7 +69,7 @@ def rail(f, net, r, chips):
         l += loop(min((math.dist(p.at, q) for q in pins), default=0), h)
         y = y + 1 / (esr + w * l + 1 / (w * v * left))
     z = np.abs(1 / y)
-    target = r["volts"] * RIPPLE / (STEP * max(r["amps"], 0.02))
+    target = r["volts"] * RIPPLE / (STEP * max(here(r), 0.02))
     over = (z > target) & (fr < TOP) & (fr > 1e5)
     return {"net": net, "f": np.round(fr, 0).tolist(), "z": [float(f"{v:.4g}") for v in z], "target": float(f"{target:.4g}"), "caps": len(c), "total": sum(v for _, v, *_ in c),
             "worst": float((z / target)[(fr < TOP) & (fr > 1e5)].max()), "at": float(fr[(z / target * ((fr < TOP) & (fr > 1e5))).argmax()]), "over": bool(over.any())}
@@ -75,7 +80,7 @@ def review(f):
     b, out, plots = f.b, [], []
     for net, r in sorted(f.rails.items(), key=lambda x: -x[1]["amps"]):
         name = net.rsplit("/", 1)[-1]
-        chips = {k: l for k, l in r["loads"].items() if k not in f.regs and k[:1] not in "JPX"}
+        chips = {k: l for k, l in r["loads"].items() if k not in f.regs and k[:1] not in "JPX" and parts.used(l)}
         if not chips:
             continue
         d = rail(f, net, r, chips)
@@ -84,7 +89,7 @@ def review(f):
         if d:
             plots.append(d)
             out.append(Check("pdn", f"{name}: impedance against its target", INCONCLUSIVE if d["over"] and not blind else PASS if firm and not d["over"] else NOT_CHECKED, value=1000 * d["target"] * d["worst"], limit=1000 * d["target"], unit="mohm",
-                             note=f"{d['caps']} capacitors, {d['total'] * 1e6:.3g} uF. Highest compared with the target at {d['at'] / 1e6:.3g} MHz. The target keeps {r['volts']:g} V within {100 * RIPPLE:g}% when {1000 * STEP * r['amps']:.0f} mA switches, which is a common design goal and not a limit of your parts" + ("." if firm else f"; the current of {', '.join(blind[:6])} is not known, so this is not a result yet." if blind else "; the current is an estimate."),
+                             note=f"{d['caps']} capacitors, {d['total'] * 1e6:.3g} uF. Highest compared with the target at {d['at'] / 1e6:.3g} MHz. The target keeps {r['volts']:g} V within {100 * RIPPLE:g}% when {1000 * STEP * here(r):.0f} mA switches, which is a common design goal and not a limit of your parts" + ("." if firm else f"; the current of {', '.join(blind[:6])} is not known, so this is not a result yet." if blind else "; the current is an estimate."),
                              fix="" if not d["over"] or blind else "Add larger capacitors (10 uF or more)." if d["at"] < 1e6 else "Add more small capacitors close to the chips, each with its own ground via."))
         cs = caps(f, net)
         far = []

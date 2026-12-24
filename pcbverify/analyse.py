@@ -53,7 +53,7 @@ def power(f, ambient=25.0, workers=None):
         net = next((n for n in f.rails if c.name.startswith(n + " ")), None)
         mine = [v for (n, l), v in firm.items() if n == net and (c.name.endswith(" at " + l) or c.suite != "power")]
         if c.suite == "thermal":
-            mine = [x["grade"] for x in f.regs.values() if x.get("watts", 0) > 0.01] + [l["grade"] for r in f.rails.values() for k, l in r["loads"].items() if k not in f.regs and k[:1] not in "JPX" and (r["volts"] or 0) * l["amps"] > 0.05]
+            mine = [x["grade"] for x in f.regs.values() if x.get("watts", 0) > 0.01] + [l["grade"] for r in f.rails.values() for k, l in r["loads"].items() if k not in f.regs and k[:1] not in "JPX" and (r["volts"] or 0) * identity.used(l) > 0.05]
         if c.verdict == FAIL and c.value is not None:
             c = replace(c, verdict=INCONCLUSIVE, note=c.note + " The limit is a common design goal, not a rating of your parts.")
         elif c.verdict == FAIL and (not mine or UNKNOWN in mine):

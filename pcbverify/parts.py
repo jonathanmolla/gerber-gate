@@ -63,6 +63,11 @@ def number_of(info, row, label):
     return "", ""
 
 
+def used(load):
+    """The current a part uses itself, without what it passes on to other nets. A."""
+    return max(0.0, load["amps"] - load.get("passed", 0))
+
+
 def active(ref, info):
     """Parts whose behaviour depends on which one it is."""
     m = re.match(r"[A-Za-z]+", ref)
@@ -133,10 +138,10 @@ def table(f):
     """Every active part for the page: what it is, where that was found and whether its datasheet is built in."""
     out = []
     for r in sorted((r for r in f.b.info if active(r, f.b.info[r]) and f.fitted(r)), key=natural):
-        amps = [l for x in f.rails.values() for k, l in x["loads"].items() if k == r]
+        amps = [l for x in f.rails.values() for k, l in x["loads"].items() if k == r and used(l)]
         out.append({"ref": r, "mpn": f.name[r], "from": f.name_from[r], "value": f.b.parts.get(r, ""), "package": f.b.info[r]["lib"].split(":")[-1], "pins": len(f.pins(r)), "built_in": library(f.name[r])[0] or "",
                     "ma": f.labels.get(r, {}).get("ma"), "asks": any(l["grade"] in (UNKNOWN, ASSUMED) for l in amps) and r not in f.regs, "at": [round(v, 2) for v in f.b.info[r]["at"]]})
-    for r in sorted({k for x in f.rails.values() for k, l in x["loads"].items() if not active(k, f.b.info[k])}, key=natural):      # sockets that feed something off the board
+    for r in sorted({k for x in f.rails.values() for k, l in x["loads"].items() if used(l) and not active(k, f.b.info[k])}, key=natural):      # sockets that feed something off the board
         out.append({"ref": r, "mpn": "", "from": "", "value": f.b.parts.get(r, ""), "package": f.b.info[r]["lib"].split(":")[-1], "pins": len(f.pins(r)), "built_in": "", "socket": True, "ma": f.labels.get(r, {}).get("ma"),
                     "asks": any(x["loads"][r]["grade"] in (UNKNOWN, ASSUMED) for x in f.rails.values() if r in x["loads"]), "at": [round(v, 2) for v in f.b.info[r]["at"]]})
     return out

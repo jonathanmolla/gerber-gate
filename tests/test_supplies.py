@@ -1,8 +1,9 @@
 """Supplies recognised from the circuit itself, on small made-up boards. Each rule has a board where it must not fire."""
+import re
 import unittest
 
 from boards import board, zone
-from pcbverify import auto, supplies
+from pcbverify import auto, parts, pdn, supplies
 from test_analyse import load
 
 GND = zone([(-5, 30), (60, 30), (60, 40), (-5, 40)], net="GND")
@@ -238,6 +239,67 @@ class Drivers(unittest.TestCase):
         self.assertNotIn("N2", facts(self.body(power="VDD")).rails)
         self.assertNotIn("N2", facts(self.body(role="input")).rails)
         self.assertNotIn("N2", facts(self.body(out="SO")).rails)
+
+
+class Loads(unittest.TestCase):
+    CHIP = part("U9", "chip", "1 +5V VDD", "2 GND GND", "3 A X", y=40)
+
+    def loads(self, f, net):
+        return {k: (round(1000 * l["amps"]), l["grade"]) for k, l in f.rails[net]["loads"].items()}
+
+    def test_every_connector_on_a_made_supply_may_draw_from_it(self):
+        """Nobody knows how the current is shared, so they share one placeholder until it is typed in."""
+        both = buck() + part("J3", "out", "1 +5V", "2 GND", "3 +5V", y=21)
+        self.assertEqual(self.loads(facts(both), "+5V"), {"J2": (50, "unknown"), "J3": (50, "unknown")})
+        self.assertEqual(facts(both).rails["+5V"]["loads"]["J3"]["pads"], ["J3.1", "J3.3"])
+        self.assertEqual(self.loads(facts(both, labels={"J3": {"ma": 2000}}), "+5V"), {"J2": (100, "unknown"), "J3": (2000, "known")})
+
+    def test_beside_a_chip_only_a_connector_for_power_counts(self):
+        debug = part("J4", "debug", "1 +5V", "2 GND", "3 SWDIO", "4 SWCLK", y=22)
+        self.assertEqual(set(facts(buck(), self.CHIP, debug).rails["+5V"]["loads"]), {"U9", "J2"})
+        self.assertEqual(set(facts(buck(), debug).rails["+5V"]["loads"]), {"J2", "J4"})
+
+    def test_where_power_comes_in_other_connectors_are_not_assumed_to_draw(self):
+        body = two("J1", "in", "+5V", "GND", y=2) + two("J5", "in too", "+5V", "GND", y=3)
+        self.assertEqual(set(facts(body, self.CHIP).rails["+5V"]["loads"]), {"U9"})
+        self.assertEqual(set(facts(body, self.CHIP, labels={"J5": {"ma": 300}}).rails["+5V"]["loads"]), {"U9", "J5"})
+        self.assertEqual(set(facts(body).rails["+5V"]["loads"]), {"J5"})
+
+    def test_a_series_part_passes_on_what_is_drawn_behind_it(self):
+        f = facts(switched(), labels={"J4": {"ma": 2000}})
+        self.assertEqual({n: self.loads(f, n) for n in f.rails}, {"VIN": {"F1": (2000, "known")}, "N1": {"Q1": (2000, "known")}, "VCC": {"Q2": (2000, "known")}, "N2": {"F2": (2000, "known")}, "N3": {"J4": (2000, "known")}})
+        self.assertEqual(f.rails["VCC"]["loads"]["Q2"]["why"], "passes it on to N2")
+        self.assertEqual(self.loads(facts(switched()), "VIN"), {"F1": (100, "unknown")})
+
+    def test_a_series_part_does_not_turn_it_into_heat(self):
+        s = facts(switched().replace('"VIN"', '"+12V"'), labels={"J4": {"ma": 2000}}).setup()
+        self.assertEqual(s["part"], [])
+        self.assertEqual({r["net"] for r in s["rail"]}, {"+12V", "N1", "VCC", "N2", "N3"})
+
+    def test_a_series_part_is_no_chip_to_the_other_checks(self):
+        f = facts(switched().replace('"VIN"', '"+12V"'), labels={"J4": {"ma": 2000}})
+        checks, _ = pdn.review(f)
+        self.assertFalse([c.name for c in checks if re.match("[FQ]\\d", c.name)])
+        rows = {r["ref"]: r for r in parts.table(f)}
+        self.assertTrue(rows["J4"]["socket"])
+        self.assertNotIn("F1", rows)
+        self.assertFalse(facts(switched()).rails["VCC"]["loads"]["Q2"]["grade"] == "known" or {r["ref"]: r for r in parts.table(facts(switched()))}["Q2"]["asks"])
+
+    def test_the_current_of_a_motor_counts_once(self):
+        """It leaves at one output of the driver and comes back at the other, through the same connector."""
+        body = two("J1", "in", "N1", "GND", y=2) + two("C1", "10uF", "N1", "GND", y=3) + part("U1", "chip", "1 N1 VM", "2 GND GND", "3 A OUT1", "4 B OUT2", "5 C OUT3", y=20) + two("J2", "motor", "A", "B", y=30) + two("J3", "motor", "C", "GND", y=31)
+        f = facts(body, labels={"J2": {"ma": 2000}, "J3": {"ma": 500}, "U1": {"ma": 10}})
+        self.assertEqual(self.loads(f, "N1"), {"U1": (2510, "known")})
+        self.assertEqual(f.rails["N1"]["loads"]["U1"]["why"], "typed in; passes it on to A, B, C")
+
+    def test_the_return_current_goes_back_to_where_the_supply_came_in(self):
+        s = facts(switched()).setup()
+        r = next(r for r in s["rail"] if r["net"] == "N3")
+        self.assertEqual(([p.name for p in r["ground"]], [p.name for p in r["load"][0]["ground"]]), (["J3.2"], ["J4.2"]))
+
+    def test_an_oscillator_is_no_connector(self):
+        f = facts(buck(), part("X1", "TCXO 25MHz", "1 +5V VDD", "2 GND GND", "3 CLK OUT", y=40, lib="Oscillator:X"))
+        self.assertEqual(set(f.rails["+5V"]["loads"]), {"J2"})
 
 
 if __name__ == "__main__":
