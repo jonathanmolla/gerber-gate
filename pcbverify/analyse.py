@@ -64,6 +64,8 @@ def power(f, ambient=25.0, workers=None):
             c = replace(c, verdict=INCONCLUSIVE, note=c.note + " The supply path was worked out from names; check that it is right.")
         elif c.verdict == PASS and not all(g in (KNOWN, TYPICAL) for g in mine):
             c = replace(c, verdict=NOT_CHECKED, note=c.note + (" Not confirmed: the current of some parts is not known, so a placeholder was used." if UNKNOWN in mine else " Not confirmed: the current is an estimate."))
+        if c.verdict == INCONCLUSIVE and c.value is not None and mine and TYPICAL in mine and not {UNKNOWN, ASSUMED} & set(mine):
+            c = replace(c, note=c.note + " This counts the parts at the highest current they allow, all at once, so in use it should be lower.")
         checks.append(c)
     can, rows = pdn.capacity(f, checks, maps.get("res", {}))
     if not s["rail"]:

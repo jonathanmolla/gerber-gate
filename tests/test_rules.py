@@ -54,10 +54,19 @@ class Rules(unittest.TestCase):
             self.assertRegex(r[4], r"\]\[", name)
             for v in (d["volts"][0], d["volts"][1]):
                 if v is not None:
-                    self.assertIn(f"{v:g}", r[1].replace(".0", ""), name)
-            for v in (d.get("ma"), d.get("most"), d.get("out_ma")):
+                    self.assertIn(f"{v:g}", re.sub(r"\.0(?!\d)", "", r[1]), name)
+            for v in (d.get("ma"), d.get("most"), d.get("out_ma"), d.get("typ")):
                 if v:
                     self.assertIn(f"{v}", r[2], name)
+            for _, v, _ in d.get("each", ()):
+                self.assertIn(f"{v:g}", r[2] + r[3], name)
+            if "limit" in d:
+                self.assertIn(f"{d['limit'][1]} V / ", r[2], name)
+                self.assertIn("{:g}-{:g} kΩ".format(*d["limit"][2]), r[3], name)
+            if "eff" in d:
+                self.assertIn("Efficiency {} for outputs of {} V or more".format(*d["eff"]), r[3], name)
+        for name, _, ma in parts.RATED:
+            self.assertRegex(TEXT, rf"\| {name} \| {ma} mA[^|]*\| \[[^\]]+\]\[")
 
     def test_links_in_the_file_exist(self):
         used, given = set(re.findall(r"\]\[([\w-]+)\]", TEXT)), set(re.findall(r"^\[([\w-]+)\]: https://", TEXT, re.M))

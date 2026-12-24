@@ -98,7 +98,9 @@ def review(f):
             if not cs:
                 own = parts.library(f.name[ref])[1] or {}
                 module = f.radios.get(ref, {}).get("module")
-                out.append(Check("pdn", f"{ref}: no decoupling on {name}", FAIL if own.get("decouple") and not f.plug_in(ref) and not module else INCONCLUSIVE, xy=pins[0].at, note="No fitted capacitor connects this supply to ground." + (" Its maker asks for 100 nF at each supply pin." if own.get("decouple") and not module else " Its datasheet says which capacitors it needs."),
+                names = [x for n, x in f.pins(ref).values() if n == net]
+                backup = bool(names) and all(re.fullmatch(r"v_?bat", x, re.I) for x in names)      # makers only recommend a capacitor at the backup battery pin
+                out.append(Check("pdn", f"{ref}: no decoupling on {name}", FAIL if own.get("decouple") and not backup and not f.plug_in(ref) and not module else INCONCLUSIVE, xy=pins[0].at, note="No fitted capacitor connects this supply to ground." + (" Its maker asks for 100 nF at each supply pin." if own.get("decouple") and not backup and not module else " Its datasheet says which capacitors it needs."),
                                  fix="Add the capacitors its datasheet asks for, as close to the supply pins as possible."))
                 continue
             for p in pins:

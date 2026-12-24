@@ -286,6 +286,11 @@ class Facts:
             if v is None and any(p.ref[:1] in "JPX" and re.fullmatch(r"vbus\w*", self.pins(p.ref).get(p.number, ("", ""))[1], re.I) for p in ps):
                 v, why, grade = 5.0, "a USB connector's VBUS pin", KNOWN
             self.rails[n] = {"volts": v, "why": why if v is not None else "not stated anywhere", "grade": grade if v is not None else ASSUMED, "reg": reg, "loads": {}, "area": self.area.get(n, 0), **found}
+        for n in reversed(list(self.rails)):               # and the other way: before a resistor, bead, fuse or coil in series the voltage is that of the supply behind it
+            r = self.rails[n]
+            up = self.rails.get(r["up"])
+            if up and up["volts"] is None and r["volts"] and r["grade"] == KNOWN and re.match(r"(R|FB|F|L)\d", r["through"] or ""):
+                up.update(volts=r["volts"], grade=KNOWN, why=f"that of {n} behind {r['through']}, {r['why']}")
         for r, x in self.regs.items():
             if x["in"] in self.rails:
                 self.rails[x["in"]].setdefault("feeds", []).append(r)
@@ -300,7 +305,7 @@ class Facts:
             for p in self.by_net[n]:
                 r = p.ref
                 if r != (rail["source"] or "").rsplit(".", 1)[0] and r[:1] in "JPX" and self.fitted(r) and re.search(r"usb", self.b.info[r]["lib"] + self.b.parts.get(r, "") + self.name[r], re.I) and (rail["volts"] or 5) == 5:
-                    rail["loads"].setdefault(r, {"pads": [], **self._socket(r, 500, ASSUMED, "a USB port, which may deliver 500 mA")})["pads"].append(p.name)
+                    rail["loads"].setdefault(r, {"pads": [], **self._socket(r, *(parts.outlet(self, r, rail["reg"]) or (500, ASSUMED, "a USB port, which may deliver 500 mA")))})["pads"].append(p.name)
                     continue
                 if r[:1] in "CRLJFTXYKBS" and not re.match(r"^(IC|U)", r) or not self.fitted(r) or r == (rail["source"] or "").rsplit(".", 1)[0] or r == rail["reg"] or re.match(r"^(D|TP|H|MH|FB|JP|P|CN|Q|LOGO)\d*", r):
                     continue
@@ -313,9 +318,12 @@ class Facts:
                 rails_of = {net for net, _ in self.pins(r).values() if net in self.rails} - side
                 k = len(self.pins(r))
                 own, typed = parts.library(self.name[r])[1] or {}, self.labels.get(r, {}).get("ma")
-                ma, grade, why = ((typed, KNOWN, "typed in") if typed is not None else (own["ma"], KNOWN, "peak in its datasheet") if "ma" in own else (own["most"], TYPICAL, "the most its datasheet allows") if "most" in own else
+                sheet = parts.draws(own, [name for net, name in self.pins(r).values() if net == n])
+                ma, grade, why = ((typed, KNOWN, "typed in") if typed is not None else sheet[:3] if sheet else
                                   (f[0], ASSUMED, "a rough estimate for this family") if f and self.name[r] else (5 if k <= 10 else 20 if k <= 32 else 50, UNKNOWN, "not known; a placeholder" + ("" if self.name[r] else ", because the part is not identified")))
-                if n in side:
+                if sheet and sheet[3] and typed is None:
+                    pass                                      # its datasheet gives a figure for this supply alone
+                elif n in side:
                     ma, grade, why = 1, UNKNOWN, "not known; a placeholder"
                 elif len(rails_of) > 1:                       # share by the number of supply pins
                     count = lambda net: sum(1 for x, _ in self.pins(r).values() if x == net)
@@ -336,14 +344,17 @@ class Facts:
                 worst, why = min((l["grade"] for l in self.rails[out]["loads"].values()), key=[UNKNOWN, ASSUMED, TYPICAL, KNOWN].index, default=UNKNOWN), f"feeds {out}"
                 own = parts.library(self.name[r])[1] or {}
                 set_ = parts.charge_current(self, r) if x["kind"] == "charger" else None
+                low, least = own.get("eff", (None, 0))
+                curve = low if vo and vo >= least else None
                 if x["kind"] == "charger":                  # the charge current is what its resistor sets, whatever hangs on the battery
                     i_out, worst, why = (set_[0] / 1000, KNOWN, f"charge current set by {set_[1][0]}") if set_ else (max(i_out, 0.1), UNKNOWN, "charge current not known; a placeholder")
                 if x["kind"] == "switching" and worst != UNKNOWN:
-                    worst = ASSUMED                         # its efficiency is an estimate
-                i_in = i_out if x["kind"] != "switching" or not vi or not vo else i_out * vo / vi / EFFICIENCY
+                    worst = ASSUMED if curve is None or worst == ASSUMED else TYPICAL      # without its curve, the efficiency is an estimate
+                eff = curve or EFFICIENCY
+                i_in = i_out if x["kind"] != "switching" or not vi or not vo else i_out * vo / vi / eff
                 rail["loads"][r] = {"pads": [x["in_pad"]], "amps": i_in, "grade": worst, "why": why}
                 empty = own.get("trickle", 0.64) * 4.2      # full current starts at this cell voltage, which is when a linear charger is hottest
-                loss = (vi - vo) * i_out if x["kind"] == "linear" and vi and vo else (1 / EFFICIENCY - 1) * (vo or 0) * i_out if x["kind"] == "switching" or x["sw"] else (vi - empty) * i_out if x["kind"] == "charger" and vi else 0
+                loss = (vi - vo) * i_out if x["kind"] == "linear" and vi and vo else (1 / eff - 1) * (vo or 0) * i_out if x["kind"] == "switching" or x["sw"] else (vi - empty) * i_out if x["kind"] == "charger" and vi else 0
                 x.update(amps=i_out, watts=max(0, loss), grade=worst)
             for ref, nets in rail.get("passes", {}).items():
                 on = {}                                    # what leaves and comes back through one part, as at a motor, counts once
@@ -377,7 +388,7 @@ class Facts:
             power = lambda r: all(net in self.rails or net in self.back for net, _ in self.pins(r).values() if net and not net.startswith("unconnected-"))
             refs = {r: x for r, x in refs.items() if r in typed or power(r)}
         for r, pads in refs.items():
-            rail["loads"][r] = {"pads": pads, **self._socket(r, 100 / max(1, len(refs.keys() - typed)), UNKNOWN, "leaves through this connector; not known, a placeholder")}
+            rail["loads"][r] = {"pads": pads, **self._socket(r, *(parts.outlet(self, r, rail["reg"]) or (100 / max(1, len(refs.keys() - typed)), UNKNOWN, "leaves through this connector; not known, a placeholder")))}
 
     def _socket(self, ref, ma, grade, why):
         typed = self.labels.get(ref, {}).get("ma")

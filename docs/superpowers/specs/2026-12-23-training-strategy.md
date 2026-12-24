@@ -96,11 +96,15 @@ A board that meets these criteria is added without asking the owner, who is told
 What it showed:
 
 - **A pass that nothing supported, fixed:** heating in ground passed although it was worked out from placeholder currents. Now it passes only if every current that returns through ground is known.
+- **Then decided with real figures:** 20 kinds of part on this board got their currents from datasheets, each with its page in `references/rules.md`. With all of them at their highest at once, ground tracks warm by 0.2 °C and ground vias by 3.9 °C, against a limit of 20 °C. Both pass.
+- **Open to question:** all parts at their highest at once ask for 3.2 A at the debug USB port, more than USB-C delivers at 5 V (3 A). So the 62 warnings about heating in its supply copper are an upper limit, not a finding. Next, cap each supply at what its source can deliver.
+- **Two more faults in the app, fixed:** it demanded a capacitor at the STM32's battery pin, which ST only recommends, and it lost the voltage of a supply behind a measuring resistor.
+- **Worth asking the designer:** the resistor that sets the limit of the USB switch U13 (R82, 12.1 kΩ, about 0.56 A) is outside the 1.94 to 6.8 kΩ in its datasheet.
 - **Still wrong:** a 3 V coin cell holder that isn't fitted is treated as a 4.2 V lithium cell, because the net is called VBAT.
 
 ## No guesswork
 
-A figure in a verdict comes from the board file, a datasheet, the user, or physics with a source. If one is missing, the answer is "can't be decided" and what is needed.
+A figure in a verdict comes from the board file, a datasheet, the user, or physics with a source. If one is missing, we look for it in outside sources until there is an answer (owner, December 24; the order of sources is in `CLAUDE.md`). Only for a user's own board, where the app can't search, is the answer "can't be decided" and what is needed.
 
 "99.999% correct" can't be shown by testing: with no error at all, it would take about 300,000 independent cases to claim one error in 100,000 with 95% confidence. So we hold to something we can show: no wrong pass or fail in any case we have, the number of cases next to every score, and a stated uncertainty on every number.
 
@@ -109,8 +113,8 @@ Figures the app still fills in by itself, to be replaced one at a time:
 | Figure | What it uses now | What replaces it |
 |---|---|---|
 | Current of a chip without a datasheet figure | 5, 20 or 50 mA by pin count, or a rough figure for its family | Its datasheet, or typed |
-| Current out of a connector | 100 mA; 500 mA for USB | Typed, or the limit of the fuse, driver or regulator before it |
-| Efficiency of a switching regulator | 90% | Its datasheet curve at that load |
+| Current out of a connector | The limit of the switch before it or the rating of its contacts, where known (AP22615, JST SH); otherwise 100 mA, or 500 mA for USB | Typed, or the limit of the fuse, driver or regulator before it |
+| Efficiency of a switching regulator | The lowest point of its datasheet curve, where known (TPS62A06); otherwise 90% | Its datasheet curve at that load |
 | Reference voltage of a regulator | The common value that best fits the net's name | Its datasheet |
 | Voltage of a battery net | 4.2 V | The cell's datasheet, or typed |
 | Copper thickness without a stackup | 35 µm | Typed from the maker's stackup |

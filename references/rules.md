@@ -182,6 +182,26 @@ All of these only ask you to look.
 | STM32F103 | 2.0-3.6 V | at most 150 mA | | [datasheet][f103] p. 37 |
 | STM32G071 | 1.7-3.6 V | at most 100 mA | | [datasheet][g071] p. 55-56 |
 | STM32H743 | 1.62-3.6 V | at most 620 mA | | [datasheet][h743] p. 104-105 |
+| STM32H753 | 1.62-3.6 V | at most 620 mA in all, 100 mA into VDDA, VDD33USB or VDD50USB; VBAT 0.087 mA | VREF+ 4 mA: the most its own reference buffer, made to feed that pin, can deliver | [datasheet][h753] p. 104, 114, 174 |
+| LAN8742A | 3.0-3.6 V | 139 mA typical, with the transformer; the maker gives no maximum | The highest row of all modes, counted on each of its supplies | [datasheet][lan8742] p. 103-105 |
+| FT4232H | 3.0-3.6 V | VREGIN 150 mA, VPHY and VPLL 60 mA | 150 mA is the most its regulator gives; the core typically takes 70 mA | [datasheet][ft4232] v2.6 p. 25-26 |
+| TXU0304 | 1.08-5.5 V | at most 68 mA per supply, worked out | 4 channels x (16 + 15 pF) x 5.5 V x 100 MHz, its fastest rate of 200 Mbit/s with a 15 pF load | [datasheet][txu0304] p. 1, 16 |
+| TCAN3414 | 3.0-3.6 V | 60 mA peak, driving a 50 Ω bus | A shorted bus takes 130 mA | [datasheet][tcan3414] p. 4-5 |
+| FUSB303B | 2.85-5.5 V | VDD 0.727 mA, VBUS_DET 0.304 mA, both worked out | 15 µA + 2 x 356 µA from the CC pins; 22 V / 72.4 kΩ | [datasheet][fusb303b] p. 7-9 |
+| AP22615 | 3.0-5.5 V | limit = 6800 V / RLIM | RLIM 1.94-6.8 kΩ | [datasheet][ap22615] p. 3-5 |
+| IS25LP01GJ | 2.7-3.6 V | 72 mA peak, chip erase | | [datasheet][is25lp01gj] p. 169-170 |
+| 93LC66B | 2.5-5.5 V | 2 mA peak, writing | | [datasheet][93lc66] p. 1, 3 |
+| AT24CS01 | 1.7-5.5 V | 3 mA peak, writing | | [datasheet][at24cs01] p. 5 |
+| INA187 | 2.7-12 V | 0.65 mA, and 0.028 mA into each input | For inputs above 2.5 V | [datasheet][ina187] p. 3-5 |
+| INA228 | 2.7-5.5 V | 1.1 mA, and 0.107 mA into VBUS, worked out | 85 V / 0.8 MΩ | [datasheet][ina228] p. 5-6 |
+| TS3A4751 | 1.65-3.6 V | 0.0005 mA (0.5 µA) | | [datasheet][ts3a4751] p. 5-6 |
+| 74LVC06A | 1.65-5.5 V | 0.04 mA (40 µA) | Read in the automotive version's sheet | [datasheet][lvc06] p. 5-6 |
+| IIS2MDC | 1.71-3.6 V | 1.13 mA typical | | [datasheet][iis2mdc] p. 10 |
+| LSM6DSO32 | 1.71-3.6 V | 0.55 mA typical | | [datasheet][lsm6dso32] p. 28 |
+| LPS25HB | 1.7-3.6 V | 0.625 mA typical, worked out | 25 µA at 1 reading a second x 25, its fastest | [datasheet][lps25hb] p. 10 |
+| VEML7700 | 2.5-3.6 V | 0.045 mA typical | | [datasheet][veml7700] p. 2 |
+| TMP108 | 1.4-3.6 V | 0.082 mA typical | At the fastest bus clock | [datasheet][tmp108] p. 4 |
+| TPS62A06 | 2.5-5.5 V | set by its load | Efficiency 0.83 for outputs of 1.8 V or more: the lowest point from 1 mA to 6 A at 1.8 V out, for 2.5 to 5 V in. The loss hardly grows with the output voltage, so a higher one does better. Lower outputs reach 67%, and the A version is worse at a light load, so neither uses it | [datasheet][tps62a06] p. 4, 12 |
 | RP2040 | 1.62-3.63 V | not given | | [datasheet][rp2040] p. 599 |
 | ATmega328P | up to 5.5 V | at most 200 mA | | [datasheet][m328] p. 2 |
 | MCP73833/4 | 3.75-6 V | 1000 V / R | R 1-20 kΩ, input 1 µF, output 1 µF up to 250 mA, 4.7 µF above | [datasheet][mcp73833] p. 4, 11, 17 |
@@ -191,6 +211,12 @@ All of these only ask you to look.
 | AP2112 | 2.5-6 V | 600 mA out | 0.4 V dropout, 1 µF on both sides | [datasheet][ap2112] |
 
 Example: a MCP73833 with 12.7 kΩ charges at 1000 / 12.7 = 79 mA.
+
+- **What a connector can pass at most.** A connector's real current depends on what is plugged in. If the switch before it has a current limit, that limit counts, and otherwise the rating of its contacts. A layout that carries it is safe.
+
+| Connector | Limit | Source |
+|---|---|---|
+| JST SH | 1000 mA per contact, AWG 28 | [JST SH][jst-sh] p. 1 |
 
 - **USB-C, 5.1 kΩ ±20% from each CC pin to ground.** Published: [ST AN5225][an5225] p. 10, 19. 4.08 to 6.12 kΩ passes.
 
@@ -235,6 +261,27 @@ Limits in `makers.py` were read from each manufacturer's own page on the date no
 [f103]: https://www.st.com/resource/en/datasheet/stm32f103c8.pdf
 [g071]: https://www.st.com/resource/en/datasheet/stm32g071cb.pdf
 [h743]: https://www.st.com/resource/en/datasheet/stm32h743zi.pdf
+[h753]: https://www.st.com/resource/en/datasheet/stm32h753vi.pdf
+[lan8742]: https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/DS_LAN8742_00001989A.pdf
+[ft4232]: https://store.comet.bg/download-file.php?id=19470
+[txu0304]: https://www.ti.com/lit/ds/symlink/txu0304.pdf
+[tcan3414]: https://www.ti.com/lit/ds/symlink/tcan3414.pdf
+[fusb303b]: https://www.onsemi.com/pdf/datasheet/fusb303b-d.pdf
+[ap22615]: https://diodes.com/datasheet/download/AP22815_615.pdf
+[is25lp01gj]: https://www.issi.com/WW/pdf/25LP-WP01GJ.pdf
+[93lc66]: https://ww1.microchip.com/downloads/en/DeviceDoc/21795C.pdf
+[at24cs01]: https://ww1.microchip.com/downloads/en/devicedoc/Atmel-8815-SEEPROM-AT24CS01-02-Datasheet.pdf
+[ina187]: https://www.ti.com/lit/ds/symlink/ina187.pdf
+[ina228]: https://www.ti.com/lit/ds/symlink/ina228-q1.pdf
+[ts3a4751]: https://www.ti.com/lit/ds/symlink/ts3a4751.pdf
+[lvc06]: https://static.datasheets.com/doc/12547625-nxp-74lvc06abq-q100x-ds.pdf
+[iis2mdc]: https://www.st.com/resource/en/datasheet/iis2mdc.pdf
+[lsm6dso32]: https://www.st.com/resource/en/datasheet/lsm6dso32.pdf
+[lps25hb]: https://www.st.com/resource/en/datasheet/lps25hb.pdf
+[veml7700]: https://www.vishay.com/docs/84286/veml7700.pdf
+[tmp108]: https://www.ti.com/lit/ds/symlink/tmp108.pdf
+[tps62a06]: https://www.ti.com/lit/ds/symlink/tps62a06.pdf
+[jst-sh]: https://www.jst-mfg.com/product/pdf/eng/eSH.pdf
 [m328]: https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7810-Automotive-Microcontrollers-ATmega328P_Datasheet.pdf
 [mcp73833]: https://ww1.microchip.com/downloads/en/DeviceDoc/22005b.pdf
 [mcp73831]: https://ww1.microchip.com/downloads/en/DeviceDoc/20001984g.pdf

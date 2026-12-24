@@ -17,6 +17,8 @@ KNOWN, TYPICAL, ASSUMED, UNKNOWN = "known", "typical", "assumed", "unknown"
 
 # volts: operating range of the supply pins named in 'pins'. ma: peak supply current. most: absolute limit of the current into the supply pins, so the real
 # current is below it. needs: what the supply must be able to deliver. decouple: the maker asks for 100 nF at each supply pin.
+# each: (supply pin, mA, how sure) for parts whose supply pins have their own figures. typ: a typical figure, where the maker gives no maximum. eff: the lowest
+# efficiency on the maker's curves, and the output voltage from which it holds. limit: the pin whose resistor sets the current limit, volts per ohm of that resistor, and its range in kohm.
 ESP = {"pins": r"^(3v3|vdd\w*|vcc)$", "needs": 500, "decouple": True, "keepout": True}
 STM = {"pins": r"^vdd(_?\d+|a)?$", "decouple": True}
 LIBRARY = [
@@ -28,6 +30,26 @@ LIBRARY = [
     ("STM32F103", r"STM32F103", {**STM, "volts": (2.0, 3.6), "most": 150}),
     ("STM32G071", r"STM32G071", {**STM, "volts": (1.7, 3.6), "most": 100}),
     ("STM32H743", r"STM32H743", {**STM, "volts": (1.62, 3.6), "most": 620}),
+    ("STM32H753", r"STM32H753", {**STM, "volts": (1.62, 3.6), "most": 620, "each": ((r"^vdd(a|33usb|50usb)$", 100, TYPICAL), (r"^vref\+$", 4, TYPICAL), (r"^vbat$", 0.087, KNOWN))}),
+    ("LAN8742A", r"LAN8742A", {"pins": r"^vdd[12]a$", "volts": (3.0, 3.6), "typ": 139, "each": ((r"^vdd([12]a|io)$", 139, TYPICAL),)}),
+    ("FT4232H", r"FT4232H", {"pins": r"^v_?(phy|pll|regin)$", "volts": (3.0, 3.6), "each": ((r"^v_?(phy|pll)$", 60, KNOWN), (r"^v_?regin$", 150, KNOWN))}),
+    ("TXU0304", r"TXU0304", {"pins": r"^vcc[ab]$", "volts": (1.08, 5.5), "each": ((r"^vcc[ab]$", 68, TYPICAL),)}),
+    ("TCAN3414", r"TCAN3414", {"pins": r"^vcc$", "volts": (3.0, 3.6), "ma": 60}),
+    ("FUSB303B", r"FUSB303B", {"pins": r"^v_?dd$", "volts": (2.85, 5.5), "each": ((r"^v_?dd$", 0.727, KNOWN), (r"^vbus_det$", 0.304, TYPICAL))}),
+    ("AP22615", r"AP22615", {"pins": r"^in$", "volts": (3.0, 5.5), "limit": (r"^iset$", 6800, (1.94, 6.8))}),
+    ("IS25LP01GJ", r"IS25LP01GJ", {"pins": r"^vcc$", "volts": (2.7, 3.6), "ma": 72}),
+    ("93LC66B", r"93LC66B", {"pins": r"^vcc$", "volts": (2.5, 5.5), "ma": 2}),
+    ("AT24CS01", r"AT24CS01", {"pins": r"^vcc$", "volts": (1.7, 5.5), "ma": 3}),
+    ("INA187", r"INA187", {"pins": r"^v_?s$", "volts": (2.7, 12.0), "each": ((r"^v_?s$", 0.65, KNOWN), (r"^in[+-]$", 0.028, KNOWN))}),
+    ("INA228", r"INA228", {"pins": r"^v_?s$", "volts": (2.7, 5.5), "each": ((r"^v_?s$", 1.1, KNOWN), (r"^(in[+-]|v_?bus)$", 0.107, KNOWN))}),
+    ("TS3A4751", r"TS3A4751", {"pins": r"^vcc$", "volts": (1.65, 3.6), "ma": 0.0005}),
+    ("74LVC06A", r"74LVC06A", {"pins": r"^vcc$", "volts": (1.65, 5.5), "ma": 0.04}),
+    ("IIS2MDC", r"IIS2MDC", {"pins": r"^v_?dd(io)?$", "volts": (1.71, 3.6), "typ": 1.13}),
+    ("LSM6DSO32", r"LSM6DSO32", {"pins": r"^v_?dd$", "volts": (1.71, 3.6), "typ": 0.55}),
+    ("LPS25HB", r"LPS25HB", {"pins": r"^v_?dd$", "volts": (1.7, 3.6), "typ": 0.625}),
+    ("VEML7700", r"VEML7700", {"pins": r"^v_?dd$", "volts": (2.5, 3.6), "typ": 0.045}),
+    ("TMP108", r"TMP108", {"pins": r"^v\+$", "volts": (1.4, 3.6), "typ": 0.082}),
+    ("TPS62A06", r"TPS62A06(?!A)", {"pins": r"^v_?in$", "volts": (2.5, 5.5), "eff": (0.83, 1.8)}),
     ("RP2040", r"RP2040", {"pins": r"^(iovdd|vreg_vin|adc_avdd)\w*$", "volts": (1.62, 3.63), "decouple": True}),
     ("ATmega328P", r"ATMEGA328P", {"pins": r"^a?vcc\w*$", "volts": (None, 5.5), "most": 200}),
     ("MCP73833/4", r"MCP7383[34]", {"pins": r"^vdd\w*$", "volts": (3.75, 6.0), "charge": (1.0, 20.0), "cin": 1e-6, "cout": lambda ma: 1e-6 if ma <= 250 else 4.7e-6, "trickle": 0.64}),
@@ -36,6 +58,9 @@ LIBRARY = [
     ("LM1117", r"LM1117", {"pins": r"^(v?in|vi)$", "volts": (None, 15.0), "out_ma": 800, "drop": 1.2, "cout": lambda ma: 10e-6}),
     ("AP2112", r"AP2112", {"pins": r"^(v?in|vi)$", "volts": (2.5, 6.0), "out_ma": 600, "drop": 0.4, "cin": 1e-6, "cout": lambda ma: 1e-6}),
 ]
+
+# Connectors: the current one contact is rated for, mA. It carries less in any proper use.
+RATED = [("JST SH", r"[SB]M\d\dB-SRSS", 1000)]
 
 NOT_ACTIVE = {"R", "RN", "RV", "C", "L", "FB", "F", "NT", "LD", "RR", "RA", "RP", "BUS", "J", "P", "CN", "CON", "X", "Y", "JP", "SW", "S", "K", "TP", "H", "MH", "FID", "BT", "BAT", "LOGO", "G", "MP", "SJ", "SB", "ANT", "AE", "E", "TB", "USB", "LED", "SP", "LS", "MK", "XTAL", "TH", "RT", "NTC", "TC"}
 PLAIN = r"(~|v|ic|u|mcu|chip|device|part|value|unknown|tbd|\?+|led\w*|conn\w*|header\w*|module|sensor|regulator|ldo|buck|opamp|npn|pnp|[np]mos\w*|mosfet|diode|transistor|usb\w*|sot-?\d+\w*|soic\w*|qfn\w*|dfn\w*|q?fp\w*)[\d_]*"
@@ -249,6 +274,32 @@ def _to_ground(f, net, skip):
     return out
 
 
+def draws(d, names):
+    """(mA, how sure, why, whether it belongs to this supply alone) that a part takes through the pins with these names. None if its datasheet figures are not here."""
+    say = {KNOWN: "peak in its datasheet", TYPICAL: "the most its datasheet allows"}
+    for pin, ma, grade in d.get("each", ()):
+        if any(re.search(pin, n, re.I) for n in names):
+            return ma, grade, "typical in its datasheet" if d.get("typ") == ma else say[grade], True
+    whole = "each" in d
+    return (d["ma"], KNOWN, say[KNOWN], whole) if "ma" in d else (d["most"], TYPICAL, say[TYPICAL], whole) if "most" in d else (d["typ"], TYPICAL, "typical in its datasheet", whole) if "typ" in d else None
+
+
+def current_limit(f, ref):
+    """(mA, resistor, its ohms) that a switch lets through at most, set by one resistor to ground. None if it cannot be read."""
+    pin, k, _ = (library(f.name.get(ref) or "")[1] or {}).get("limit", (None, 0, 0))
+    at = pin and f.pin(ref, pin)
+    r = _to_ground(f, at[1], ref) if at else []
+    return (1000 * k / r[0][1], *r[0]) if len(r) == 1 and r[0][1] > 0 else None
+
+
+def outlet(f, ref, reg):
+    """(mA, how sure, why) that can leave through a connector at most: what the switch before it lets through, or what its contacts are rated for. None if neither is known."""
+    got = current_limit(f, reg) if reg else None
+    can = [(got[0], TYPICAL, f"the most that {reg} lets through, set by {got[1]}")] if got else []
+    can += [(ma, TYPICAL, "the most its contacts are rated for") for _, pat, ma in RATED if re.search(pat, f.name.get(ref) or f.b.parts.get(ref, ""), re.I)]
+    return min(can, default=None)
+
+
 def charge_current(f, ref):
     """(mA, resistor) that a charger's PROG resistor sets, 1000 V / R. None if it cannot be read."""
     d = library(f.name[ref])[1]
@@ -293,6 +344,12 @@ def circuit(f):
                 add(f"{ref}: charge current", PASS if ok else FAIL, value=ma, unit="mA", xy=at, where=rr, note=f"Set by {rr}, {ohm / 1000:g} kohm. " + ("Check that the cell may be charged this fast; its datasheet is not part of the design." if ok else f"This charger needs {a:g} to {b:g} kohm."), fix="" if ok else f"Choose {rr} between {a:g} and {b:g} kohm.")
             else:
                 add(f"{ref}: charge current", INCONCLUSIVE, xy=at, note="No single resistor from its PROG pin to ground was found, so the charge current is unknown.")
+        if got := current_limit(f, ref):
+            lim, rr, ohm = got
+            a, b = d["limit"][2]
+            ok = a <= ohm / 1000 <= b
+            add(f"{ref}: current limit", PASS if ok else INCONCLUSIVE, value=lim, unit="mA", xy=at, where=rr, note=f"Set by {rr}, {ohm / 1000:g} kohm. " + ("" if ok else f"The datasheet gives {a:g} to {b:g} kohm, so its accuracy is not stated here."),
+                fix="" if ok else "Ask the maker whether this value may be used, or choose one inside the range.")
         # capacitors its datasheet requires
         if reg:
             for key, net, side in (("cin", reg["in"], "input"), ("cout", reg["out"], "output")):
