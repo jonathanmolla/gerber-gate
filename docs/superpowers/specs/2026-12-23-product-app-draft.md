@@ -26,6 +26,12 @@ Status: collecting what the owner wants, one question at a time. Nothing here is
 - Checks run on the user's own computer (December 23). Board files stay there. The account stores results and a small picture, never the design files.
 - Three plans (December 23): free with 7 saved boards; 15 US dollars a year for up to 15; 50 US dollars a year for unlimited.
 - The results screen is layout A, problems first (December 23).
+- It is a free tool first. The home page says so up front and never advertises prices. Paid plans sit behind a quiet "Plans" link and in Settings.
+- The home page is about checking your own design. Planted faults are only how we test, so they get a short part near the end.
+- The argument against other free tools: they need manual export, meshing and scripts. This one starts from the board file.
+- PC only. No phone layout. Windows from half a screen to a large monitor must work.
+- The green look and the first layout were rejected as cheap and "vibe coded". Changing only the colours did not fix it.
+- A new name, one that hints at the idea without saying what the app does. Not chosen yet.
 
 ## Proposed, not confirmed yet
 
@@ -39,7 +45,13 @@ Status: collecting what the owner wants, one question at a time. Nothing here is
 - View-only link to a review. Report download.
 - Settings: default manufacturer, own limits, air temperature, allowed heating, units, light or dark.
 
+## Look, waiting for the owner's yes
+
+Draft: `2026-12-23-home-page-draft.html` in this folder. White board, gold copper, black lettering, red only for problems. Typeface: Archivo, slightly narrow for headings, free to ship with the app. Drawings use real board copper and one line style. No cards, shadows, gradients or decoration. The track demo uses the app's own heating rule.
+
+Checked on December 23: of the free tools read (VelaTrace, KiPI, PollEx for ECAD, PCB Preflight), none states that it covers heat, power, fast signals and manufacturing together for both KiCad and Altium. So the page says we haven't found another one, not that there is none. Check again before launch.
+
 ## Open questions, in this order
 
-1. Home page, then saved boards and settings.
+1. Home page look and the name, then saved boards and settings.
 2. Open source or not, because a paid limit is easy to remove from open code.
