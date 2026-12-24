@@ -105,7 +105,7 @@ def _ask(cli, job, args, on_error="kicad_failed"):
             raise Skip("kicad_failed", f"measuring the copper ({job}) stopped with code {p.returncode}: {said}")
         out = json.loads(answer.read_text(encoding="utf-8"))
     if "error" in out:
-        raise Skip(on_error, out["error"])
+        raise Skip(out.get("code", on_error), out["error"])
     return out
 
 

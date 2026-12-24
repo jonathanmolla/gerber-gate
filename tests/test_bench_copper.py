@@ -55,6 +55,38 @@ def detour(layer="F.Cu", y=14, w=2.0, foot=10):
     return (seg(8, foot, 8, y, w, layer) + seg(8, y, 38, y, w, layer) + seg(38, y, 38, foot, w, layer))
 
 
+def drawn(kind, points, w=2.0, style="solid", fill="no", layer="F.Cu"):
+    """A shape drawn on copper, with the net P."""
+    if kind in ("poly", "curve"):
+        at = f'(pts {" ".join(f"(xy {x} {y})" for x, y in points)})'
+    else:
+        names = {"arc": ("start", "mid", "end"), "circle": ("center", "end")}.get(kind, ("start", "end"))
+        at = " ".join(f"({n} {x} {y})" for n, (x, y) in zip(names, points))
+    fill = f" (fill {fill})" if kind in ("rect", "circle", "poly") else ""
+    return (f'(gr_{kind} {at} (stroke (width {w}) (type {style})){fill} (layer "{layer}") (net "P")'
+            f' (uuid "{uid("g", kind, points)}"))\n')
+
+
+def drawn_path(*points, w=2.0):
+    return "".join(drawn("line", pair, w) for pair in zip(points, points[1:]))
+
+
+def folded(y, gap, turn=0):
+    """One 0.25 mm track out and back beside itself, with `gap` between the two, turned by `turn` degrees."""
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    at = lambda x, v: (round(x * c - v * s, 4), round(y + x * s + v * c, 4))
+    far = 0.25 + gap
+    a, b, e, f = at(0, 0), at(30, 0), at(30, far), at(0, far)
+    body = (pad("J1", *a, 0.1, 0.1) + pad("J2", *f, 0.1, 0.1)
+            + seg(*a, *b, 0.25) + seg(*b, *e, 0.25) + seg(*e, *f, 0.25))
+    return body, 60 + far - 0.1      # the track from pad to pad, along its middle
+
+
+# 1 A: the two thin tracks lose 2.4% of 5 V; the arms of the second lie 0.1 mm apart
+LOSSY = (pad("J1", 0, 10.1) + seg(0, 10.1, 10.4, 10.1) + pad("J3", 11.3, 10.1, 2, 2.2) + pad("J2", 12, 14)
+         + seg(12.2, 10.1, 37, 10.1, 0.25) + seg(37, 10.1, 37, 10.45, 0.25) + seg(37, 10.45, 17, 10.45, 0.25)
+         + seg(17, 10.45, 17, 14, 0.25) + seg(17, 14, 12, 14, 0.25))
+
 RING = [(0, 10, 15, 10), (15, 10, 20, 6), (20, 6, 25, 10), (15, 10, 20, 14), (20, 14, 25, 10), (25, 10, 40, 10)]
 LONG = [uid("s", 0, 10, 40, 10, "F.Cu")]
 FIRST = [uid("s", 0, 10, 30, 10, "F.Cu")]
@@ -74,7 +106,10 @@ class Stretch(t.Pooled):
                 "stub": of(pad("J1", 0, 10) + pad("J2", 6, 10) + seg(0, 10, 40, 10), "harmless"),
                 "detour": of(STRAIGHT + detour(), "borderline"),
                 "detour_under": of(STRAIGHT + detour("B.Cu") + via(8, 10) + via(38, 10), "borderline"),
-                "two_pads": of(STRAIGHT + part("R1", (8, 10), (38, 10)))}
+                "two_pads": of(STRAIGHT + part("R1", (8, 10), (38, 10))),
+                "lossy": (t.outcome, (LOSSY, "harmless", 1, 1.0), {}),
+                "drawn_beside": of(STRAIGHT + drawn_path((0, 10), (0, 14), (40, 14), (40, 10))),
+                "drawn_detour": of(STRAIGHT + drawn_path((8, 10), (8, 14), (38, 14), (38, 10), w=0.5), "borderline")}
 
     def test_a_dead_end_is_not_the_strip(self):
         """40 mm of track, but the current leaves it after 2.5 mm."""
@@ -94,6 +129,16 @@ class Stretch(t.Pooled):
 
     def test_a_part_with_pads_on_both_sides_may_join_them_inside(self):
         self.assertIn("parallel", self.skipped("parallel_path", "two_pads"))
+
+    def test_two_arms_close_together_are_not_one_piece_of_copper(self):
+        self.skipped("base_drops_too_much", "lossy")
+
+    def test_a_drawn_path_beside_the_track_is_another_way(self):
+        self.assertIn("parallel", self.skipped("parallel_path", "drawn_beside"))
+
+    def test_a_drawn_detour_shares_the_current(self):
+        _, fault = self.done["drawn_detour"].result()
+        self.assertLess(fault.detail["length_high"], 7.5)
 
     def test_a_pad_halfway_leaves_only_the_longer_part(self):
         _, fault = self.done["halfway"].result()
@@ -219,6 +264,63 @@ class Measuring(unittest.TestCase):
                 self.assertGreaterEqual(ratio, 1.0)
                 if w >= 0.5:
                     self.assertLessEqual(ratio, 1.15)
+
+    def path_job(self, body, name, job="path"):
+        entry = base(self.dir, body, name=name)
+        return {"job": job, "pcb": entry.pcb, "net": "P", "source": ["J1.1"], "load": ["J2.1"],
+                "thick": {"F.Cu": 0.035, "B.Cu": 0.035}, "grid": plant.GRID}
+
+    def test_a_folded_track_is_never_read_too_low(self):
+        """The gap is narrower than a cell of the grid, level, upright and at an angle."""
+        jobs, lengths = [], []
+        for gap in (0.005, 0.05, 0.15):
+            for turn in (0, 90, 45):
+                for n, o in enumerate((0, 0.07, 0.15)):
+                    body, length = folded(10 + o, gap, turn)
+                    jobs.append(self.path_job(body, f"f{gap}-{turn}-{n}"))
+                    lengths.append(length)
+        for job, length, got in zip(jobs, lengths, copper_py(self.dir, jobs)):
+            with self.subTest(Path(job["pcb"]).parent.name):
+                ratio = got["ohms"] * plant.GRID_MARGIN / truth.track_ohms(length, 0.25, 0.035)
+                self.assertGreaterEqual(ratio, 1.0)
+
+    def test_the_copper_is_read_thinner_than_it_is(self):
+        """Without that, a bar a little wider than a whole number of samples can count one sample too many.
+
+        The grid starts at the edge of the pads, so these widths, in samples, fall just so on its lines.
+        """
+        widths = [k * plant.GRID / 16 for k in (9.2, 9.4, 11.2)]
+        jobs = [self.path_job(pad("J1", 0, 10) + pad("J2", 40, 10) + seg(0, 10, 40, 10, w), f"t{n}")
+                for n, w in enumerate(widths)]
+        for width, got in zip(widths, copper_py(self.dir, jobs)):
+            with self.subTest(width):
+                self.assertGreaterEqual(got["ohms"], truth.track_ohms(39, width, 0.035))
+
+    def test_drawn_copper_joins_like_a_track(self):
+        """Every kind of shape, from J1 to J2, also inside a footprint."""
+        shapes = {"line": drawn("line", [(0, 10), (40, 10)]),
+                  "arc": drawn("arc", [(0, 10), (20, 2), (40, 10)]),
+                  "rect": drawn("rect", [(0, 10), (40, 15)]),
+                  "filled": drawn("rect", [(0, 8), (40, 12)], 0, fill="yes"),
+                  "circle": drawn("circle", [(20, 10), (40, 10)]),
+                  "poly": drawn("poly", [(0, 9), (40, 9), (40, 11), (0, 11)], 0, fill="yes"),
+                  "curve": drawn("curve", [(0, 10), (10, 2), (30, 18), (40, 10)]),
+                  "footprint": drawn("line", [(0, 10), (40, 10)]).replace("(gr_line", '(footprint "t:t" (layer "F.Cu")'
+                               ' (at 0 0) (property "Reference" "X1") (fp_line', 1).rstrip() + ")\n"}
+        jobs = [self.path_job(ENDS + body, name, "joined") for name, body in shapes.items()]
+        jobs.append(self.path_job(ENDS + shapes["line"], "ohms"))
+        got = copper_py(self.dir, jobs)
+        for name, answer in zip(shapes, got):
+            with self.subTest(name):
+                self.assertTrue(answer["joined"])
+        self.assertGreaterEqual(got[-1]["ohms"] * plant.GRID_MARGIN, truth.track_ohms(39, 2, 0.035))
+        self.assertLessEqual(got[-1]["ohms"], truth.track_ohms(39, 2, 0.035) * 1.05)
+
+    def test_drawn_copper_that_cannot_be_measured(self):
+        """KiCad gives a dashed line's shape as if it were whole."""
+        with self.assertRaises(plant.Skip) as e:
+            self.measure(ENDS + drawn("line", [(0, 10), (40, 10)], style="dash"), "joined")
+        self.assertEqual(e.exception.code, "drawn_copper")
 
     def test_resistance_of_a_bar(self):
         bar = made.zone([(0, 8.5), (20, 8.5), (20, 11.5), (0, 11.5)])

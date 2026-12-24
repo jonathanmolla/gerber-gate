@@ -8,6 +8,7 @@ Units in and out are mm; layer names are the standard ones ("F.Cu").
 import json
 import math
 import os
+import re
 import sys
 
 import wx
@@ -56,6 +57,22 @@ def union(shapes):
 
 def ring(chain):
     return [(chain.CPoint(i).x, chain.CPoint(i).y) for i in range(chain.PointCount())]
+
+
+class Drawn(ValueError):
+    """Copper drawn on the net that cannot be measured."""
+    code = "drawn_copper"
+
+
+def whole_line(text, uuid):
+    """Whether the file says the outline of the shape with this id is drawn unbroken.
+
+    Read from the file, because KiCad's Python cannot tell, and gives a dashed line's shape as if it were whole.
+    """
+    at = text.find(f'(uuid "{uuid}")')
+    block = text[max(text.rfind("(gr_", 0, at), text.rfind("(fp_", 0, at), 0):at] if at >= 0 else ""
+    said = re.search(r"\(stroke\b.*?\(type (\w+)\)", block, re.S)
+    return bool(said) and said[1] in ("solid", "default")
 
 
 class Piece:
@@ -138,6 +155,16 @@ class Net:
                     on = [l for l in copper if p.IsOnLayer(l)]
                     self.items.append(Item(p, "pad", on, pad=f"{f.GetReference()}.{p.GetNumber()}",
                                            part=f.m_Uuid.AsString()))
+        drawn = [d for d in [*board.GetDrawings(), *(g for f in board.GetFootprints() for g in f.GraphicalItems())]
+                 if isinstance(d, pcbnew.PCB_SHAPE) and d.GetLayer() in copper and d.GetNetname() == name]
+        if drawn:
+            with open(board.GetFileName(), encoding="utf-8") as f:
+                text = f.read()
+        for d in drawn:
+            item = Item(d, "drawing", [d.GetLayer()])
+            if (d.GetWidth() > 0 and not whole_line(text, item.id)) or not item.shape(d.GetLayer()).OutlineCount():
+                raise Drawn(f"the net has a drawn shape on {self.names[d.GetLayer()]} that cannot be measured")
+            self.items.append(item)
         self.fills = {l: [] for l in copper}
         self.zones = []
         for z in board.Zones():
@@ -417,30 +444,6 @@ def chains(net, a, b):
 
 # ---- the whole way from source to load -----------------------------------------------------------
 
-def fill(polys, x0, y0, step, shape):
-    """The cells whose centres are inside the polygons."""
-    out = np.zeros(shape, bool)
-    edges = []
-    for i in range(polys.OutlineCount()):
-        rings = [ring(polys.Outline(i))] + [ring(polys.Hole(i, h)) for h in range(polys.HoleCount(i))]
-        for r in rings:
-            edges += [(*p, *q) for p, q in zip(r, r[1:] + r[:1])]
-    if not edges:
-        return out
-    e = np.array(edges, float)
-    ys = y0 + step * (np.arange(shape[0]) + 0.5)
-    rows = np.flatnonzero((ys >= e[:, [1, 3]].min()) & (ys <= e[:, [1, 3]].max()))
-    for row in rows:
-        y = ys[row]
-        hit = e[(e[:, 1] <= y) != (e[:, 3] <= y)]
-        xs = np.sort(hit[:, 0] + (y - hit[:, 1]) * (hit[:, 2] - hit[:, 0]) / (hit[:, 3] - hit[:, 1]))
-        for left, right in zip(xs[::2], xs[1::2]):
-            c0 = max(0, math.ceil((left - x0) / step - 0.5))
-            c1 = min(shape[1], math.floor((right - x0) / step - 0.5) + 1)
-            out[row, c0:c1] = True
-    return out
-
-
 def spans(polys, y0, pitch, rows):
     """Where the lines y = y0 + pitch * (row + 0.5) are inside the polygons: one (row, from, to) for each stretch."""
     edges = []
@@ -465,26 +468,59 @@ def each(first, last):
     return i, first[i] + np.arange(i.size) - np.repeat(np.cumsum(count) - count, count)
 
 
-def sides(polys, x0, y0, step, shape):
-    """The share of copper on each side between two neighbouring cells: (left and right, above and below).
+def groups(n, a, b):
+    """One number for each of n nodes, the same for all that the pairs (a, b) join: the smallest of them."""
+    group = np.arange(n)
+    while True:
+        low = np.minimum(group[a], group[b])
+        if (group[a] == low).all() and (group[b] == low).all():
+            return group
+        np.minimum.at(group, group[a], low)
+        np.minimum.at(group, group[b], low)
+        while (group != group[group]).any():
+            group = group[group]
 
-    It is never more than there is. The copper is first made thinner by half a sample on every edge, so a
-    whole number of samples can never add up to more than the true width.
+
+class Grid:
+    """One layer's copper on FINE sample lines through each row of cells, cut at the borders of the cells.
+
+    Every separate patch of copper in a cell is a node of its own, so a gap narrower than a cell stays a gap.
+    The copper is first made thinner by half a sample on every edge: a whole number of samples then never adds
+    up to more than the true width, and no two neighbouring lines see copper straight across a gap.
     """
-    rows, cols = shape
-    thin = pcbnew.SHAPE_POLY_SET(polys)
-    thin.Deflate(int(step / FINE / 2) + 1, pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, ERR)
-    x = np.zeros((rows, cols - 1))      # the upright side, sampled at FINE heights
-    r, left, right = spans(thin, y0, step / FINE, rows * FINE)
-    i, c = each(np.clip(np.ceil((left - x0) / step), 1, cols).astype(int),
-                np.clip(np.ceil((right - x0) / step), 1, cols).astype(int))
-    np.add.at(x, (r[i] // FINE, c - 1), 1 / FINE)
-    y = np.zeros((rows + 1, cols))      # the level side, measured exactly along it
-    r, left, right = spans(thin, y0 - step / 2, step, rows + 1)
-    i, c = each(np.clip(np.floor((left - x0) / step), 0, cols).astype(int),
-                np.clip(np.ceil((right - x0) / step), 0, cols).astype(int))
-    np.add.at(y, (r[i], c), (np.minimum(right[i], x0 + step * (c + 1)) - np.maximum(left[i], x0 + step * c)) / step)
-    return x, y[1:-1]
+
+    def __init__(self, polys, x0, y0, step, shape):
+        self.x0, self.y0, self.step, self.shape = x0, y0, step, shape
+        self.wide = (shape[1] + 1) * step      # to put all lines end to end, for searching
+        thin = pcbnew.SHAPE_POLY_SET(polys)
+        thin.Deflate(int(step / FINE / 2) + 1, pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, ERR)
+        line, left, right = spans(thin, y0, step / FINE, shape[0] * FINE)
+        i, col = each(np.clip(np.floor((left - x0) / step), 0, shape[1]).astype(int),
+                      np.clip(np.ceil((right - x0) / step), 0, shape[1]).astype(int))
+        line, left, right = line[i], np.maximum(left[i], x0 + step * col), np.minimum(right[i], x0 + step * (col + 1))
+        self.left, self.right = line * self.wide + (left - x0), line * self.wide + (right - x0)
+        cell = line * shape[1] + col
+        # the pieces on the next line in the same column
+        under = cell + shape[1]
+        up, down = each(np.searchsorted(cell, under, "left"), np.searchsorted(cell, under, "right"))
+        over = np.minimum(right[up], right[down]) - np.maximum(left[up], left[down])
+        up, down, over = up[over > 0], down[over > 0], over[over > 0]
+        same = line[up] // FINE == line[down] // FINE      # both in one cell
+        _, self.patch = np.unique(groups(line.size, up[same], down[same]), return_inverse=True)
+        self.count = int(self.patch.max()) + 1 if line.size else 0
+        # links: along a line across a border, and from the last line of a cell to the first of the next
+        along = np.flatnonzero(i[:-1] == i[1:])
+        self.i = self.patch[np.concatenate([along, up[~same]])]
+        self.j = self.patch[np.concatenate([along + 1, down[~same]])]
+        self.share = np.concatenate([np.full(along.size, 1 / FINE), over[~same] / step])
+
+    def under(self, polys):
+        """The patches that share copper with the polygons."""
+        line, left, right = spans(polys, self.y0, self.step / FINE, self.shape[0] * FINE)
+        end = self.shape[1] * self.step
+        left, right = (line * self.wide + np.clip(x - self.x0, 0, end) for x in (left, right))
+        _, found = each(np.searchsorted(self.right, left, "right"), np.searchsorted(self.left, right, "left"))
+        return np.unique(self.patch[found])
 
 
 def solve(n, i, j, g, one, zero):
@@ -523,7 +559,8 @@ def solve(n, i, j, g, one, zero):
 def path_ohms(net, a, b, thick, grid):
     """Resistance from the pads `a` to the pads `b` on a square grid; vias and pads are perfect joins.
 
-    Two cells conduct as much as the copper on the side they share, so a narrow track is never read as wider.
+    Two patches conduct as much as the copper they share on the border of their cells, so a narrow track is
+    never read as wider.
     """
     rho = 1.724e-05     # Ω·mm
     layers = list(net.names)
@@ -535,81 +572,34 @@ def path_ohms(net, a, b, thick, grid):
     shape = (int((y1 - y0) // step) + 1, int((x1 - x0) // step) + 1)
     if shape[0] * shape[1] * len(layers) > 20_000_000:
         raise ValueError("the net is too large for the grid")
-    share = [sides(c, x0, y0, step, shape) for c in copper]
-    cells = np.array([fill(c, x0, y0, step, shape) for c in copper])
-    for k, (x, y) in enumerate(share):      # also every cell that copper passes into or out of
-        cells[k][:, :-1] |= x > 0
-        cells[k][:, 1:] |= x > 0
-        cells[k][:-1] |= y > 0
-        cells[k][1:] |= y > 0
-    if cells.sum() > 2_000_000:
+    grids = [Grid(c, x0, y0, step, shape) for c in copper]
+    first = np.cumsum([0] + [g.count for g in grids])     # the number of each layer's first patch
+    if first[-1] > 2_000_000:
         raise ValueError("the net is too large for the grid")
-    index = np.arange(cells.size).reshape(cells.shape)
-    node = np.arange(cells.size + 2)        # two more: the source and the load
 
-    def find(x):
-        while node[x] != x:
-            node[x] = node[node[x]]
-            x = node[x]
-        return x
-
-    def cells_of(item):
-        found = []
-        for k, l in enumerate(layers):
-            if l not in item.layers:
-                continue
-            shape_ = item.shape(l)
-            inside = index[k][fill(shape_, x0, y0, step, shape) & cells[k]]
-            if not inside.size:     # smaller than a cell: the copper cell nearest to it
-                at = item.obj.GetPosition()
-                rows, cols = np.nonzero(cells[k])
-                if rows.size:
-                    d = (x0 + step * (cols + 0.5) - at.x) ** 2 + (y0 + step * (rows + 0.5) - at.y) ** 2
-                    if d.min() <= step ** 2:
-                        inside = index[k][rows[d.argmin()], cols[d.argmin()]][None]
-            found += inside.tolist()
-        return found
-
-    source, load = cells.size, cells.size + 1
+    source, load = first[-1], first[-1] + 1
     a_ids, b_ids = {p.id for p in net.pads(a)}, {p.id for p in net.pads(b)}
+    one_of, other = [], []      # the patches that pads and vias join
     for item in net.items:
-        if item.kind == "track":
+        if item.kind not in ("pad", "via"):
             continue
-        found = cells_of(item)
-        if item.id in a_ids:
-            found.append(source)
-        elif item.id in b_ids:
-            found.append(load)
-        plated = net.joins(item)
-        groups = [found] if plated or item.id in a_ids | b_ids else [[c for c in found if c // (shape[0] * shape[1]) == k]
-                                                                     for k in range(len(layers))]
-        for group in groups:
-            for c in group[1:]:
-                node[find(c)] = find(group[0])
-    roots = np.array([find(x) for x in range(node.size)])
-    i, j, g = [], [], []
-    for k, l in enumerate(layers):
-        conductance = thick.get(net.names[l], 0) / rho
-        for first, second, part in ((index[k][:, :-1], index[k][:, 1:], share[k][0]),
-                                    (index[k][:-1], index[k][1:], share[k][1])):
-            on = part > 0
-            if on.any():
-                i.append(roots[first[on]])
-                j.append(roots[second[on]])
-                g.append(conductance * part[on])
+        end = [source] if item.id in a_ids else [load] if item.id in b_ids else []
+        found = [first[k] + grids[k].under(item.shape(l)) for k, l in enumerate(layers) if l in item.layers]
+        for group in [np.concatenate(found + [end]).astype(int)] if end or net.joins(item) else found:
+            one_of.append(group[1:])
+            other.append(np.repeat(group[:1], max(group.size - 1, 0)))
+    roots = groups(first[-1] + 2, np.concatenate(one_of), np.concatenate(other))
+
+    i = roots[np.concatenate([first[k] + g.i for k, g in enumerate(grids)])]
+    j = roots[np.concatenate([first[k] + g.j for k, g in enumerate(grids)])]
+    g = np.concatenate([thick.get(net.names[l], 0) / rho * grid_.share for l, grid_ in zip(layers, grids)])
     one, zero = roots[source], roots[load]
-    if not i or one == zero:
-        raise ValueError("the grid does not show a way from source to load")
-    i, j, g = np.concatenate(i), np.concatenate(j), np.concatenate(g)
-    keep = i != j
-    i, j, g = i[keep], j[keep], g[keep]
+    keep = (i != j) & (g > 0)
+    pairs, at = np.unique(np.minimum(i, j)[keep] * roots.size + np.maximum(i, j)[keep], return_inverse=True)
+    i, j, g = pairs // roots.size, pairs % roots.size, np.bincount(at, g[keep], pairs.size)
     # only the copper the source can reach has a potential
-    for x, y in zip(i.tolist(), j.tolist()):
-        x, y = find(x), find(y)
-        if x != y:
-            node[x] = y
-    part = np.array([find(x) for x in range(node.size)])
-    if part[zero] != part[one]:
+    part = groups(roots.size, i, j)
+    if one == zero or not g.size or part[zero] != part[one]:
         raise ValueError("the grid does not show a way from source to load")
     on = part[i] == part[one]
     i, j, g = i[on], j[on], g[on]
@@ -653,7 +643,7 @@ if __name__ == "__main__":
         try:
             answer = run(job)
         except ValueError as e:
-            answer = {"error": str(e)}
+            answer = {"error": str(e), **({"code": e.code} if isinstance(e, Drawn) else {})}
         with open(sys.argv[2], "w", encoding="utf-8") as f:
             json.dump(answer, f)
     except BaseException:
