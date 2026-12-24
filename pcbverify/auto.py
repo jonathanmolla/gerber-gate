@@ -39,6 +39,7 @@ BATTERY_NET = r"(^|[/_+\-])(v?bat\w*|vbatt\w*|li-?ion|lipo)"
 
 SIGNAL = r"(vsync|hsync|xtal|(?<![a-z])(sda|scl|gpio|uart|reset|rst|_mux))|(_|\b)(sw|mux|en|sense|sns|flag|flt|pg|ok|good|det|int|sel|on)\d?$"      # endings of signals that carry a supply's name
 EFFICIENCY = 0.9          # a buck converter at full load, when its curve is not known; an estimate
+SWITCH_PIN = r"^v?(sw|lx|ph|phase)(_?\d{1,2}|_?[a-d]|_?node)?$"      # the pin a converter's coil hangs on; SWDIO is none
 PLUG_IN = r"\bCM[45]\b|COMPUTE ?MODULE|RASPBERRY|JETSON|SODIMM|M\.2|MINIPCIE"      # these get rid of their heat themselves
 
 
@@ -188,15 +189,17 @@ class Facts:
             if not self.fitted(r) or r[:1] in "RCLDJ":
                 continue
             i, o = self.pin(r, r"^(p?v_?in\w*|in\d?|vi|vcc_?in|vdd)$"), self.pin(r, r"^(v_?out\w*|out\d?|vo|vreg\w*)$")
-            sw = self.pin(r, r"^(sw\w*|lx\w*|ph(ase)?)$")
+            sw = self.pin(r, SWITCH_PIN)
             if sw and (kind == "switching" or self.pin(r, r"^(fb|vsns|vsense)\w*$")):
                 coil = next((q for p in self.by_net.get(sw[1], []) if p.ref[:1] == "L" for q in self.b.pads if q.ref == p.ref and q.net != sw[1]), None)
                 o, kind = ((sw[0], coil.net) if coil else o), "switching"
                 source = coil.name if coil else (f"{r}.{o[0]}" if o else None)
             else:
                 source = f"{r}.{o[0]}" if o else None
-            if kind is None and i and o and i[1] != o[1] and 3 <= len(self.pins(r)) <= 8 and self.pin(r, r"gnd|vss"):
-                kind = "linear"                            # a small part with an input, an output and ground
+            role = lambda p: self.b.info[r].get("roles", {}).get(p[0], "")
+            if kind is None and i and o and i[1] != o[1] and self.pin(r, r"gnd|vss") and self.pin(r, r"^(p?v_?in\w*|in\d?|vi)$") \
+                    and (role(o) == "power_out" or 3 <= len(self.pins(r)) <= 8 and (role(i), role(o)) != ("input", "output")):
+                kind = "linear"                            # a small part with an input, an output and ground, or one whose output is marked as power. One that calls its input VDD uses the power itself
             if kind == "charger":
                 o = o or self.pin(r, r"^v?bat\w*$")
                 source = f"{r}.{o[0]}" if o else None
