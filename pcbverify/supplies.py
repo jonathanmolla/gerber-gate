@@ -16,6 +16,8 @@ SUPPLY_PIN = r"v(cc|dd|bus|in|bat|sys|io|ref)\w*|p?v_?in\w*|avdd\w*|dvdd\w*|\+?\
 CONNECTOR = r"(J|P|X|CN|CON|USB|BT|BAT|TB|K)\d"
 INPUT = r"(^|[_/+.\-(])(v?in\d?|vbus|usb\w*|v?bat\w*|dc_?in|pwr_?in|power_?in|vraw|solar|ac)($|[_/+.\-)])"      # nets that bring power in
 OUTPUT = r"out|load|mot|servo|heat|fan|led|pump|valve"                                                        # and nets that take it away
+DRIVER_PIN = r"(vm|vmm|vmot|vbb|pvdd|pvcc|vpwr)(_?\w)?"    # where a driver takes the power for a motor or speaker, apart from its logic supply
+POWER_OUT = r"[a-d]?(v?out|o)_?([a-dupnvw]?\d?|\d[a-d])[+-]?|[12][ab]"      # and where it gives it: OUT1, AOUT2, OA1, OUTP, 1B
 GATE = r"(g|b|gate|base)\d?"
 
 
@@ -116,6 +118,20 @@ def converter(f, coil):
     return None
 
 
+def drivers(f):
+    """{net: (pad, chip, net it takes its power from)} for the power outputs of motor drivers and the like.
+
+    Only a chip that switches real current has a supply pin just for that, so an amplifier or logic chip is left out."""
+    out = {}
+    for ref in f.b.info:
+        if is_("U|IC|M|A", ref) and f.fitted(ref) and ref not in f.regs:
+            power = next((net for net, name in f.pins(ref).values() if net and net not in f.back and re.fullmatch(DRIVER_PIN, name, re.I)), None)
+            for n, (net, name) in f.pins(ref).items():
+                if power and net and net not in f.back | {power} and role(f, ref, n) != "input" and re.fullmatch(POWER_OUT, name, re.I):
+                    out.setdefault(net, (f"{ref}.{n}", ref, power))
+    return out
+
+
 def clues(f, net):
     """[(what points to a supply, points)] from the net alone, before asking where its current comes from."""
     ps, out = [p for p in f.by_net[net] if f.fitted(p.ref)], []
@@ -123,6 +139,8 @@ def clues(f, net):
     pin = lambda p: f.pins(p.ref).get(p.number, ("", ""))[1]
     if reg := next((r for r, x in f.regs.items() if x["out"] == net), None):
         add(f"output of {reg}", "output")
+    if net in f.drivers:
+        add(f"power output {f.drivers[net][0]} of a driver", "driver")
     named = f.named(net)
     if named:
         add({"name": "its name", "volts": "a voltage in its name", "signal": "but its name is that of a signal"}[named], named)
@@ -209,6 +227,7 @@ def find(f):
     """{net: {clues, sure, source, source_why, up, through}} of every supply, each after the one that feeds it.
 
     `up` is the supply it comes from and `through` the part in between."""
+    f.drivers = drivers(f)
     known = {x["sw"] for x in f.regs.values()} | {net for r in f.b.info if is_("U|IC", r) for net, name in f.pins(r).values() if re.fullmatch(SWITCH_PIN, name, re.I)}
     skip = lambda n: not n or n in f.back or n in known and not caps(f, n) or n.endswith("-") and n[:-1] + "+" in f.by_net and not caps(f, n)
     own = {n: clues(f, n) for n in f.by_net if not skip(n)}
@@ -264,6 +283,9 @@ def find(f):
     for r, x in f.regs.items():
         if x["out"] in own:
             first.setdefault(x["out"], (x["source"], f"output of {r}", None, None))
+    for n, (pad, ref, power) in f.drivers.items():
+        if n in own:
+            first.setdefault(n, (pad, f"output of {ref}, which passes on {power}", power if power in own else None, ref))
     for n in strong():
         made = next((p for p in f.by_net[n] if role(f, p.ref, p.number) == "power_out" and f.fitted(p.ref) and not re.match(CONNECTOR, p.ref)), None)
         p = socket(f, n)

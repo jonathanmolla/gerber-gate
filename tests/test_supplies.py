@@ -222,5 +222,23 @@ class Paths(unittest.TestCase):
         self.assertEqual({r["volts"] for r in facts(body("Screw_Terminal")).rails.values()}, {None})
 
 
+class Drivers(unittest.TestCase):
+    def body(self, power="VM", out="OUT1", role="output"):
+        return (two("J1", "in", "N1", "GND", y=2) + two("C1", "10uF", "N1", "GND", y=3) + part("U1", "chip", f"1 N1 {power} power_in", "2 GND GND", f"3 N2 {out} {role}", "4 N3 FAULT output", y=20)
+                + two("J2", "motor", "N2", "N4", y=30) + two("J3", "header", "N3", "GND", y=31))
+
+    def test_the_outputs_of_a_motor_driver(self):
+        for out in ("OUT1", "AOUT2", "OA1", "OUT_A", "1B", "OUTP"):
+            f = facts(self.body(out=out))
+            r = f.rails["N2"]
+            self.assertEqual((set(f.rails), r["source"], r["up"], r["through"]), ({"N1", "N2"}, "U1.3", "N1", "U1"), out)
+            self.assertIn("power output U1.3 of a driver", r["clues"])
+
+    def test_the_output_of_an_amplifier_is_a_signal(self):
+        self.assertNotIn("N2", facts(self.body(power="VDD")).rails)
+        self.assertNotIn("N2", facts(self.body(role="input")).rails)
+        self.assertNotIn("N2", facts(self.body(out="SO")).rails)
+
+
 if __name__ == "__main__":
     unittest.main()
