@@ -615,3 +615,38 @@ def drop_vias(ready, rail, strength, site=0):
               "before_sha256": hashlib.sha256(ready.text.encode("utf-8")).hexdigest()}
     refs = _refs(rail["source"] + rail["load"])
     return text, Fault(ready.base.id, "drop_vias", strength, rail["net"], refs, tuple(group["xy"]), detail)
+
+
+# ---- the way back --------------------------------------------------------------------------------------
+
+def _return_way(ready, rail):
+    """The ground the load returns on: its net and the pads on it."""
+    nets = _once(ready, (rail["net"], "grounds", tuple(rail["load"])),
+                 lambda: _ask(ready.cli, "grounds", _question(rail, ready.pcb)))["nets"]
+    if not nets:
+        raise Skip("no_ground_pad", "the load's part has no pad on a ground")
+    if len(nets) > 1:
+        raise Skip("parallel_path", f"the load's part is on {', '.join(nets)}, so the current has a parallel way back")
+    (net, pads), = nets.items()
+    if not pads["other"]:
+        raise Skip("no_ground_pad", f"no part that could take the current back has a pad on {net}")
+    return net, pads
+
+
+def neck_ground(ready, rail, strength):
+    """Cuts a ring around the load's ground pads and crosses it with one thin strip. `rail` is counted from 1."""
+    number, rail = rail, _rail(ready, rail)
+    net, pads = _return_way(ready, rail)
+    back = {**rail, "net": net, "source": pads["other"], "load": pads["inner"]}
+    _ask(ready.cli, "drawn", _question(back, ready.original))
+    _ask(ready.cli, "drawn", _question(rail, ready.original))     # a harmless drop counts the supply's way too
+
+    def whole(pcb):
+        if not pads["source"]:
+            raise Skip("no_resistance", "the source's part has no ground pad, so the way back has no known end")
+        return _whole_way(ready, rail, pcb) + _whole_way(ready, {**back, "source": pads["source"]}, pcb)
+
+    text, xy, detail = _across(ready, "neck_ground", number, back, strength, 0, back["load"], back["source"], whole,
+                               on_ground=True)
+    detail["assumes"] = "the load's current returns through the connector that feeds it"
+    return text, Fault(ready.base.id, "neck_ground", strength, net, _refs(rail["load"]), xy, detail)

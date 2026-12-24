@@ -35,6 +35,8 @@ TRIES = 6               # strips offered for one ring
 # the letters of the reference of parts that can pass a current from one net to another
 GROUNDS = ("GND", "PGND", "GNDPWR")
 PASSIVE = ("C", "R", "L", "FB")     # small parts that may lie inside a ring around a ground pad
+# a reference starting like this is a part that could carry the load's current back to the supply
+CARRIERS = ("J", "P", "CN", "X", "BT", "U", "IC", "Q", "D", "T", "K")
 PASSES = ("R", "L", "FB", "F", "D", "Q", "U", "IC", "JP", "SW", "K", "NT")
 PASSES_GROUND = ("R", "L", "FB", "JP", "NT")
 
@@ -786,6 +788,22 @@ def via_groups(net, a, b):
     return {"needs": True, "groups": out, "depth": net.board.GetDesignSettings().GetBoardThickness() / 1e6}
 
 
+def grounds(board, source, load):
+    """For each ground the load's parts have pads on: those pads, the pads that could take the current back, and
+    the ground pads of the source's parts."""
+    refs = [{p.split(".")[0] for p in names} for names in (source, load)]
+    pads = [(f.GetReference(), p.GetNumber(), p.GetNetname()) for f in board.GetFootprints() for p in f.Pads()
+            if ground(p.GetNetname())]
+
+    def named(net, wanted):
+        return sorted({f"{ref}.{number}" for ref, number, n in pads if n == net and wanted(ref)})
+
+    return {"nets": {net: {"inner": named(net, lambda ref: ref in refs[1]),
+                           "other": named(net, lambda ref: ref not in refs[1] and ref.upper().startswith(CARRIERS)),
+                           "source": named(net, lambda ref: ref in refs[0] - refs[1])}
+                     for net in sorted({n for ref, _, n in pads if ref in refs[1]})}}
+
+
 def cut(net, inner, other, r, band, on_ground=False):
     """A band without the net's copper around the pads `inner`: what to change, and which pads it took inside."""
     pads = [i for i in net.items if i.kind == "pad"]
@@ -1038,6 +1056,8 @@ def route(net, inner, other, taken, r, band, tries, clear, edge):
 
 def run(job):
     board = pcbnew.LoadBoard(job["pcb"])
+    if job["job"] == "grounds":
+        return grounds(board, job["source"], job["load"])
     net = Net(board, job["net"])
     a, b = job["source"], job["load"]
     what = job["job"]
