@@ -37,7 +37,7 @@ CHARGER = r"MCP738\w+|TP40\w+|BQ2\w+|LTC40\w+|IP53\w+"
 BATTERY_NET = r"(^|[/_+\-])(v?bat\w*|vbatt\w*|li-?ion|lipo)"
 
 
-SIGNAL = r"(vsync|hsync|xtal|(?<![a-z])(sda|scl|gpio|uart|reset|rst|_mux))|(_|\b)(sw|mux|en|sense|sns|flag|flt|pg|ok|good|det|int|sel|on)\d?$"      # endings of signals that carry a supply's name
+SIGNAL = r"(vsync|hsync|xtal|(?<![a-z])(sda|scl|gpio|uart|reset|rst|_mux))|(_|\b)(sw|mux|en|sense|sns|flag|flt|pg|ok|good|det|int|sel|on|pwm)\d?$"      # endings of signals that carry a supply's name
 EFFICIENCY = 0.9          # a buck converter at full load, when its curve is not known; an estimate
 PLUG_IN = r"\bCM[45]\b|COMPUTE ?MODULE|RASPBERRY|JETSON|SODIMM|M\.2|MINIPCIE"      # these get rid of their heat themselves
 

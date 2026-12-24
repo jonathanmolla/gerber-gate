@@ -135,6 +135,18 @@ class Clues(unittest.TestCase):
         enable = "".join(part(f"U{k}", "gate", "1 VBUS_EN EN input", "2 GND GND", "3 +3V3 VDD", y=22 + k) for k in (6, 7)) + two("C6", "1nF", "VBUS_EN", "GND", y=31)
         self.assertEqual(set(facts(reset, enable).rails), {"+3V3"})
 
+    def test_a_pin_that_only_measures_a_supply_is_no_supply_pin(self):
+        body = lambda name, role="": two("J1", "in", "+5V", "GND", y=2) + two("R1", "470", "+5V", "NA", y=3) + two("C1", "1nF", "NA", "GND", y=4) + part("U1", "chip", f"1 NA {name} {role}", "2 GND GND", "3 +5V VDD", y=20)
+        self.assertEqual(set(facts(body("VBUS", "input")).rails), {"+5V"})                      # its role says that it takes a signal
+        self.assertEqual(set(facts(body("VBUS_SENSE")).rails), {"+5V"})                         # and here its name does
+        self.assertEqual(set(facts(body("VBUS", "power_in")).rails), {"+5V", "NA"})
+        self.assertEqual(set(facts(two("J1", "in", "+5V", "GND", y=2), two("C1", "1nF", "12V_PWM", "GND", y=4), two("R1", "1k", "12V_PWM", "N1", y=5)).rails), {"+5V"})
+
+    def test_pin_names_with_a_lowered_part(self):
+        """KiCad writes V with a small CC under the line as V_{CC}."""
+        self.assertEqual(set(facts(*(p.replace("VDD", "V_{CCA}").replace("VCC", "V_{IN}") for p in self.CHIPS)).rails), {"NA"})
+        self.assertEqual(load(board(part("U1", "x", "1 A V_{IN}", "2 B ~{RST}", "3 C C_{1}"))).info["U1"]["pins"], {"1": ("A", "V_IN"), "2": ("B", "~{RST}"), "3": ("C", "C_1")})
+
     def test_a_chips_own_capacitor_pin_is_no_supply(self):
         """Current that never leaves the chip needs no copper across the board."""
         core = part("U1", "chip", "1 CORE VDDCORE power_out", "2 GND GND", "3 CORE VDDCORE power_in") + two("C1", "2.2uF", "CORE", "GND", y=14)
@@ -211,6 +223,15 @@ class Paths(unittest.TestCase):
         self.assertEqual(facts(body("+5V")).rails["VCC"]["source"], "R1.2")
         f = facts(body("N4"))                                                                   # a snubber
         self.assertEqual((f.rails["VCC"]["source"], f.rails["VCC"]["source_why"]), (None, "no source was recognised"))
+
+    def test_a_button_is_no_source(self):
+        f = facts(two("SW1", "x", "N4", "VCC") + part("U1", "chip", "1 VCC VCC", "2 GND GND", y=20))
+        self.assertIsNone(f.rails["VCC"]["source"])
+
+    def test_a_guessed_source_does_not_lead_back_to_the_same_supply(self):
+        """Something unknown makes N4, and the ferrite passes it on to the chip, not the other way round."""
+        f = facts(part("TR1", "x", "1 N8", "2 GND", "3 N4", "4 N9") + two("C1", "1uF", "N4", "GND", y=3) + two("FB1", "600R", "N4", "NA", y=4) + two("C2", "1uF", "NA", "GND", y=5) + part("U1", "chip", "1 NA VCC", "2 GND GND", y=20))
+        self.assertEqual({n: (r["source"], r["up"]) for n, r in f.rails.items()}, {"N4": (None, None), "NA": ("FB1.2", "N4")})
 
     def test_the_voltage_goes_along(self):
         f = facts(switched().replace('"VIN"', '"+12V"'))
@@ -299,6 +320,10 @@ class Loads(unittest.TestCase):
 
     def test_an_oscillator_is_no_connector(self):
         f = facts(buck(), part("X1", "TCXO 25MHz", "1 +5V VDD", "2 GND GND", "3 CLK OUT", y=40, lib="Oscillator:X"))
+        self.assertEqual(set(f.rails["+5V"]["loads"]), {"J2"})
+
+    def test_a_relay_is_no_connector(self):
+        f = facts(buck(), two("K1", "G5V-1", "+5V", "N7", y=40))
         self.assertEqual(set(f.rails["+5V"]["loads"]), {"J2"})
 
 

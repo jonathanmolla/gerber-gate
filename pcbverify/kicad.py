@@ -248,7 +248,7 @@ def read_board(path):
         body = drawn(".Fab", ".CrtYd") or drawn(".SilkS")
         body = [(fx + x, fy + y) for x, y in (rot(x, y, fa) for x, y in body)]
         b.info[ref] = {"lib": str(f[1]), "props": props, "dnp": dnp or props.get("Value", "").strip().upper() in ("DNP", "DNF", "NM") or bool(re.search(r"(?i)\((dnp|dnf|do not (populate|fit|place))\)", props.get("Value", ""))), "at": (fx, fy), "side": side, "body": body,
-                       "pins": {p[1]: (net(p), re.sub(rf"_{re.escape(p[1])}$", "", p.value("pinfunction", "") or "") if p[1] else "") for p in f.all("pad") if isinstance(p[1], str)},
+                       "pins": {p[1]: (net(p), re.sub(r"_\{([^{}]*)\}", r"_\1", re.sub(rf"_{re.escape(p[1])}$", "", p.value("pinfunction", "") or "")) if p[1] else "") for p in f.all("pad") if isinstance(p[1], str)},
                        "roles": {p[1]: (p.value("pintype", "") or "").split("+")[0] for p in f.all("pad") if isinstance(p[1], str)}}
         for p in f.all("pad"):
             ls = _layers(p, copper)

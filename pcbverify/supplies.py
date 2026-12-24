@@ -12,8 +12,8 @@ ENOUGH, SURE = 2.0, 4.0
 SENSE = 0.5               # ohm: at 1 A a larger resistor loses more than half a volt, so it does not sit in a supply
 LEAST_COIL = 1e-7         # H: converters use larger coils; smaller ones match antennas
 SWITCH_PIN = r"v?(sw|lx|ph|phase)(_?\d{1,2}|_?[a-d]|_?node)?"      # the pin a converter's coil hangs on; SWDIO is none
-SUPPLY_PIN = r"v(cc|dd|bus|in|bat|sys|io|ref)\w*|p?v_?in\w*|avdd\w*|dvdd\w*|\+?\d+v\d*|vs|v\+"
-CONNECTOR = "J|P|X|CN|CON|USB|BT|BAT|TB|K"
+SUPPLY_PIN = r"v_?(cc|dd|bus|in|bat|sys|io|ref)\w*|p?v_?in\w*|avdd\w*|dvdd\w*|\+?\d+v\d*|vs|v\+"
+CONNECTOR = "J|P|X|CN|CON|USB|BT|BAT|TB"      # K is a relay
 INPUT = r"(^|[_/+.\-(])(v?in\d?|vbus|usb\w*|v?bat\w*|dc_?in|pwr_?in|power_?in|vraw|solar|ac)($|[_/+.\-)])"      # nets that bring power in
 OUTPUT = r"out|load|mot|servo|heat|fan|led|pump|valve"                                                        # and nets that take it away
 DRIVER_PIN = r"(vm|vmm|vmot|vbb|pvdd|pvcc|vpwr)(_?\w)?"    # where a driver takes the power for a motor or speaker, apart from its logic supply
@@ -33,6 +33,12 @@ def connector(f, ref):
 def role(f, ref, pin):
     """What KiCad's library says the pin does, or nothing: older boards and Altium files do not have it."""
     return f.b.info[ref].get("roles", {}).get(pin, "")
+
+
+def takes_power(f, ref, pin):
+    """Whether a pin is one a part takes its power from. Its role decides if KiCad's library gives one: a pin called VBUS that is a plain input only measures it."""
+    name, kind = f.pins(ref).get(pin, ("", ""))[1], role(f, ref, pin)
+    return kind == "power_in" or kind in ("", "passive", "unspecified", "power_out") and bool(re.fullmatch(f"{SUPPLY_PIN}|{DRIVER_PIN}", name, re.I)) and f.named(name) != "signal"
 
 
 def nets_of(f, ref):
@@ -86,7 +92,7 @@ def diode(f, ref):
 def feeds_chip(f, ref, but):
     """The pad where a chip takes its power: a supply pin by role or name, or the only net with capacitors that is left."""
     held = {net: name for net, name in f.pins(ref).values() if net and net not in f.back | but and caps(f, net)}
-    named = [net for n, (net, name) in f.pins(ref).items() if net in held and (role(f, ref, n) == "power_in" or re.fullmatch(SUPPLY_PIN, name, re.I))]
+    named = [net for n, (net, _) in f.pins(ref).items() if net in held and takes_power(f, ref, n)]
     return pad_on(f, ref, (named or list(held))[0]) if named or len(held) == 1 else None
 
 
@@ -154,7 +160,7 @@ def clues(f, net):
     made = [p for p in ps if role(f, p.ref, p.number) == "power_out" and not connector(f, p.ref)]
     if made and not reg:
         add(f"{made[0].name} is marked as a power output", "power out")
-    users = list(dict.fromkeys(p.ref for p in ps if p not in made and (role(f, p.ref, p.number) == "power_in" or re.fullmatch(f"{SUPPLY_PIN}|{DRIVER_PIN}", pin(p), re.I))))
+    users = list(dict.fromkeys(p.ref for p in ps if p not in made and takes_power(f, p.ref, p.number)))
     if users:
         add(f"supply pins of {', '.join(users[:3])}" + (f" and {len(users) - 3} more" if len(users) > 3 else ""), "pins")
     if n := len(caps(f, net)):
@@ -174,21 +180,21 @@ def socket(f, net):
     return max((p for p in f.by_net[net] if connector(f, p.ref) and f.fitted(p.ref)), key=lambda p: (looks(p), max(map(area, p.polys), default=0)), default=None)
 
 
-def feeder(f, net, supplies):
-    """(pad, why) of the part that probably feeds a net when nothing better was found."""
+def feeder(f, net, supplies, but):
+    """(pad, why, part) that probably feeds a net when nothing better was found. The part is given if it is in series with what comes before."""
     ps = [p for p in f.by_net[net] if f.fitted(p.ref)]
     for p in ps:
         if not connector(f, p.ref) and re.fullmatch(r"(v|sys|p)?_?out\w*|vo|vsys|d\d?", f.pins(p.ref).get(p.number, ("", ""))[1], re.I) and channel(f, p.ref) is None:
-            return p.name, f"output pin of {p.ref}"
+            return p.name, f"output pin of {p.ref}", None
     def rank(p):
         other = nets_of(f, p.ref) - {net} - f.back
         return not other & supplies, is_("R", p.ref), value(f.b.parts.get(p.ref, ""))[1] or 0      # from another supply if there is one, and else through the smallest resistor
-    c = [p for p in ps if is_("D|F|FB|Q|SW|L|R|JP", p.ref) and (x := nets_of(f, p.ref) - {net} - f.back) and (x & supplies or not is_("R", p.ref)) and (not (d := diode(f, p.ref)) or d[1] == net)]
+    c = [p for p in ps if is_("D|F|FB|Q|SW|L|R|JP", p.ref) and (x := nets_of(f, p.ref) - {net} - f.back) and p.ref not in but and (x & supplies or not is_("R|SW", p.ref)) and (not (d := diode(f, p.ref)) or d[1] == net)]
     if c:
         best = min(c, key=rank)
-        return best.name, f"{best.ref}, probably the part that feeds it"
+        return best.name, f"{best.ref}, probably the part that feeds it", None if is_("R", best.ref) else best.ref
     p = socket(f, net)
-    return (p.name, f"connector {p.ref}") if p else (None, "no source was recognised")
+    return (p.name, f"connector {p.ref}", None) if p else (None, "no source was recognised", None)
 
 
 def always_on(f, ref):
@@ -292,6 +298,15 @@ def find(f):
                     came[a] = ref, m
                     todo.append(a)
 
+    def guess(n, but=()):
+        """The part that probably feeds n, and behind it the net that is fed in turn, for as far as that goes."""
+        pad, why, ref = feeder(f, n, rest - {n}, but)
+        first[n] = pad, why, None, None
+        back = next((m for r, m, _ in before.get(n, []) if r == ref and m in own and m not in first), None)
+        if back:
+            guess(back, {*but, ref})
+            passes(back, ref, n)
+
     for r, x in f.regs.items():
         if x["out"] in own:
             first.setdefault(x["out"], (x["source"], f"output of {r}", None, None))
@@ -319,7 +334,7 @@ def find(f):
     rest = set(strong()) | set(first)
     for n in strong():
         if n not in first:
-            first[n] = *feeder(f, n, rest - {n}), None, None
+            guess(n)
             spread()
 
     after, out = {}, {}
