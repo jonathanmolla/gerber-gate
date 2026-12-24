@@ -14,7 +14,7 @@ from pathlib import Path
 import boards as made
 import test_bench_plant as t
 from bench import plant, truth
-from test_bench_plant import CLI, ENDS, ROOT, STRAIGHT, base, needs_kicad, pad, seg, uid, via
+from test_bench_plant import CLI, ENDS, ROOT, STRAIGHT, base, needs_kicad, pad, pour, seg, uid, via
 
 
 def setUpModule():
@@ -91,6 +91,38 @@ def copper_py(folder, jobs):
     subprocess.run([sys.executable, "-B", "-c", code, str(question), str(answer)], cwd=ROOT, check=True, timeout=90,
                    stdin=subprocess.DEVNULL, capture_output=True, env={**os.environ, "OPENBLAS_NUM_THREADS": "2"})
     return json.loads(answer.read_text(encoding="utf-8"))
+
+
+def words(layer="F.Cu", at=(20, 10)):
+    """Copper letters, which KiCad lets have no net."""
+    return (f'(gr_text "________" (at {at[0]} {at[1]}) (layer "{layer}") (uuid "{uid("t", layer, at)}")'
+            ' (effects (font (size 1 1) (thickness 0.4))))\n')
+
+
+FONT = "(effects (font (size 1 1) (thickness 0.2)))"
+
+
+def other_copper(kind, y=10):
+    """Copper on F.Cu that is not a track, a pad, a pour or a line: from x = 10 to x = 30 around the height y."""
+    if kind == "text":
+        return words(at=(20, y))
+    if kind == "text_box":
+        return (f'(gr_text_box "a" (start 10 {y - 1}) (end 30 {y + 1}) (margins 0.5 0.5 0.5 0.5) (layer "F.Cu")'
+                f' (uuid "{uid(kind, y)}") {FONT} (border yes) (stroke (width 0.2) (type solid)))\n')
+    if kind == "dimension":
+        return (f'(dimension (type aligned) (layer "F.Cu") (uuid "{uid(kind, y)}") (pts (xy 10 {y}) (xy 30 {y})) (height 0.5)'
+                ' (format (units 3) (units_format 1) (precision 4)) (style (thickness 0.2) (arrow_length 1.27)'
+                ' (text_position_mode 0) (extension_height 0.58) (extension_offset 0.5))'
+                f' (gr_text "20" (at 20 {y}) (layer "F.Cu") (uuid "{uid(kind, y, "n")}") {FONT}))\n')
+    if kind == "table":
+        return (f'(table (column_count 1) (uuid "{uid(kind, y)}") (layer "F.Cu")'
+                ' (border (external yes) (header yes) (stroke (width 0.2) (type solid)))'
+                ' (separators (rows yes) (cols yes) (stroke (width 0.2) (type solid))) (column_widths 20) (row_heights 2)'
+                f' (cells (table_cell "a" (start 10 {y - 1}) (end 30 {y + 1}) (margins 0.5 0.5 0.5 0.5) (span 1 1)'
+                f' (layer "F.Cu") (uuid "{uid(kind, y, "c")}") {FONT})))\n')
+    if kind == "field":
+        return (f'(footprint "t:t" (layer "F.Cu") (uuid "{uid(kind, y)}") (at 20 {y}) (property "Reference" "X1" (at 0 0)'
+                f' (layer "F.Cu") (uuid "{uid(kind, y, "r")}") {FONT}))\n')
 
 
 @needs_kicad
@@ -237,6 +269,45 @@ class Measuring(unittest.TestCase):
     def test_drawn_copper_without_a_net_elsewhere_is_ignored(self):
         away = drawn("line", [(10, 14), (30, 14)], 0.5, net="") + drawn("line", [(10, 10), (30, 10)], net="", layer="B.Cu")
         self.assertTrue(self.measure(ENDS + seg(0, 10, 40, 10) + away, "joined")["joined"])
+
+    def codes(self, bodies):
+        """The code that reading the net gives on each board: None when it reads."""
+        jobs = [self.path_job(body, name, "drawn") for name, body in bodies.items()]
+        code = ("import sys, json, os; sys.path.insert(0, 'bench'); import copper\n"
+                "def one(j):\n"
+                "    try:\n        copper.run(j)\n"
+                "    except copper.Drawn as e:\n        return e.code\n"
+                "out = [one(j) for j in json.load(open(sys.argv[1], encoding='utf-8'))]\n"
+                "open(sys.argv[2], 'w', encoding='utf-8').write(json.dumps(out)); os._exit(0)\n")
+        question, answer = self.dir / "jobs.json", self.dir / "answers.json"
+        question.write_text(json.dumps(jobs), encoding="utf-8")
+        subprocess.run([sys.executable, "-B", "-c", code, str(question), str(answer)], cwd=ROOT, check=True, timeout=90,
+                       stdin=subprocess.DEVNULL, capture_output=True)
+        return dict(zip(bodies, json.loads(answer.read_text(encoding="utf-8"))))
+
+    def test_text_and_the_like_that_touch_the_supply(self):
+        """None can be measured, and any could be a way round or make the strip wider."""
+        kinds = ("text", "text_box", "dimension", "table", "field")
+        main = ENDS + seg(0, 10, 40, 10)
+        got = self.codes({**{k: main + other_copper(k) for k in kinds},
+                          **{f"far_{k}": main + other_copper(k, 16) for k in kinds}})
+        self.assertEqual(got, {**dict.fromkeys(kinds, "drawn_copper"), **{f"far_{k}": None for k in kinds}})
+
+    def test_a_hatched_shape(self):
+        """KiCad gives its shape as if it were solid."""
+        got = self.codes({"hatched": ENDS + drawn("rect", [(0, 8), (40, 12)], 0.2, fill="hatch"),
+                          "solid": ENDS + drawn("rect", [(0, 8), (40, 12)], 0.2, fill="yes")})
+        self.assertEqual(got, {"hatched": "drawn_copper", "solid": None})
+
+    def test_a_pour_inside_a_footprint(self):
+        """Only the board's own pours are collected."""
+        inside = f'(footprint "t:t" (layer "F.Cu") (uuid "{uid("fz")}") (at 0 0) (property "Reference" "X1") {pour(5, 9, 35, 11)})\n'
+        self.assertEqual(self.codes({"inside": ENDS + seg(0, 10, 40, 10) + inside}), {"inside": "drawn_copper"})
+
+    def test_a_drawing_that_touches_two_nets(self):
+        """KiCad gives it neither net, so only its shape shows that it touches the supply."""
+        body = ENDS + seg(0, 10, 40, 10) + pad("J3", 20, 14, 2, 2, net="Q") + drawn("line", [(20, 10), (20, 14)], 0.5, net="")
+        self.assertEqual(self.codes({"two": body}), {"two": "drawn_copper"})
 
     def test_resistance_of_a_bar(self):
         bar = made.zone([(0, 8.5), (20, 8.5), (20, 11.5), (0, 11.5)])

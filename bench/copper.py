@@ -47,6 +47,19 @@ def outline_of(item, layer):
     return s
 
 
+def polygon(points):
+    s = pcbnew.SHAPE_POLY_SET()
+    s.NewOutline()
+    for x, y in points:
+        s.Append(int(x), int(y))
+    return s
+
+
+def box(b):
+    x0, y0, x1, y1 = b.GetLeft(), b.GetTop(), b.GetRight(), b.GetBottom()
+    return polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+
+
 def union(shapes):
     s = pcbnew.SHAPE_POLY_SET()
     for shape in shapes:
@@ -159,8 +172,11 @@ class Net:
                     on = [l for l in copper if p.IsOnLayer(l)]
                     self.items.append(Item(p, "pad", on, pad=f"{f.GetReference()}.{p.GetNumber()}",
                                            part=f.m_Uuid.AsString()))
-        shapes = [d for d in [*board.GetDrawings(), *(g for f in board.GetFootprints() for g in f.GraphicalItems())]
-                  if isinstance(d, pcbnew.PCB_SHAPE) and d.GetLayer() in copper]
+        drawings = [*board.GetDrawings(), *(g for f in board.GetFootprints() for g in [*f.GraphicalItems(), *f.GetFields()])]
+        drawings = [d for d in drawings if d.GetLayer() in copper]
+        shapes = [d for d in drawings if type(d) is pcbnew.PCB_SHAPE]
+        # text, text boxes, dimensions, tables and fields: copper that is only checked for touching the net
+        others = [d for d in drawings if type(d) is not pcbnew.PCB_SHAPE and (not hasattr(d, "IsVisible") or d.IsVisible())]
         if shapes:
             with open(board.GetFileName(), encoding="utf-8") as f:
                 text = f.read()
@@ -173,7 +189,7 @@ class Net:
             item = Item(d, "drawing", [d.GetLayer()])
             if item.id in ids:
                 raise Drawn(f"copper drawn without a net on {self.names[d.GetLayer()]} touches the net")
-            if (d.GetWidth() > 0 and not whole_line(text, item.id)) or not item.shape(d.GetLayer()).OutlineCount():
+            if d.IsHatchedFill() or (d.GetWidth() > 0 and not whole_line(text, item.id)) or not item.shape(d.GetLayer()).OutlineCount():
                 raise Drawn(f"the net has a drawn shape on {self.names[d.GetLayer()]} that cannot be measured")
             self.items.append(item)
         self.fills = {l: [] for l in copper}
@@ -186,19 +202,27 @@ class Net:
                     filled = z.GetFilledPolysList(l)
                     self.zones.append(filled)       # the polygons live as long as this does
                     self.fills[l].append(filled)
+        for f in board.GetFootprints():
+            if any(not z.GetIsRuleArea() and z.GetNetname() == name for z in f.Zones()):
+                raise Drawn(f"{f.GetReference()} has a pour of the net of its own, which is not measured")
         self.cache = {}
         here = {}       # copper drawn without a net may be a way round, if it touches this one
+        def touches(shape, l):
+            if l not in here:
+                here[l] = self.copper(l)
+            both = pcbnew.SHAPE_POLY_SET(shape)
+            both.Inflate(nm(TOUCH), pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, ERR)
+            both.BooleanIntersection(here[l])
+            return both.OutlineCount()
+
         for d in unnamed:
             if d.GetNetname():
                 continue        # another net's
-            l = d.GetLayer()
-            if l not in here:
-                here[l] = self.copper(l)
-            both = outline_of(d, l)
-            both.Inflate(nm(TOUCH), pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, ERR)
-            both.BooleanIntersection(here[l])
-            if both.OutlineCount():
-                raise Drawn(f"copper drawn without a net on {self.names[l]} touches the net")
+            if touches(outline_of(d, d.GetLayer()), d.GetLayer()):
+                raise Drawn(f"copper drawn without a net on {self.names[d.GetLayer()]} touches the net")
+        for d in others:
+            if touches(box(d.GetBoundingBox()), d.GetLayer()):     # more than its copper, so never too little
+                raise Drawn(f"copper text or a dimension on {self.names[d.GetLayer()]} touches the net")
 
     def joins(self, item):
         return item.kind == "via" or item.kind == "pad" and item.obj.GetAttribute() == pcbnew.PAD_ATTRIB_PTH
