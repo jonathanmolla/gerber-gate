@@ -62,6 +62,17 @@ With this few cases, one extra catch is a hint and not proof. Reports give count
 - An independent tester only for labels and scores.
 - Ranking model: not before the simple fixes stop helping. About 36 cases are too few to train a model and test it fairly.
 
+## Part information is required for a power verdict
+
+The owner decided this on December 23, 2026.
+
+- **What is required:** a value for every resistor, and a part number for every chip, transistor, fuse and coil on a supply's path. It may come from the board file, a BOM or typing.
+- **How it is asked for:** the app reads the board file first, then lists only what is missing. A BOM fills it in one go.
+- **Without it:** that supply gets no pass or fail, and the app names the parts it needs. All other checks still run.
+- **What it is for:** the most current the circuit can deliver, from sense and limit resistors, fuse and coil ratings and the regulator's limit. That is compared with what the copper can carry.
+- **What it can't give:** the exact current of a chip (its software decides) or of something plugged in. If nothing on the board limits the current, the app asks for that one number.
+- **Needs building:** datasheet figures for many more parts. Only 15 chips or chip families are built in now.
+
 ## Order
 
 Changed December 23, 11 PM, after [reading how the paid tools work](2026-12-23-paid-tools-study.md). They ask the user for supplies and currents. We work them out.
