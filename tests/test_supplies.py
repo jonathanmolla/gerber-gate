@@ -233,6 +233,14 @@ class Paths(unittest.TestCase):
         f = facts(part("TR1", "x", "1 N8", "2 GND", "3 N4", "4 N9") + two("C1", "1uF", "N4", "GND", y=3) + two("FB1", "600R", "N4", "NA", y=4) + two("C2", "1uF", "NA", "GND", y=5) + part("U1", "chip", "1 NA VCC", "2 GND GND", y=20))
         self.assertEqual({n: (r["source"], r["up"]) for n, r in f.rails.items()}, {"N4": (None, None), "NA": ("FB1.2", "N4")})
 
+    def test_a_guess_stops_at_a_net_that_switches(self):
+        """Behind the diode of a charge pump or a transformer the voltage goes up and down, so nothing there ends in ground."""
+        pump = part("D6", "BAT54", "1 N4 K", "2 N3 A") + two("C5", "1uF", "N4", "N9", y=3) + part("D10", "BAT54", "1 NA K", "2 N4 A", y=4)
+        for way in (pump, two("L1", "10uH", "N4", "NA") + part("U7", "x", "1 N4 A1", "2 GND GND", y=30)):
+            f = facts(way + two("C2", "1uF", "NA", "GND", y=5) + part("U1", "chip", "1 NA VCC", "2 GND GND", y=20))
+            self.assertEqual((set(f.rails), f.rails["NA"]["up"]), ({"NA"}, None))
+            self.assertIn(f.rails["NA"]["source"], ("D10.1", "L1.2"))
+
     def test_the_voltage_goes_along(self):
         f = facts(switched().replace('"VIN"', '"+12V"'))
         self.assertEqual({(n, r["volts"]) for n, r in f.rails.items()}, {(n, 12.0) for n in ("+12V", "N1", "VCC", "N2", "N3")})

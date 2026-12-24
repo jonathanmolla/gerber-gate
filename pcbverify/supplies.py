@@ -303,7 +303,7 @@ def find(f):
         pad, why, ref = feeder(f, n, rest - {n}, but)
         first[n] = pad, why, None, None
         back = next((m for r, m, _ in before.get(n, []) if r == ref and m in own and m not in first), None)
-        if back:
+        if back and (caps(f, back) or not is_("L", ref) and not diode(f, ref)):      # behind a coil or diode a net without capacitors switches, and is no supply
             guess(back, {*but, ref})
             passes(back, ref, n)
 
