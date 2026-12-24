@@ -735,6 +735,57 @@ class Refused(ValueError):
         self.code = code
 
 
+def leading_round(sides, on_ground=False):
+    """The other nets that parts join on both sides of a gap: together they may lead the current round it.
+
+    `sides` says of each pad which side of the gap it is on.
+    """
+    passes, found = PASSES_GROUND if on_ground else PASSES, {}
+    for p, side in sides:
+        if letters(p.ref) in passes:
+            for other_net in p.links:
+                if on_ground or not ground(other_net):
+                    found.setdefault(other_net, set()).add(side)
+    return sorted(n for n, both in found.items() if len(both) == 2)
+
+
+def via_groups(net, a, b):
+    """Groups of vias that join the same two pieces of copper and that the current cannot do without.
+
+    Each group keeps the via nearest its middle. `bridged` names what may be another way once the rest are gone too.
+    """
+    vias = sorted((i for i in net.items if i.kind == "via"), key=lambda i: i.id)
+    every = frozenset(v.id for v in vias)
+    if not vias or net.joined(a, b, without=every):
+        return {"needs": False, "groups": []}
+    find, touched = net.linked(without=every)
+    by = {}
+    for v in vias:
+        pair = frozenset(find(n) for n in touched(v))
+        if len(pair) == 2:
+            by.setdefault(pair, []).append(v)
+    out = []
+    for group in sorted((g for g in by.values() if len(g) > 1), key=lambda g: g[0].id):
+        ids = {v.id for v in group}
+        if net.joined(a, b, without=ids):
+            continue
+        at = {v.id: xy(v.obj.GetPosition()) for v in group}
+        middle = [sum(p[k] for p in at.values()) / len(at) for k in (0, 1)]
+        keep = min(group, key=lambda v: (round(math.dist(at[v.id], middle)), v.id))
+        find, touched = net.linked(without=ids)
+        ends = [{find(n) for p in net.pads(names) for n in touched(p)} for names in (a, b)]
+        sides = [(p, k) for p in net.items if p.kind == "pad" for k in (0, 1) if ends[k] & {find(n) for n in touched(p)}]
+        parts = {}
+        for p, side in sides:
+            parts.setdefault(p.part, (p.ref, set()))[1].add(side)
+        bridged_ = sorted(ref for ref, both in parts.values() if len(both) == 2) or leading_round(sides)
+        rest = [at[i] for i in ids - {keep.id}]
+        out.append({"ids": sorted(ids), "keep": keep.id, "bridged": bridged_, "drill": keep.obj.GetDrillValue() / 1e6,
+                    "at": [round(c / 1e6, 4) for c in at[keep.id]],
+                    "xy": [round(sum(p[k] for p in rest) / len(rest) / 1e6, 4) for k in (0, 1)]})
+    return {"needs": True, "groups": out, "depth": net.board.GetDesignSettings().GetBoardThickness() / 1e6}
+
+
 def cut(net, inner, other, r, band, on_ground=False):
     """A band without the net's copper around the pads `inner`: what to change, and which pads it took inside."""
     pads = [i for i in net.items if i.kind == "pad"]
@@ -759,14 +810,7 @@ def cut(net, inner, other, r, band, on_ground=False):
             if p.id in taken and p.part not in allowed and (letters(p.ref) not in PASSIVE
                                                               or sum(q.part == p.part for q in pads) > 2):
                 raise Refused("ring_meets_other_end", f"{p.ref} would be inside the ring, and current could return through it")
-    # parts in two places that pass current to another net: together they may lead round the ring
-    passes, sides = PASSES_GROUND if on_ground else PASSES, {}
-    for p in pads:
-        if letters(p.ref) in passes:
-            for other_net in p.links:
-                if on_ground or not ground(other_net):
-                    sides.setdefault(other_net, set()).add(p.id in taken)
-    round_ = sorted(n for n, side in sides.items() if len(side) == 2)
+    round_ = leading_round([(p, p.id in taken) for p in pads], on_ground)
     if round_:
         raise Refused("parallel_path", f"parts on both sides of the ring join {', '.join(round_)}, which may be a parallel way")
 
@@ -1010,6 +1054,8 @@ def run(job):
         if job.get("ids"):
             out["free"] = free_strip(net, job["ids"], a, b)
         return out
+    if what == "vias":
+        return via_groups(net, a, b)
     if what == "ring":
         return cut(net, job["inner"], job["other"], job["r"], job["band"], job.get("on_ground", False))
     if what == "route":

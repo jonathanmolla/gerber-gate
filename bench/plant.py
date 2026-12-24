@@ -226,9 +226,10 @@ def _whole_way(ready, rail, pcb):
     return ohms
 
 
-def _tracks(text):
+def _items(text):
+    """The tracks and vias of the board, by id."""
     root = parse(text)
-    return {n.value("uuid"): n for n in root.all("segment") + root.all("arc")}
+    return {n.value("uuid"): n for n in root.all("segment") + root.all("arc") + root.all("via")}
 
 
 def _build(ready, text, folder):
@@ -247,6 +248,34 @@ def _whole_current(free):
         raise Skip("parallel_path", f"{', '.join(free['bridged'])} may be a parallel way, joining its pads inside")
 
 
+def _only_way(ready, case, rail, ids):
+    """Checks 1 and 2: nothing is left unconnected, and without the items `ids` there is no way at all."""
+    if len(case.unconnected) > len(ready.unconnected):
+        raise Skip("strands_copper", "KiCad finds copper that the change left unconnected")
+    nodes = _items(case.text)
+    without = splice(case.text, [(nodes[i].start, nodes[i].end, "") for i in ids])
+    stripped = _build(ready, without, case.pcb.parent / "without")
+    if (len(stripped.unconnected) <= len(ready.unconnected)
+            or _ask(ready.cli, "joined", _question(rail, stripped.pcb), on_error="parallel_path")["joined"]):
+        raise Skip("parallel_path", "there is a parallel way for the current without the strip")
+
+
+def _new_errors(ready, case, ids):
+    """Check 8. The kinds of the new errors, which may only be `track_width` naming the strip."""
+    new = case.errors - ready.errors
+    bad = sorted({kind for kind, items in new if kind != "track_width" or not set(items) & set(ids)})
+    if bad:
+        raise Skip("side_effect", f"KiCad has new errors: {', '.join(bad)}")
+    return sorted({kind for kind, _ in new})
+
+
+def _readable(case):
+    try:
+        read_board(case.pcb)
+    except ValueError as e:
+        raise Skip("unreadable", str(e)) from e
+
+
 def _prove(ready, case, ids, number, strength, width, neck_before, one_piece=True, span=None, rail=None, whole=None):
     """Section 7 of the design, on a saved board whose strip is the tracks `ids`. Returns what was measured.
 
@@ -254,16 +283,7 @@ def _prove(ready, case, ids, number, strength, width, neck_before, one_piece=Tru
     stretch all the current must pass; `span` is where that stretch was when the width was chosen.
     """
     rail = rail or _rail(ready, number)
-    if len(case.unconnected) > len(ready.unconnected):
-        raise Skip("strands_copper", "KiCad finds copper that the change left unconnected")
-
-    nodes = _tracks(case.text)
-    without = splice(case.text, [(nodes[i].start, nodes[i].end, "") for i in ids])
-    stripped = _build(ready, without, case.pcb.parent / "without")
-    if (len(stripped.unconnected) <= len(ready.unconnected)
-            or _ask(ready.cli, "joined", _question(rail, stripped.pcb), on_error="parallel_path")["joined"]):
-        raise Skip("parallel_path", "there is a parallel way for the current without the strip")
-
+    _only_way(ready, case, rail, ids)
     got = _ask(ready.cli, "measure", _question(rail, case.pcb, ids=ids), on_error="not_one_strip")
     if not got["joined"]:
         raise Skip("cut_off", "the load is no longer connected to the source")
@@ -283,27 +303,20 @@ def _prove(ready, case, ids, number, strength, width, neck_before, one_piece=Tru
     if strength == "harmful" and neck > width + NECK_TOL:
         raise Skip("not_narrowest", f"the way is {neck:.2f} mm wide at its narrowest, so the strip does not limit it")
 
-    new = case.errors - ready.errors
-    bad = sorted({kind for kind, items in new if kind != "track_width" or not set(items) & set(ids)})
-    if bad:
-        raise Skip("side_effect", f"KiCad has new errors: {', '.join(bad)}")
-
+    new = _new_errors(ready, case, ids)
     low, high = lengths
     thick = ready.thick[free["layer"]]
     r_high = truth.track_ohms(high, width, thick)
     if strength == "harmless":
         r_high = whole(case.pcb) if whole else _whole_way(ready, rail, case.pcb)
     rise_long, rise_short = _labels(strength, rail, width, thick, free["outer"], low, r_high)
-    try:
-        read_board(case.pcb)
-    except ValueError as e:
-        raise Skip("unreadable", str(e)) from e
+    _readable(case)
     return {"layer": free["layer"], "outer": free["outer"], "thick": thick, "amps": rail["amps"], "volts": rail["volts"],
             "width": width, "length_low": low, "length_high": high, "rise_long": rise_long, "rise_short": rise_short,
             "drop_strip": rail["amps"] * truth.track_ohms(low, width, thick),
             "drop_total": rail["amps"] * r_high if strength == "harmless" else None,
             "neck_before": neck_before, "neck_after": neck, "base_neck": neck_before, "line": free["line"],
-            "kicad_new": sorted({kind for kind, _ in new}), "mid": free["mid"]}
+            "kicad_new": new, "mid": free["mid"]}
 
 
 def narrow(ready, rail, strength, site=0):
@@ -346,7 +359,7 @@ def narrow(ready, rail, strength, site=0):
     if width > NARROWER * old + 1e-9:
         raise Skip("not_narrower", f"{width} mm would not be visibly narrower than {old} mm")
 
-    nodes = _tracks(ready.text)
+    nodes = _items(ready.text)
     changed = splice(ready.text, [(w.start, w.end, f"(width {width:g})") for w in (nodes[i].get("width") for i in ids)])
     folder = Path(tempfile.mkdtemp(prefix=f"{number}-narrow-{site}-{strength}-", dir=ready.pcb.parent.parent))
     case = _build(ready, changed, folder)
@@ -538,3 +551,67 @@ def thin_path(ready, rail, strength, end="load"):
                                lambda pcb: _whole_way(ready, rail, pcb))
     refs = _refs(rail["source"] + rail["load"])
     return text, Fault(ready.base.id, "thin_path", strength, rail["net"], refs, xy, detail)
+
+
+# ---- fewer vias ----------------------------------------------------------------------------------------
+
+def _prove_vias(ready, case, kept, number, drill, depth, neck_before):
+    """Section 7 for a group that is down to the via `kept`. Only the voltage is judged."""
+    rail = _rail(ready, number)
+    _only_way(ready, case, rail, [kept])
+    got = _ask(ready.cli, "measure", _question(rail, case.pcb), on_error="cut_off")
+    if not got["joined"]:
+        raise Skip("cut_off", "the load is no longer connected to the source")
+    if got["neck"] < neck_before - NECK_TOL:
+        raise Skip("new_neck", f"the narrowest place is now {got['neck']:.2f} mm")
+    new = _new_errors(ready, case, [kept])
+    drops = []
+    try:
+        for ohms in (truth.via_ohms(drill, depth, PLATING), _whole_way(ready, rail, case.pcb)):
+            drops.append(rail["amps"] * ohms)
+            said = truth.strength(volts_left=rail["volts"] - drops[-1], volts_nominal=rail["volts"],
+                                  volts_min=rail.get("volts_min"))
+            if said != "harmless":
+                raise Skip("wrong_strength", f"the drop of {1000 * drops[-1]:.1f} mV makes it {said}, not harmless")
+    except ValueError as e:
+        raise Skip("wrong_strength", str(e)) from e
+    _readable(case)
+    return {"drop_strip": drops[0], "drop_total": drops[1], "neck_before": neck_before, "neck_after": got["neck"],
+            "base_neck": neck_before, "kicad_new": new}
+
+
+def drop_vias(ready, rail, strength, site=0):
+    """Removes all but one via of a group the supply needs. `rail` is counted from 1."""
+    number, rail = rail, _rail(ready, rail)
+    _ask(ready.cli, "drawn", _question(rail, ready.original))
+    got = _once(ready, (number, "vias"),
+                lambda: _ask(ready.cli, "vias", _question(rail, ready.pcb), on_error="no_vias"))
+    if not got["needs"]:
+        raise Skip("no_vias", "the supply does not need vias")
+    if site >= len(got["groups"]):
+        raise Skip("no_vias", f"there is no group number {site} of two or more vias that the current needs")
+    group = got["groups"][site]
+    if strength != "harmless":
+        raise Skip("via_too_good", f"one via of {group['drill']} mm still loses too little to matter")
+    if group["bridged"]:
+        raise Skip("parallel_path", f"{', '.join(group['bridged'])} may be a parallel way past the vias")
+    drop = rail["amps"] * _once(ready, (number, "drop"), lambda: _whole_way(ready, rail, ready.pcb))
+    if drop > truth.SMALL_DROP * rail["volts"]:
+        raise Skip("base_drops_too_much", f"the unchanged supply already loses {100 * drop / rail['volts']:.2f}%")
+    neck = _once(ready, (number, "neck"),
+                 lambda: _ask(ready.cli, "measure", _question(rail, ready.pcb), on_error="no_only_path"))
+
+    removed = [i for i in group["ids"] if i != group["keep"]]
+    nodes = _items(ready.text)
+    changed = splice(ready.text, [(nodes[i].start, nodes[i].end, "") for i in removed])
+    folder = Path(tempfile.mkdtemp(prefix=f"{number}-drop_vias-{site}-", dir=ready.pcb.parent.parent))
+    case = _build(ready, changed, folder)
+    measured = _prove_vias(ready, case, group["keep"], number, group["drill"], got["depth"], neck["neck"])
+
+    text, _ = _stable_ids(case.text, set(_ids(ready.text)), f"{ready.base.id}/{number}/drop_vias/{site}/{strength}")
+    none = dict.fromkeys(("layer", "outer", "width", "length_low", "length_high", "rise_long", "rise_short"))
+    detail = {"rail": number, "site": site, **none, "thick": PLATING, "amps": rail["amps"], "volts": rail["volts"],
+              **measured, "line": [group["at"]], "added": [], "removed": removed,
+              "before_sha256": hashlib.sha256(ready.text.encode("utf-8")).hexdigest()}
+    refs = _refs(rail["source"] + rail["load"])
+    return text, Fault(ready.base.id, "drop_vias", strength, rail["net"], refs, tuple(group["xy"]), detail)
