@@ -157,5 +157,14 @@ class Faults(unittest.TestCase):
                 parse(bad)
 
 
+class Grids(unittest.TestCase):
+    def test_a_load_that_only_the_fine_grid_reaches_is_undecided(self):
+        """The track ends 0.12 mm inside the corner of the pour. Used to stop with KeyError: 'J2.1'."""
+        body = pad("L1", 2, 2, net="3V3") + pad("J2", 30, 20, net="3V3") + seg(8.88, 8.88, 30, 20, .5, net="3V3") + zone([(0, 0), (9, 0), (9, 9), (0, 9)], net="3V3")
+        c = find(run(board(body), SETUP.split("[[part]]")[0].replace('ground = "L1.2"\n', "").replace('ground = "J2.2"\n', "")), "drop at")
+        self.assertEqual((c.verdict, c.value), (INCONCLUSIVE, None))
+        self.assertIn("finer of two grids", c.note)
+
+
 if __name__ == "__main__":
     unittest.main()
