@@ -26,6 +26,8 @@ def _line(*k):
 def value(text):
     """'0R', '4k7', '100n', '2.2nH', 'u1' as (kind, SI value). kind is None for a bare number without a unit."""
     text = re.sub(r"^\s*([pnuµR])(\d+)(?=\s|F|H|$)", r"0\g<1>\2", text)               # u1 is 0.1 uF, R05 is 0.05 ohm (IEC 60062)
+    text = re.sub(r"(?<=\d)(\s?)([UNP])(?=[FfHh]\b)", lambda m: m[1] + m[2].lower(), text)          # 4.7UF, 100NF, 22PF
+    text = re.sub(r"(?<=[\d\s][pnuµm])[fh]\b", lambda m: m[0].upper(), text)                      # 0.022uf, 10uh
     m = re.search(r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s*([pnuµmkKMGRr]?)(\d*)\s*(F|H|R|Ω|ohms?)?(?![A-Za-z0-9])", text.replace("_", " ").replace(",", "."))
     if not m:
         return None, None

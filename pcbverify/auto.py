@@ -1,4 +1,4 @@
-"""Works out what a board is, without asking: voltages, supplies, loads, links, clocks and radios.
+"""Works out what a board is: voltages, supplies, loads, links, clocks and radios.
 
 Evidence comes from net names, pin names, part values and part numbers, plus a BOM if there is one. Every guess keeps
 its reason and a grade: 'known' (written in the files, typed in, or in the part's datasheet), 'typical' (a datasheet limit
@@ -10,6 +10,7 @@ import io
 import math
 import re
 import zipfile
+from dataclasses import replace
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -136,10 +137,17 @@ class Facts:
     """Everything known about one board."""
 
     def __init__(self, b, bom=None, labels=None):
-        self.b, self.bom, self.labels = b, bom or {}, labels or {}
+        b = replace(b, parts=dict(b.parts), info={r: dict(i) for r, i in b.info.items()})      # what is learnt here must not change the board itself
+        self.b, self.bom, self.labels, self.own_value = b, bom or {}, labels or {}, dict(b.parts)
         for r, row in self.bom.items():
             if r in b.info and any(re.search(r"\bdn[pf]\b|do not (populate|place|fit)", v, re.I) or (k in ("dnp", "dnf") and v.lower() not in ("0", "no", "false")) for k, v in row.items()):
                 b.info[r]["dnp"] = True
+        for r in b.info:                                   # a value that was typed, or one from the parts list where the board has none
+            row = next((v for k, v in self.bom.get(r, {}).items() if k.strip().lower() in ("value", "comment")), "")
+            if self.labels.get(r, {}).get("value"):
+                b.parts[r] = self.labels[r]["value"]
+            elif parts.readable(r, b.parts.get(r, "")) is None and parts.readable(r, row) is not None:
+                b.parts[r] = row
         found = {r: parts.number_of(b.info[r], self.bom.get(r, {}), self.labels.get(r)) for r in b.info}
         self.name, self.name_from = {r: x[0] for r, x in found.items()}, {r: x[1] for r, x in found.items()}
         self.by_net = {}

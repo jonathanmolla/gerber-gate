@@ -1,4 +1,4 @@
-"""Runs every analyzer on a board without asking anything, and returns one result with a section for each."""
+"""Runs every analyzer on a board once all of its parts are known, and returns one result with a section for each."""
 import argparse
 import json
 import math
@@ -159,9 +159,11 @@ def power_only(board, bom=None, ambient=25.0):
 
 
 def run(board, bom=None, maker="JLCPCB", ambient=25.0, imported=(), step=lambda t: None, labels=None):
-    """{checks, facts, sections}. Nothing in it depends on an answer from the user."""
+    """{checks, facts, sections}. Nothing is checked until every part is known: from the board, a parts list or typing."""
     step("Working out supplies, chips, clocks and radios")
     f = Facts(board, bom, labels)
+    if need := identity.needed(f):
+        return stopped(f, need, maker, imported)
     cli = find_cli()
     out, data = list(imported), {}
     jobs = {"KiCad's rules": ("rules", lambda: gate.without_project(board, verify_rules(board, cli))),
@@ -212,7 +214,17 @@ def run(board, bom=None, maker="JLCPCB", ambient=25.0, imported=(), step=lambda 
                 seen.add(k)
                 tidy.append(q)
     tidy = gather(tidy)
-    return {"checks": tidy, "maps": maps, "facts": describe(f, said, ambient), "data": data, "maker": maker}
+    return {"checks": tidy, "maps": maps, "facts": describe(f, said, ambient), "data": data, "maker": maker, "blocked": False}
+
+
+def stopped(f, need, maker, imported=()):
+    """The result when a part is not known: what is missing, and no check at all."""
+    n, say = len(need), [f"{x['ref']} ({x['wants']})" for x in need]
+    odd = [f"{x['ref']}: {x['why']}" for x in need if "parts list says" in x["why"]]
+    c = Check("parts", f"{n} part{'s are' if n > 1 else ' is'} not known, so nothing was checked", INCONCLUSIVE, where=", ".join(say[:20]) + (f" and {n - 20} more" if n > 20 else ""), xy=tuple(f.b.info[need[0]["ref"]]["at"]),
+              note="Every result depends on what the parts are. " + " ".join(odd[:4]), fix="Add a parts list, or type what is missing.")
+    data = {"parts": identity.table(f), "layers": {}, "power": {"rails": [], "pdn": []}, "flow": {k: [] for k in ("tracks", "vias", "pours", "nets")} | {"ends": {}, "sure": {}}, "heat": None, "rf": {}, "highspeed": []}
+    return {"checks": [*imported, c], "maps": {}, "facts": [], "data": data, "maker": maker, "blocked": True}
 
 
 def strip(x):
@@ -253,7 +265,7 @@ def describe(f, said, ambient):
 
 
 def cli(argv=None):
-    ap = argparse.ArgumentParser(prog="analyse", description="Runs every analyzer: high speed, radio, power, current, heat, manufacturing and parts. Nothing has to be filled in.")
+    ap = argparse.ArgumentParser(prog="analyse", description="Runs every analyzer: high speed, radio, power, current, heat, manufacturing and parts. It stops and lists what is missing if a part is not known.")
     ap.add_argument("board", type=Path)
     ap.add_argument("--bom", type=Path, help="parts list (.csv, .tsv or .xlsx) with real part numbers")
     ap.add_argument("--maker", default="JLCPCB", help="JLCPCB, PCBWay, OSH Park, Eurocircuits or a name you saved")

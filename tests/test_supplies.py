@@ -317,7 +317,7 @@ class Loads(unittest.TestCase):
         self.assertFalse([c.name for c in checks if re.match("[FQ]\\d", c.name)])
         rows = {r["ref"]: r for r in parts.table(f)}
         self.assertTrue(rows["J4"]["socket"])
-        self.assertNotIn("F1", rows)
+        self.assertTrue(rows["F1"]["simple"])                       # listed only because its part number is missing, not as a chip
         self.assertFalse(facts(switched()).rails["VCC"]["loads"]["Q2"]["grade"] == "known" or {r["ref"]: r for r in parts.table(facts(switched()))}["Q2"]["asks"])
 
     def test_the_current_of_a_motor_counts_once(self):

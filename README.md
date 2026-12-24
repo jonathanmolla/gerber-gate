@@ -6,7 +6,7 @@ Early version. Its results are engineering estimates and do not replace testing 
 
 ## The app
 
-`python pcb.py app` opens a window. Drop a board or a whole project folder on it and the analysis starts. **It needs to know what the parts are.** It reads part numbers from the design's fields or from a parts list (BOM), which it finds by itself in the folder. You can also add a BOM or type the numbers in the app. Chips without a part number are listed, and nothing that depends on them is marked as passed. It needs KiCad 10 and NumPy; KiCad's own Python has both. The app runs only on your computer: its server accepts connections from that computer alone and only with a key made at each start.
+`python pcb.py app` opens a window. Drop a board or a whole project folder on it and the analysis starts. **It checks nothing until every part is known:** a value for resistors and capacitors, a part number for the rest. It reads part numbers from the design's fields or from a parts list (BOM), which it finds by itself in the folder. You can also add a BOM or type the numbers in the app. Until then it lists what is missing, and where the board and the parts list disagree. It needs KiCad 10 and NumPy; KiCad's own Python has both. The app runs only on your computer: its server accepts connections from that computer alone and only with a key made at each start.
 
 | Section | What it shows |
 |---|---|

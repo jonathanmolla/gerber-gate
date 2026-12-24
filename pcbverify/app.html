@@ -113,7 +113,7 @@ progress{width:100%;accent-color:var(--copper)}
     <p>KiCad (.kicad_pcb), Altium (.PcbDoc) or Eagle (.brd). Drop the whole project folder to include the schematic and your parts list.</p>
     <button id="pick">Choose a board</button>
     <div id="startmsg" role="status"></div>
-    <p>Have part numbers in the design or in a BOM. Without them the layout can be checked, but not whether the circuit is right.</p>
+    <p>Have part numbers in the design or in a BOM. The check starts only when every part is known: a value for resistors and capacitors, a part number for the rest.</p>
     <p>Your files stay on this computer, and the app never changes them.</p>
   </section>
 </main>
@@ -277,7 +277,7 @@ async function show(b) {
 
 /* sections */
 const TABS = {
-  overview: ["Overview", null, overview], parts: ["Circuit and parts", ["circuit", "bom", "schematic", "ir", "import", "person"], wiring], layers: ["Layers", ["layers"], layers], highspeed: ["High speed", ["highspeed"], highspeed], rf: ["Radio and antennas", ["rf"], radio], power: ["Power delivery", ["pdn", "power"], power],
+  overview: ["Overview", null, overview], parts: ["Circuit and parts", ["parts", "circuit", "bom", "schematic", "ir", "import", "person"], wiring], layers: ["Layers", ["layers"], layers], highspeed: ["High speed", ["highspeed"], highspeed], rf: ["Radio and antennas", ["rf"], radio], power: ["Power delivery", ["pdn", "power"], power],
   flow: ["Current flow", ["current"], flow], heat: ["Heat map", ["thermal"], heat], making: ["Manufacturing", ["jlcpcb", "rules", "files"], making], facts: ["What it is based on", null, facts]};
 const RANK = {FAIL: 0, INCONCLUSIVE: 1, "NOT CHECKED": 2, PASS: 3}, WORD = {FAIL: "Failed", INCONCLUSIVE: "Look at this", "NOT CHECKED": "Not checked", PASS: "Passed"};
 const of = k => last.checks.filter(c => TABS[k][1] && TABS[k][1].includes(c.suite));
@@ -295,7 +295,7 @@ function go2(k) {
     b.lastChild.textContent = !TABS[b.dataset.k][1] ? "" : f ? `${f} failed` : u ? `${u} to see` : fine(cs)[0];
   }
   clearOver(); marks(null); $("panel").scrollTop = 0;
-  $("view").replaceChildren(...TABS[k][2]().filter(Boolean));
+  $("view").replaceChildren(...(last.blocked && k !== "parts" ? stopped : TABS[k][2])().filter(Boolean));
 }
 const fmt = v => Math.abs(v) >= 100 ? v.toFixed(0) : String(+v.toPrecision(3));
 function numbers(c) { return c.value === null ? "" : fmt(c.value) + (c.u ? " ± " + fmt(c.u) : "") + " " + c.unit + (c.limit === null ? "" : `, limit ${fmt(c.limit)}`); }
@@ -321,16 +321,21 @@ const table = (cols, rows, pick) => el("table", {}, el("thead", {}, el("tr", {},
   return t;
 })));
 
+/* a part is not known, so nothing was checked */
+function stopped() {
+  const need = last.data.parts.filter(p => p.wants);
+  return [el("p", {id: "verdict", class: "INCONCLUSIVE"}, `Not checked: ${need.length} part${need.length > 1 ? "s are" : " is"} not known`),
+    el("div", {class: "note", style: "margin:.8rem 0"}, el("p", {}, "Every result depends on what the parts are, so no check has run. Add a parts list, or type what is missing."),
+      el("div", {class: "row", style: "margin-top:.6rem"}, el("button", {class: "main", onclick: () => $("bom").click()}, "Add a BOM"), el("button", {onclick: () => go2("parts")}, "Type what is missing"))),
+    table([["Part"], ["Missing"], ["Why"]], need.map(p => ({cells: [p.ref, p.wants, p.why], act: () => zoom(p.at)})))];
+}
 function overview() {
   const all = last.checks, keys = Object.keys(TABS).filter(k => TABS[k][1]);
   const v = last.verdict, worst = all.filter(c => c.verdict === "FAIL").slice(0, 8);
   const hs = last.data.highspeed.filter(l => l.need && l.fastest), rf = last.data.rf.antennas || [], h = last.data.heat;
   const facts = [["Fast links simulated", last.data.highspeed.length ? `${last.data.highspeed.length}` + (hs.length ? `; the weakest carries ${rate(Math.min(...hs.map(l => l.fastest)))}` : "") : "none found"],
-    ["Radios and antennas", rf.length ? rf.map(a => a.ref).join(", ") : "none found"], ["Hottest part", h && h.parts.length ? `${h.parts[0].ref}, about ${fmt(h.parts[0].c)} °C` : "not known"], ["Parts identified", `${last.data.parts.filter(p => p.mpn).length} of ${last.data.parts.filter(p => !p.socket).length}`], ["Supplies solved", String(last.data.power.rails.length)]];
-  const blind = last.data.parts.filter(p => !p.mpn && !p.socket);
-  return [el("p", {id: "verdict", class: cls(v)}, {FAIL: "Not ready: something failed", INCONCLUSIVE: blind.length ? "Not verified: some chips are not identified" : "No failures, but look at some things first", PASS: "Everything checked passed"}[v]),
-    blind.length ? el("div", {class: "note", style: "margin:.8rem 0"}, el("p", {}, `${blind.map(p => p.ref).slice(0, 8).join(", ")}${blind.length > 8 ? ` and ${blind.length - 8} more` : ""}: the design does not say which parts these are. Their circuits cannot be checked, and results that depend on them are not confirmed.`),
-      el("div", {class: "row", style: "margin-top:.6rem"}, el("button", {class: "main", onclick: () => $("bom").click()}, "Add a BOM"), el("button", {onclick: () => go2("parts")}, "Type part numbers"))) : null,
+    ["Radios and antennas", rf.length ? rf.map(a => a.ref).join(", ") : "none found"], ["Hottest part", h && h.parts.length ? `${h.parts[0].ref}, about ${fmt(h.parts[0].c)} °C` : "not known"], ["Parts", "all known"], ["Supplies solved", String(last.data.power.rails.length)]];
+  return [el("p", {id: "verdict", class: cls(v)}, {FAIL: "Not ready: something failed", INCONCLUSIVE: "No failures, but look at some things first", PASS: "Everything checked passed"}[v]),
     el("p", {class: "dim"}, `Checked against ${last.maker}.` + (last.bom ? ` Parts from ${last.bom}.` : "")),
     el("div", {class: "row", style: "margin-top:.8rem"}, el("button", {onclick: () => act("/api/report")}, "Save report"), board.converted ? null : el("button", {disabled: v === "FAIL", title: v === "FAIL" ? "Fix the failures first" : "", onclick: () => act("/api/export")}, "Export files")),
     el("p", {id: "did", role: "status", style: "margin-top:.5rem;overflow-wrap:anywhere"}),
@@ -528,22 +533,22 @@ function layers() {
 /* part labels */
 function labels() {
   const P = last.data.parts; if (!P.length) return null;
-  const need = P.filter(p => !p.mpn && !p.socket), msg = el("p", {role: "status", style: "margin-top:.5rem"}), form = el("form", {id: "labels"});
+  const need = P.filter(p => p.wants), msg = el("p", {role: "status", style: "margin-top:.5rem"}), form = el("form", {id: "labels"});
   const show = [...need, ...P.filter(p => !need.includes(p))], few = chosen.all || show.length <= 12 ? show : show.slice(0, Math.max(12, need.length));
-  form.append(el("table", {}, el("thead", {}, el("tr", {}, ...["Part", "Part number", "Peak mA"].map(t => el("th", {}, t)))), el("tbody", {}, ...few.map(p => {
-    const n = el("input", {type: "text", maxLength: 60, value: p.mpn, placeholder: "Type it", "aria-label": `Part number of ${p.ref}`}), a = el("input", {type: "number", min: 0, step: "any", value: p.ma ?? "", placeholder: p.asks ? "not known" : "", "aria-label": `Peak current of ${p.ref} in mA`});
-    n.dataset.ref = a.dataset.ref = p.ref; n.dataset.k = "mpn"; a.dataset.k = "ma"; n.dataset.was = n.value; a.dataset.was = a.value; n.dataset.typed = p.from === "your label" ? 1 : "";
-    return el("tr", {}, el("td", {}, el("button", {class: "text", type: "button", onclick: () => zoom(p.at)}, p.ref), el("div", {class: "dim", style: "font-size:.8rem"}, p.socket ? "socket" : p.package)), el("td", {}, p.socket ? el("span", {class: "dim"}, "What it feeds is off the board") : n, p.socket ? null : el("div", {class: "dim", style: "font-size:.8rem"}, !p.mpn ? "Not identified" : p.built_in ? `Datasheet limits built in` : `From ${p.from}. Limits not built in`)), el("td", {style: "width:6.5rem"}, a));
+  form.append(el("table", {}, el("thead", {}, el("tr", {}, ...["Part", "Part number or value", "Peak mA"].map(t => el("th", {}, t)))), el("tbody", {}, ...few.map(p => {
+    const byValue = p.kind === "value", n = el("input", {type: "text", maxLength: 60, value: byValue ? p.value : p.mpn, placeholder: "Type it", "aria-label": `${byValue ? "Value" : "Part number"} of ${p.ref}`}), a = el("input", {type: "number", min: 0, step: "any", value: p.ma ?? "", placeholder: p.asks ? "not known" : "", "aria-label": `Peak current of ${p.ref} in mA`});
+    n.dataset.ref = a.dataset.ref = p.ref; n.dataset.k = byValue ? "value" : "mpn"; a.dataset.k = "ma"; n.dataset.was = n.value; a.dataset.was = a.value; n.dataset.typed = p.from === "your label" ? 1 : "";
+    return el("tr", {}, el("td", {}, el("button", {class: "text", type: "button", onclick: () => zoom(p.at)}, p.ref), el("div", {class: "dim", style: "font-size:.8rem"}, p.socket ? "socket" : p.package)), el("td", {}, p.socket ? el("span", {class: "dim"}, "What it feeds is off the board") : n, p.socket ? null : el("div", {class: "dim", style: "font-size:.8rem"}, p.wants ? p.why : byValue ? "Value" : !p.mpn ? "Not identified" : p.built_in ? `Datasheet limits built in` : `From ${p.from}. Limits not built in`)), el("td", {style: "width:6.5rem"}, p.simple ? null : a));
   }))));
   if (few.length < show.length) form.append(el("button", {type: "button", class: "text", onclick: () => { chosen.all = true; go2("parts"); }}, `Show all ${show.length}`));
   form.append(el("div", {class: "row", style: "margin-top:.8rem"}, el("button", {class: "main", type: "submit"}, "Save and check again"), el("button", {type: "button", onclick: () => $("bom").click()}, "Add a BOM")), msg);
   form.onsubmit = async e => {
     e.preventDefault(); const rows = {}, all = [...form.querySelectorAll("input")];
-    for (const i of all) if (i.value !== i.dataset.was || i.validity.badInput) for (const o of all.filter(o => o.dataset.ref === i.dataset.ref)) (rows[i.dataset.ref] ||= {})[o.dataset.k] = o.validity.badInput ? "x" : o.dataset.k === "mpn" && o.value === o.dataset.was && !o.dataset.typed ? "" : o.value.trim();
+    for (const i of all) if (i.value !== i.dataset.was || i.validity.badInput) for (const o of all.filter(o => o.dataset.ref === i.dataset.ref)) (rows[i.dataset.ref] ||= {})[o.dataset.k] = o.validity.badInput ? "x" : o.dataset.k !== "ma" && o.value === o.dataset.was && !o.dataset.typed ? "" : o.value.trim();
     if (!Object.keys(rows).length) return msg.textContent = "Nothing was changed.";
     try { await call("/api/labels", {rows}); check(); } catch (x) { msg.className = "error"; msg.textContent = x.message; }
   };
-  return el("div", {}, need.length ? el("p", {class: "note", style: "margin-top:.8rem"}, `${need.length} of ${P.filter(p => !p.socket).length} chips are not identified. Copy the part number from the order, the package or the datasheet.`) : null, form);
+  return el("div", {}, need.length ? el("p", {class: "note", style: "margin-top:.8rem"}, `${need.length} part${need.length > 1 ? "s are" : " is"} not known. Copy each part number from the order, the package or the datasheet.`) : null, form);
 }
 
 function heat() {

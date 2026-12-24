@@ -3,7 +3,7 @@ import html
 from .checks import FAIL, INCONCLUSIVE, NOT_CHECKED, PASS
 
 ORDER = {FAIL: 0, INCONCLUSIVE: 1, PASS: 2, NOT_CHECKED: 3}
-SUITES = {"import": "Conversion", "schematic": "Schematic", "rules": "Layout rules", "ir": "Connections and stackup", "jlcpcb": "Manufacturing limits",
+SUITES = {"parts": "Parts", "import": "Conversion", "schematic": "Schematic", "rules": "Layout rules", "ir": "Connections and stackup", "jlcpcb": "Manufacturing limits",
           "circuit": "Circuit and parts", "layers": "Layers", "highspeed": "High speed", "rf": "Radio and antennas", "pdn": "Power delivery", "power": "Voltage drop", "current": "Current flow", "thermal": "Temperature", "bom": "Parts", "person": "Needs a person", "files": "Manufacturing files"}
 
 

@@ -143,7 +143,7 @@ class Session:
 
     def report(self):
         r = self.result
-        return {"verdict": overall(r["checks"]), "groups": SUITES, "checks": [row(c) for c in r["checks"]], "facts": r["facts"], "data": r["data"], "maker": r["maker"], "bom": self.bom_name}
+        return {"verdict": overall(r["checks"]), "groups": SUITES, "checks": [row(c) for c in r["checks"]], "facts": r["facts"], "data": r["data"], "maker": r["maker"], "bom": self.bom_name, "blocked": r["blocked"]}
 
     def makers(self):
         n = len(self.board.copper) if self.board else 2
@@ -155,6 +155,8 @@ class Session:
         return {"saved": str(dest)}
 
     def export(self, dest):
+        if self.result.get("blocked"):
+            raise Problem("The board was not checked, because some parts are not known. No manufacturing files were made.")
         if any(c.verdict == FAIL for c in self.result["checks"]):
             raise Problem("Something failed, so no manufacturing files were made.")
         if self.imported or gate.from_altium(self.board):

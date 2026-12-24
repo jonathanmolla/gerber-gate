@@ -44,7 +44,9 @@ PLAIN = r"(~|v|ic|u|mcu|chip|device|part|value|unknown|tbd|\?+|led\w*|conn\w*|he
 def is_part_number(text):
     """Whether a text can be looked up: letters and digits together, and not a value such as 100n or a word such as LED."""
     t = (text or "").strip()
-    return bool(re.search(r"\d{2}|\d[A-Za-z]|[A-Za-z]\d", t) and len(re.findall(r"[A-Za-z]", t)) >= 2 and len(re.sub(r"\W", "", t)) >= 5) and not re.fullmatch(PLAIN, t, re.I) \
+    if re.fullmatch(r"[12](N|S[A-K])\d{3,}[\w-]*|S[KS]\d{2}\w?", t, re.I):      # 2N7002, 1N4148, 2SC1815, and the short names of Schottky diodes such as SS34
+        return True
+    return bool(re.search(r"\d{2}|\d[A-Za-z]|[A-Za-z]\d", t) and (len(re.findall(r"[A-Za-z]", t)) >= 2 or len(re.findall(r"\d", t)) >= 6) and len(re.sub(r"\W", "", t)) >= 5) and not re.fullmatch(PLAIN, t, re.I) \
         and not re.fullmatch(r"\d+(\.\d+)?\s?[pnumkMµR]?(F|H|Hz|V|A|ohms?|Ω)?(\W.*)?", t)
 
 
@@ -61,6 +63,58 @@ def number_of(info, row, label):
         if is_part_number(v):
             return v.strip(), why
     return "", ""
+
+
+# Parts that a value describes fully, with the kind of value. Anything else that is fitted and is not in PLAIN_COPPER needs its part number.
+BY_VALUE = {"R": "R", "RN": "R", "RA": "R", "RR": "R", "RP": "R", "RV": "R", "C": "C"}
+# Sockets, switches, jumpers, test points, marks and heat sinks: no figure of theirs is used in a check. The current of a socket is asked for separately.
+PLAIN_COPPER = r"(JP|TP|H|MH|MP|HS|KK|FID|NT|SW|S|SB|SJ|LOGO|G|REF)(\d|\*|$)"
+
+
+def readable(ref, text):
+    """The value of a resistor or capacitor in ohm or farad, or None. A bare number is ohms on a resistor and says nothing on a capacitor."""
+    kind = BY_VALUE.get(re.match(r"[A-Za-z]*", ref)[0].upper())
+    k, v = value(text or "")
+    return v if kind and v is not None and (k == kind or k is None and kind == "R") else None
+
+
+def wants(f, ref):
+    """What has to be known about a part before anything is checked: "value", "part number", or "" for nothing."""
+    from .supplies import connector
+    nets = [net for net, _ in f.pins(ref).values()]
+    if not f.fitted(ref) or len(nets) < 2 or not any(nets) or re.match(PLAIN_COPPER, ref, re.I):
+        return ""
+    if connector(f, ref) and not re.match(r"BA?T", ref, re.I):
+        return ""
+    return "value" if re.match(r"[A-Za-z]*", ref)[0].upper() in BY_VALUE else "part number"
+
+
+def needed(f):
+    """[{ref, wants, why}] for every part that is not known, or on which the board and the parts list disagree."""
+    out = []
+    for ref in sorted(f.b.info, key=natural):
+        want = wants(f, ref)
+        if not want:
+            continue
+        typed, row = f.labels.get(ref, {}), f.bom.get(ref, {})
+        listed = next((str(v) for k, v in row.items() if k.strip().lower() in ("value", "comment")), "")
+        why = ""
+        if want == "value":
+            a, b = readable(ref, f.own_value.get(ref, "")), readable(ref, listed)
+            if readable(ref, f.b.parts.get(ref, "")) is None:
+                why = "It has no value that can be read."
+            elif "value" not in typed and a is not None and b is not None and abs(a - b) > 0.001 * max(a, b):
+                why = f"The board says {f.own_value[ref]} and the parts list says {listed}."
+        elif not f.name[ref]:
+            why = "It has no part number."
+        elif "mpn" not in typed:
+            a, b = number_of(f.b.info[ref], {}, None)[0], number_of({"props": {}}, row, None)[0]
+            x, y = (re.sub(r"[^A-Z0-9]", "", t.upper()) for t in (a, b))
+            if x and y and is_part_number(a) and is_part_number(b) and x[:5] != y[:5] and x not in y and y not in x:
+                why = f"The board says {a} and the parts list says {b}."
+        if why:
+            out.append({"ref": ref, "wants": want, "why": why})
+    return out
 
 
 def used(load):
@@ -97,11 +151,11 @@ def _all():
 def labels(board, name):
     """What was typed for this board before. A label only counts while the part still has the same footprint."""
     rows = _all().get(name, {})
-    return {r: {k: x[k] for k in ("mpn", "ma") if k in x} for r, x in rows.items() if r in board.info and board.info[r]["lib"] == x.get("lib")} if isinstance(rows, dict) else {}
+    return {r: {k: x[k] for k in ("mpn", "ma", "value") if k in x} for r, x in rows.items() if r in board.info and board.info[r]["lib"] == x.get("lib")} if isinstance(rows, dict) else {}
 
 
 def save(board, name, typed):
-    """Keeps {ref: {mpn, ma}}. An empty row removes its label."""
+    """Keeps {ref: {mpn, ma, value}}. An empty row removes its label."""
     all_, mine = _all(), {r: {**x, "lib": board.info[r]["lib"]} for r, x in labels(board, name).items()}
     for r, x in typed.items():
         if r not in board.info:
@@ -109,9 +163,13 @@ def save(board, name, typed):
         mpn, ma = str(x.get("mpn") or "").strip(), x.get("ma")
         if mpn and (len(mpn) > 60 or not re.fullmatch(r"[\w .,/+()#-]+", mpn)):
             raise ValueError(f"{r}: a part number has letters, digits and simple marks only.")
-        if mpn and not is_part_number(mpn) and not re.fullmatch(r"(?=(?:\D*\d){4})[\w.,/+()#-]{5,}", mpn):      # typed on purpose, so 28C256-15 or 628128 will do
+        if mpn and not is_part_number(mpn) and (not re.search(r"\d", mpn) or len(mpn) < 2 or re.fullmatch(PLAIN, mpn, re.I) or value(mpn)[0]):      # typed on purpose, so 28C256-15, 628128 or M7 will do
             raise ValueError(f"{r}: {mpn} is not a part number that can be looked up. Copy it from the part's label or order.")
         row = {"mpn": mpn} if mpn else {}
+        if text := str(x.get("value") or "").strip():
+            if len(text) > 20 or not re.fullmatch(r"[\w .,µΩ]+", text) or readable(r, text) is None:
+                raise ValueError(f"{r}: {text} is not a value that can be read. Write it like {'100n or 4.7uF' if r[:1].upper() == 'C' else '4k7 or 10 ohm'}.")
+            row["value"] = text
         if ma not in (None, ""):
             try:
                 ma = float(ma)
@@ -135,8 +193,8 @@ natural = lambda s: [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in re.s
 
 
 def table(f):
-    """Every active part for the page: what it is, where that was found and whether its datasheet is built in."""
-    out = []
+    """Every active part for the page: what it is, where that was found and whether its datasheet is built in. Also every part that is not known yet."""
+    out, need = [], {x["ref"]: x for x in needed(f)}
     for r in sorted((r for r in f.b.info if active(r, f.b.info[r]) and f.fitted(r)), key=natural):
         amps = [l for x in f.rails.values() for k, l in x["loads"].items() if k == r and used(l)]
         out.append({"ref": r, "mpn": f.name[r], "from": f.name_from[r], "value": f.b.parts.get(r, ""), "package": f.b.info[r]["lib"].split(":")[-1], "pins": len(f.pins(r)), "built_in": library(f.name[r])[0] or "",
@@ -144,6 +202,12 @@ def table(f):
     for r in sorted({k for x in f.rails.values() for k, l in x["loads"].items() if used(l) and not active(k, f.b.info[k])}, key=natural):      # sockets that feed something off the board
         out.append({"ref": r, "mpn": "", "from": "", "value": f.b.parts.get(r, ""), "package": f.b.info[r]["lib"].split(":")[-1], "pins": len(f.pins(r)), "built_in": "", "socket": True, "ma": f.labels.get(r, {}).get("ma"),
                     "asks": any(x["loads"][r]["grade"] in (UNKNOWN, ASSUMED) for x in f.rails.values() if r in x["loads"]), "at": [round(v, 2) for v in f.b.info[r]["at"]]})
+    shown = {r["ref"] for r in out}
+    for r in sorted((r for r in need.keys() | f.labels.keys() if r not in shown), key=natural):      # typed ones stay, so that they can be changed
+        out.append({"ref": r, "mpn": f.name[r], "from": f.name_from[r], "value": f.b.parts.get(r, ""), "package": f.b.info[r]["lib"].split(":")[-1], "pins": len(f.pins(r)), "built_in": "", "simple": True, "ma": None, "asks": False,
+                    "at": [round(v, 2) for v in f.b.info[r]["at"]]})
+    for r in out:
+        r.update(wants=need.get(r["ref"], {}).get("wants", ""), why=need.get(r["ref"], {}).get("why", ""), kind=wants(f, r["ref"]))
     return out
 
 
@@ -152,7 +216,7 @@ def missing(f):
 
 
 def identity(f):
-    out, rows = [], [r for r in table(f) if not r.get("socket")]
+    out, rows = [], [r for r in table(f) if not r.get("socket") and not r.get("simple")]
     un = [r["ref"] for r in rows if not r["mpn"]]
     if un:
         out.append(Check("circuit", f"{len(un)} of {len(rows)} chips are not identified", INCONCLUSIVE, where=", ".join(un[:12]) + (f" and {len(un) - 12} more" if len(un) > 12 else ""), xy=tuple(f.b.info[un[0]]["at"]),

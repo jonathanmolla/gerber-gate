@@ -28,7 +28,7 @@ def said(f, name):
 
 class Values(unittest.TestCase):
     def test_the_ways_people_write_values(self):
-        for t, want in (("u1", ("C", 1e-7)), ("4u7", ("C", 4.7e-6)), ("5.1K", ("R", 5100)), ("5k1", ("R", 5100)), ("R05", ("R", 0.05)), ("4r7", ("R", 4.7)), ("n47", ("C", 4.7e-10)), ("100n", ("C", 1e-7))):
+        for t, want in (("u1", ("C", 1e-7)), ("4u7", ("C", 4.7e-6)), ("5.1K", ("R", 5100)), ("5k1", ("R", 5100)), ("R05", ("R", 0.05)), ("4r7", ("R", 4.7)), ("n47", ("C", 4.7e-10)), ("100n", ("C", 1e-7)), ("0.022uf", ("C", 2.2e-8)), ("4.7UF", ("C", 4.7e-6)), ("100 NF", ("C", 1e-7)), ("22PF", ("C", 2.2e-11)), ("10uh", ("L", 1e-5))):
             k, v = network.value(t)
             self.assertEqual(k, want[0], t)
             self.assertAlmostEqual(v / want[1], 1, 6, t)

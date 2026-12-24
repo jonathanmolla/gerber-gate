@@ -74,6 +74,39 @@ The owner decided this on December 23, 2026.
 - **Needs building:** datasheet figures for many more parts. Only 15 chips or chip families are built in now.
 - **Collected for the test boards too:** for each board we train on, the part numbers and datasheet limits on its supply paths, each with its source. They come only from the board's own files and the datasheets, never from the answer key. Scored as a third way of running the app, "with parts", beside "by itself" and "told the current".
 
+## Every part is known before anything is checked
+
+The owner decided this on December 24, 2026. It replaces the narrower rule above, which held back only the power verdict.
+
+- **The rule:** no check runs until every fitted part is known. Resistors and capacitors need a value; every other part needs its part number, from the board, a parts list or typing.
+- **Disagreement counts as unknown.** If the board says 4k7 and the parts list says 10k, the app asks which is right.
+- **Not asked for:** sockets, switches, jumpers, test points, net ties, fiducials and heat sinks. No figure of theirs is used yet. The current that leaves through a socket is asked for separately.
+- **Built:** December 24, in `parts.needed()` and `analyse.run()`. The scoring in `bench/` calls the power checks directly, so its scores don't include this rule yet.
+
+## No guesswork
+
+A figure in a verdict comes from the board file, a datasheet, the user, or physics with a source. If one is missing, the answer is "can't be decided" and what is needed.
+
+"99.999% correct" can't be shown by testing: with no error at all, it would take about 300,000 independent cases to claim one error in 100,000 with 95% confidence. So we hold to something we can show: no wrong pass or fail in any case we have, the number of cases next to every score, and a stated uncertainty on every number.
+
+Figures the app still fills in by itself, to be replaced one at a time:
+
+| Figure | What it uses now | What replaces it |
+|---|---|---|
+| Current of a chip without a datasheet figure | 5, 20 or 50 mA by pin count, or a rough figure for its family | Its datasheet, or typed |
+| Current out of a connector | 100 mA; 500 mA for USB | Typed, or the limit of the fuse, driver or regulator before it |
+| Efficiency of a switching regulator | 90% | Its datasheet curve at that load |
+| Reference voltage of a regulator | The common value that best fits the net's name | Its datasheet |
+| Voltage of a battery net | 4.2 V | The cell's datasheet, or typed |
+| Copper thickness without a stackup | 35 µm | Typed from the maker's stackup |
+| Copper plated in vias | 20 µm | The manufacturer's figure |
+| Air temperature | 25 °C | Asked for |
+| Speed of a fast link | The usual speed of its kind | The slower of its two chips |
+| Loss of the laminate without a figure | 0.02 | The laminate's datasheet |
+| Radio band without a known chip | 2.4 GHz | The radio's datasheet |
+
+The first, second, third and fifth already can't pass or fail a board. The others still can, so they come first: copper thickness, via plating, air temperature, reference voltage, then link speed, laminate and radio band with their own niches.
+
 ## Radio boards: what is required
 
 The owner decided this on December 24, 2026. The part information step above serves power, fast signals and radio alike.
@@ -81,12 +114,14 @@ The owner decided this on December 24, 2026. The part information step above ser
 - **Radio chip data is required.** The part number of the radio, and from its datasheet the impedance its antenna pin expects. Without it the matching parts get no pass or fail, and the app names the missing part.
 - **Antenna rules come from the exact part.** The part number of the module or antenna gives its clear area and where the antenna sits. Without the part or a published clear area, the app says so and asks. Today only Espressif modules have a rule.
 - **Noise reaching the radio is checked.** New check: switching regulators, their coils, and fast tracks or clocks too close to the antenna, its feed line or the radio. Every distance needs a published source in `references/rules.md`; without one it can only ask for a look.
-- **3D simulation is an optional step for small pieces**, such as a feed line, a via or a printed antenna, never a whole board. First a trial of one piece against published measurements, and a check of the solver's licence.
+- **3D simulation is left out for now** (owner, December 24). We discuss it once everything else works.
 - **Measurement can't be done by the app**, because the board doesn't exist yet. We compare our simulation with published measurements, and can read a user's own measurement file (Touchstone) once their board is built.
 
 ## Order
 
-Changed December 24: one niche at a time, fast signals first, then radio, then back to power at step 3 below. The part information step is shared, so it is built once for all three.
+Changed December 24 by the owner: basic boards first (power and heat, no guesswork), then fast signals, then radio.
+
+Basic boards, in this order: every part known (done); replace the filled-in figures above, with datasheet limits for the parts on the test boards; then steps 3 to 9 below.
 
 Changed December 23, 11 PM, after [reading how the paid tools work](2026-12-23-paid-tools-study.md). They ask the user for supplies and currents. We work them out.
 
@@ -99,4 +134,4 @@ Changed December 23, 11 PM, after [reading how the paid tools work](2026-12-23-p
 7. Heat formula, checked against measured boards.
 8. Prove the fix: solve again with the suggested width.
 9. Hidden-board exam and the report.
-10. Later: fast signals, then a trial of 3D solving on a single via.
+10. Fast signals: test boards, planted faults, score, fixes. Then radio the same way.
