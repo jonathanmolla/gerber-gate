@@ -17,33 +17,38 @@ KNOWN, TYPICAL, ASSUMED, UNKNOWN = "known", "typical", "assumed", "unknown"
 
 # volts: operating range of the supply pins named in 'pins'. ma: peak supply current. most: absolute limit of the current into the supply pins, so the real
 # current is below it. needs: what the supply must be able to deliver. decouple: the maker asks for 100 nF at each supply pin.
-# each: (supply pin, mA, how sure) for parts whose supply pins have their own figures. typ: a typical figure, where the maker gives no maximum. eff: the lowest
-# efficiency on the maker's curves, and the output voltage from which it holds. limit: the pin whose resistor sets the current limit, volts per ohm of that resistor, and its range in kohm.
+# each: (supply pin, mA, how sure) for parts whose supply pins have their own figures. inside: which of those pins the figure for the whole chip covers. typ: a typical figure, where the maker gives no maximum. eff: the lowest
+# efficiency on the maker's curves, and the output voltage from which it holds. limit: the pin whose resistor sets the current limit, volts per ohm of that resistor, its
+# range in kohm, and how far the real limit may lie above that (share, or at least so many mA).
 ESP = {"pins": r"^(3v3|vdd\w*|vcc)$", "needs": 500, "decouple": True, "keepout": True}
 STM = {"pins": r"^vdd(_?\d+|a)?$", "decouple": True}
+WEAKER = 0.863            # 4.75 V / 5.5 V: a supply below this share of another one's voltage cannot reach it, even if it is 10% high and the other 5% low
+OPEN_FEED = 10.0          # ohm: a smaller resistor may join two supplies, so what comes through it is not worked out
+H7 = {"inside": r"^vdd(a|33_?usb)$", "each": ((r"^vdd(a|33_?usb|50_?usb)$", 100, TYPICAL), (r"^vref\+$", 4, TYPICAL), (r"^vbat$", 0.087, KNOWN))}      # the STM32H743 and H753 have the same tables
 LIBRARY = [
     ("ESP32-S3", r"ESP32-?S3", {**ESP, "volts": (3.0, 3.6), "ma": 355}),
     ("ESP32-C6", r"ESP32-?C6", {**ESP, "volts": (3.0, 3.6), "ma": 354}),
     ("ESP32-C3", r"ESP32-?C3", {**ESP, "volts": (3.0, 3.6), "ma": 335, "needs": None}),
     ("ESP32", r"ESP32(?!-?[SCHP]\d)", {**ESP, "volts": (2.3, 3.6), "ma": 500}),
-    ("STM32F405/407", r"STM32F40[57]", {**STM, "volts": (1.8, 3.6), "most": 240}),
+    ("STM32F405/407", r"STM32F40[57]", {**STM, "volts": (1.8, 3.6), "most": 240, "each": ((r"^vref\+$", 1.98, TYPICAL), (r"^vbat$", 0.011, KNOWN))}),
+    ("STM32F103x8/B", r"STM32F103\w[8B]", {**STM, "volts": (2.0, 3.6), "most": 150, "each": ((r"^vref\+$", 0.44, TYPICAL), (r"^vbat$", 0.0022, KNOWN))}),
     ("STM32F103", r"STM32F103", {**STM, "volts": (2.0, 3.6), "most": 150}),
-    ("STM32G071", r"STM32G071", {**STM, "volts": (1.7, 3.6), "most": 100}),
-    ("STM32H743", r"STM32H743", {**STM, "volts": (1.62, 3.6), "most": 620}),
-    ("STM32H753", r"STM32H753", {**STM, "volts": (1.62, 3.6), "most": 620, "each": ((r"^vdd(a|33usb|50usb)$", 100, TYPICAL), (r"^vref\+$", 4, TYPICAL), (r"^vbat$", 0.087, KNOWN))}),
-    ("LAN8742A", r"LAN8742A", {"pins": r"^vdd[12]a$", "volts": (3.0, 3.6), "typ": 139, "each": ((r"^vdd([12]a|io)$", 139, TYPICAL),)}),
-    ("FT4232H", r"FT4232H", {"pins": r"^v_?(phy|pll|regin)$", "volts": (3.0, 3.6), "each": ((r"^v_?(phy|pll)$", 60, KNOWN), (r"^v_?regin$", 150, KNOWN))}),
+    ("STM32G071", r"STM32G071", {**STM, "volts": (1.7, 3.6), "most": 100, "each": ((r"^vref\+$", 4, TYPICAL), (r"^vbat$", 0.00225, TYPICAL))}),
+    ("STM32H743", r"STM32H743", {**STM, **H7, "volts": (1.62, 3.6), "most": 620}),
+    ("STM32H753", r"STM32H753", {**STM, **H7, "volts": (1.62, 3.6), "most": 620}),
+    ("LAN8742A", r"LAN8742A", {"pins": r"^vdd[12]a$", "volts": (3.0, 3.6), "typ": 139, "inside": r"^vdd", "each": ((r"^vdd([12]a|io)$", 139, TYPICAL),)}),
+    ("FT4232H", r"FT4232H(?!A|P)", {"pins": r"^v_?(phy|pll|regin)$", "volts": (3.0, 3.6), "each": ((r"^v_?(phy|pll)$", 60, KNOWN), (r"^v_?regin$", 150, KNOWN), (r"^v_?ccio$", 53, TYPICAL))}),
     ("TXU0304", r"TXU0304", {"pins": r"^vcc[ab]$", "volts": (1.08, 5.5), "each": ((r"^vcc[ab]$", 68, TYPICAL),)}),
     ("TCAN3414", r"TCAN3414", {"pins": r"^vcc$", "volts": (3.0, 3.6), "ma": 60}),
     ("FUSB303B", r"FUSB303B", {"pins": r"^v_?dd$", "volts": (2.85, 5.5), "each": ((r"^v_?dd$", 0.727, KNOWN), (r"^vbus_det$", 0.304, TYPICAL))}),
-    ("AP22615", r"AP22615", {"pins": r"^in$", "volts": (3.0, 5.5), "limit": (r"^iset$", 6800, (1.94, 6.8))}),
+    ("AP22615", r"AP22615", {"pins": r"^in$", "volts": (3.0, 5.5), "limit": (r"^iset$", 6800, (1.94, 6.8), (0.25, 250))}),
     ("IS25LP01GJ", r"IS25LP01GJ", {"pins": r"^vcc$", "volts": (2.7, 3.6), "ma": 72}),
     ("93LC66B", r"93LC66B", {"pins": r"^vcc$", "volts": (2.5, 5.5), "ma": 2}),
     ("AT24CS01", r"AT24CS01", {"pins": r"^vcc$", "volts": (1.7, 5.5), "ma": 3}),
-    ("INA187", r"INA187", {"pins": r"^v_?s$", "volts": (2.7, 12.0), "each": ((r"^v_?s$", 0.65, KNOWN), (r"^in[+-]$", 0.028, KNOWN))}),
-    ("INA228", r"INA228", {"pins": r"^v_?s$", "volts": (2.7, 5.5), "each": ((r"^v_?s$", 1.1, KNOWN), (r"^(in[+-]|v_?bus)$", 0.107, KNOWN))}),
-    ("TS3A4751", r"TS3A4751", {"pins": r"^vcc$", "volts": (1.65, 3.6), "ma": 0.0005}),
-    ("74LVC06A", r"74LVC06A", {"pins": r"^vcc$", "volts": (1.65, 5.5), "ma": 0.04}),
+    ("INA187", r"INA187(?!\d)", {"pins": r"^(v_?s|v\+)$", "volts": (2.7, 12.0), "each": ((r"^(v_?s|v\+)$", 1.2, KNOWN), (r"^(v?in[+-]|[+-])$", 0.028, KNOWN))}),
+    ("INA228", r"INA228(?!\d)", {"pins": r"^v_?s$", "volts": (2.7, 5.5), "each": ((r"^v_?s$", 1.1, KNOWN), (r"^(v?in[+-]|v_?bus)$", 0.107, KNOWN))}),
+    ("TS3A4751", r"TS3A4751", {"pins": r"^vcc$", "volts": (1.65, 3.6), "ma": 0.00075}),
+    ("74LVC06A", r"74LVC06A", {"pins": r"^vcc$", "volts": (1.65, 5.5), "most": 54}),
     ("IIS2MDC", r"IIS2MDC", {"pins": r"^v_?dd(io)?$", "volts": (1.71, 3.6), "typ": 1.13}),
     ("LSM6DSO32", r"LSM6DSO32", {"pins": r"^v_?dd$", "volts": (1.71, 3.6), "typ": 0.55}),
     ("LPS25HB", r"LPS25HB", {"pins": r"^v_?dd$", "volts": (1.7, 3.6), "typ": 0.625}),
@@ -274,30 +279,171 @@ def _to_ground(f, net, skip):
     return out
 
 
+SIDE_PIN = r"vbat|out|vref|vrtc"      # backup and reference pins, and supplies the part itself makes
+
+
+def main_pin(d, name):
+    """Whether a chip may take its supply through a pin of this name. A pin without a name may be any pin."""
+    return not re.search(SIDE_PIN, name, re.I) and bool(not name or re.search(d.get("pins", r"(?!)"), name, re.I) or re.match(r"V|[A-Z]+V(DD|CC|IN)|\+?\d+V", name, re.I))
+
+
+def figured(d, name):
+    """Whether the datasheet has a figure for this pin itself."""
+    return any(re.search(pin, name, re.I) for pin, *_ in d.get("each", ()))
+
+
+def whole(d):
+    """The figure in mA for a chip as a whole, or None."""
+    return next((d[k] for k in ("ma", "most", "typ") if k in d), None)
+
+
+def once(loads):
+    """(amps, {chip: (its part of them, its figure as a whole)}) of loads added up. Through all of them together a chip takes no more than its figure as a whole."""
+    seen, amps = {}, 0
+    for l in loads:
+        amps += l["amps"]
+        for chip, (a, most) in l.get("chips", {}).items():
+            had = seen.get(chip, (0, 0))[0]
+            seen[chip] = min(had + a, most), most
+            amps -= had + a - seen[chip][0]
+    return amps, seen
+
+
+def outlet_only(f, p):
+    """Whether a connector on the very net that a regulator makes is taken for an outlet, because nothing names it as an input."""
+    from . import supplies
+    says = "/".join((p.net, f.pins(p.ref).get(p.number, ("", ""))[1], f.name[p.ref], f.b.parts.get(p.ref, ""), f.b.info[p.ref]["lib"].replace(":", "/")))
+    return any(x["out"] == p.net for x in f.regs.values()) and not supplies.is_("BT|BAT", p.ref) and supplies.role(f, p.ref, p.number) != "power_out" and not re.search(supplies.INPUT, says, re.I)
+
+
+def trail(f, n):
+    """A supply and those it comes from, back to a connector, a power output, or a charger, whose battery can feed by itself. Nothing if it does not get there."""
+    out = []
+    while n in f.rails and n not in out:
+        out.append(n)
+        r, x = f.rails[n], f.regs.get(f.rails[n]["reg"], {})
+        n = r["up"] or (x.get("in") or "?" if x and x["kind"] != "charger" else None)
+    return out if n is None and re.match("connector|output", r["source_why"]) else []
+
+
+def elsewhere(f, net, group, links, ref=None):
+    """Whether a net can be fed from somewhere else than the supply whose current reaches group. ref: the chip that asks about a net outside it. In doubt it can."""
+    from . import supplies
+    if net not in group:                                  # with only the chip's own pins, capacitors and resistors to ground and test points on it, the chip makes it itself
+        return any(p.ref != ref and f.fitted(p.ref) and not (supplies.is_("C|R|TP", p.ref) and supplies.nets_of(f, p.ref) <= f.back | {net}) for p in f.by_net[net])
+
+    def gives(p):
+        name, kind, typed = f.pins(p.ref).get(p.number, ("", ""))[1], supplies.role(f, p.ref, p.number), f.labels.get(p.ref, {}).get("ma") is not None
+        if not f.fitted(p.ref) or p.ref in passed or p.net in (f.regs.get(p.ref, {}).get("in"), f.regs.get(p.ref, {}).get("out")) or re.fullmatch(supplies.SENSE_PIN, name, re.I):
+            return False
+        if supplies.connector(f, p.ref):
+            return not typed and not outlet_only(f, p)
+        return active(p.ref, f.b.info[p.ref]) and (kind == "power_out" or bool(re.search("out", name, re.I)) or not (typed or kind == "input" or library(f.name[p.ref])[1]))
+
+    def behind(p):                                        # nets that a part joins to this one in a way that links does not know, such as a relay, an open jumper or 1 ohm
+        ohm = readable(p.ref, f.b.parts.get(p.ref, "")) if supplies.is_("R|RN", p.ref) else None
+        skip = not f.fitted(p.ref) or p.ref in linked | passed or supplies.is_("C|TP|X|Y", p.ref) or active(p.ref, f.b.info[p.ref]) or supplies.connector(f, p.ref) or supplies.diode(f, p.ref) or ohm is not None and ohm >= OPEN_FEED and p.net in group      # least counts what comes through that
+        return set() if skip else supplies.nets_of(f, p.ref) - f.back
+
+    first, way = f.rails[net], trail(f, net)              # its own way in, and what passes the current on in the group
+    if not way:
+        return True
+    passed, linked = {(first["source"] or "").rsplit(".", 1)[0], *(f.rails[m]["through"] for m in group)} - set(f.regs), {r for x in links.values() for r, _, _ in x}
+    known = lambda n: f.rails[n]["volts"] if n in f.rails and f.rails[n]["grade"] == KNOWN else None
+    seen, todo = {first["up"], *(x["sw"] for x in f.regs.values())} - group, list(group)
+    for m in todo:
+        if any(x["out"] == m and r != first["reg"] and (m in group or not group & set(trail(f, m))) for r, x in f.regs.items()) or any(gives(p) for p in f.by_net[m]):
+            return True
+        for a in dict.fromkeys([a for a, x in links.items() for _, b, _ in x if b == m] + [a for p in f.by_net[m] for a in behind(p)]):
+            if a not in seen and a not in todo and not (known(a) and known(m) and known(a) < WEAKER * known(m)):
+                todo.append(a)
+    return False
+
+
+def least(f, net, links):
+    """The amps that must come in through a supply: known loads that have no supply but those behind it. links: supplies.links(f)."""
+    from . import supplies
+    share, todo, loads = {}, [(net, 1)], []               # share: amps through the supply for each amp that leaves here
+    while todo:
+        n, k = todo.pop()
+        group = [n]
+        for m in group:
+            group += [x for xs in f.rails[m].get("passes", {}).values() for x in xs if x not in group]
+        if n in share or elsewhere(f, n, set(group), links):
+            continue                                      # with a second way in, nothing is sure to come through this one
+        share.update(dict.fromkeys(group, k))
+        for m, x in [(m, f.regs[r]) for m in group for r in f.rails[m].get("feeds", []) if f.regs[r]["kind"] != "charger" and f.regs[r]["out"] in f.rails]:
+            i, o = f.rails[m], f.rails[x["out"]]
+            if x["kind"] != "switching" or i["volts"] and o["volts"] and i["grade"] == o["grade"] == KNOWN:
+                todo.append((x["out"], k * (o["volts"] / i["volts"] if x["kind"] == "switching" else 1)))      # without the loss, which is an estimate
+    f.rails[net]["outlets"] = sorted({p.ref for n in share for p in f.by_net[n] if supplies.connector(f, p.ref) and f.labels.get(p.ref, {}).get("ma") is None and outlet_only(f, p)}, key=natural)
+    volts = {n: abs(r["volts"]) for n, r in f.rails.items() if r["volts"]}
+    f.rails[net]["leak"] = sum(share[n] * max(0, volts.get(x, max(volts.values())) - volts.get(n, 0)) / ohm for n in share for ref in {p.ref for p in f.by_net[n]} if supplies.is_("R|RN", ref) and f.fitted(ref)      # the most that larger resistors may bring in
+                               and (ohm := readable(ref, f.b.parts.get(ref, "")) or 0) >= OPEN_FEED for x in supplies.nets_of(f, ref) - f.back - set(share)) if volts else 0
+    for n in share:
+        for ref, l in f.rails[n]["loads"].items():
+            if l.get("own", l["grade"]) == KNOWN and f.regs.get(ref, {}).get("kind", "charger") == "charger":
+                k, a = min((share.get(x, 0) for x in l.get("every") or [x for x, r in f.rails.items() if ref in r["loads"]] if x in share or elsewhere(f, x, share, links, ref)), default=0), used(l)
+                chips = l.get("chips", {}) if "every" in l else {ref: (a, a)}
+                loads.append((k, {"amps": k * a, "chips": {ref: tuple(k * x for x in chips[ref])} if ref in chips else {}}))
+    return once(l for _, l in sorted(loads, key=lambda x: -x[0]))[0]
+
+
 def draws(d, names):
-    """(mA, how sure, why, whether it belongs to this supply alone) that a part takes through the pins with these names. None if its datasheet figures are not here."""
-    say = {KNOWN: "peak in its datasheet", TYPICAL: "the most its datasheet allows"}
-    for pin, ma, grade in d.get("each", ()):
-        if any(re.search(pin, n, re.I) for n in names):
-            return ma, grade, "typical in its datasheet" if d.get("typ") == ma else say[grade], True
-    whole = "each" in d
-    return (d["ma"], KNOWN, say[KNOWN], whole) if "ma" in d else (d["most"], TYPICAL, say[TYPICAL], whole) if "most" in d else (d["typ"], TYPICAL, "typical in its datasheet", whole) if "typ" in d else None
+    """(mA, how sure, why, how much of it the figure for the whole chip covers) that a part takes through the pins with these names. None if its datasheet figures are not here."""
+    kind, most = next((k for k in ("ma", "most", "typ") if k in d), None), whole(d)
+    say = {"ma": "peak in its datasheet", "most": "the most its datasheet allows", "typ": "typical in its datasheet"}
+    own = {n: next(((ma, grade, bool(most and re.search(d.get("inside", r"(?!)"), n, re.I))) for pin, ma, grade in d.get("each", ()) if re.search(pin, n, re.I)), None) for n in {n.upper() for n in names}}
+    hits = [x for x in own.values() if x]
+    if not hits and not most:
+        return None
+    full = most and (not hits or any(x is None and (not n or re.match(r"V|[A-Z]+V(DD|CC)", n)) for n, x in own.items()))       # a main supply pin among them: the figure for the whole chip covers all pins that it names
+    part = most if full else min(most or 0, sum(ma for ma, _, inside in hits if inside))
+    grades = [g for _, g, inside in hits if not (full and inside)] + ([KNOWN if kind == "ma" else TYPICAL] if full else [])
+    grade = TYPICAL if TYPICAL in grades else KNOWN
+    return part + sum(ma for ma, _, inside in hits if not inside), grade, say[kind if full else "typ" if kind == "typ" else "ma" if grade == KNOWN else "most"], part
 
 
 def current_limit(f, ref):
-    """(mA, resistor, its ohms) that a switch lets through at most, set by one resistor to ground. None if it cannot be read."""
-    pin, k, _ = (library(f.name.get(ref) or "")[1] or {}).get("limit", (None, 0, 0))
+    """(typical mA, resistor, its ohms, the most in mA) that a switch lets through, set by one resistor to ground. None if it cannot be read."""
+    pin, k, _, (share, least) = (library(f.name.get(ref) or "")[1] or {}).get("limit", (None, 0, 0, (0, 0)))
     at = pin and f.pin(ref, pin)
     r = _to_ground(f, at[1], ref) if at else []
-    return (1000 * k / r[0][1], *r[0]) if len(r) == 1 and r[0][1] > 0 else None
+    if len(r) != 1 or r[0][1] <= 0:
+        return None
+    ma = 1000 * k / r[0][1]
+    return ma, *r[0], ma + max(share * ma, least)
 
 
-def outlet(f, ref, reg):
-    """(mA, how sure, why) that can leave through a connector at most: what the switch before it lets through, or what its contacts are rated for. None if neither is known."""
-    got = current_limit(f, reg) if reg else None
-    can = [(got[0], TYPICAL, f"the most that {reg} lets through, set by {got[1]}")] if got else []
-    can += [(ma, TYPICAL, "the most its contacts are rated for") for _, pat, ma in RATED if re.search(pat, f.name.get(ref) or f.b.parts.get(ref, ""), re.I)]
-    return min(can, default=None)
+def added(f, reg, net, port):
+    """(mA, resistors) that the other parts on a supply could add to what its switch lets through. None if one of them might feed it."""
+    from . import supplies
+    out, high = {}, max((abs(r["volts"]) for r in f.rails.values() if r["volts"]), default=None)
+    for ref in {p.ref for p in f.by_net[net] if f.fitted(p.ref)} - {reg, port}:
+        d, names, other = library(f.name[ref])[1], [name for at, name in f.pins(ref).values() if at == net], supplies.nets_of(f, ref) - f.back - {net}
+        if supplies.is_("C", ref) or supplies.is_("R|D", ref) and not other or supplies.is_("TP", ref) and len(f.pins(ref)) == 1:      # a test point carries no current in use
+            continue
+        if d and names and all(figured(d, n) or re.search(d.get("pins", r"(?!)"), n, re.I) for n in names):      # its datasheet says that these pins take current
+            continue
+        ohm = readable(ref, f.b.parts.get(ref, "")) if supplies.is_("R", ref) else None
+        if ohm is None or ohm < OPEN_FEED or not high or any(n in f.rails and not f.rails[n]["volts"] for n in other):
+            return None
+        out[ref] = 1000 * high / ohm
+    return sum(out.values()), sorted(out)
+
+
+def outlet(f, ref, reg, net):
+    """(mA, how sure, why) that can leave a supply through a connector at most: what the switch before it lets through, or what its contacts are rated for. None if neither is known."""
+    got, can = current_limit(f, reg) if reg else None, []
+    pins = len({p.number for p in f.by_net.get(net, []) if p.ref == ref}) or 1
+    rated = [(ma * pins, TYPICAL, "the most its contacts are rated for") for _, pat, ma in RATED if re.search(pat, f.name.get(ref) or f.b.parts.get(ref, ""), re.I)]
+    if got:
+        more, say = added(f, reg, net, ref), f"the most that {reg} lets through, set by {got[1]}"
+        if more:
+            can = [(got[3] + more[0], TYPICAL, say + (f", plus {more[0]:.2g} mA through {', '.join(more[1])}" if more[1] else ""))]
+        elif not rated:                                   # something else may feed it too, so this is no limit, but no less can be expected
+            can = [(max(500, got[3]), ASSUMED, f"an estimate, because another part may feed it beside {reg}")]
+    return min(can + rated, default=None)
 
 
 def charge_current(f, ref):
@@ -345,7 +491,7 @@ def circuit(f):
             else:
                 add(f"{ref}: charge current", INCONCLUSIVE, xy=at, note="No single resistor from its PROG pin to ground was found, so the charge current is unknown.")
         if got := current_limit(f, ref):
-            lim, rr, ohm = got
+            lim, rr, ohm, _ = got
             a, b = d["limit"][2]
             ok = a <= ohm / 1000 <= b
             add(f"{ref}: current limit", PASS if ok else INCONCLUSIVE, value=lim, unit="mA", xy=at, where=rr, note=f"Set by {rr}, {ohm / 1000:g} kohm. " + ("" if ok else f"The datasheet gives {a:g} to {b:g} kohm, so its accuracy is not stated here."),
@@ -364,11 +510,14 @@ def circuit(f):
         if reg and "out_ma" in d:
             rail = f.rails.get(reg["out"], {})
             loads = rail.get("loads", {})
-            sure = loads and all(l["grade"] in (KNOWN, TYPICAL) for l in loads.values())
-            most = 1000 * sum(l["amps"] for l in loads.values())
+            vague = sorted((r for r, l in loads.items() if l["grade"] not in (KNOWN, TYPICAL)), key=natural)
+            sure = not vague
+            low, most, limit = 1000 * rail.get("least", 0), 1000 * once(loads.values())[0], d["out_ma"] + 1e-6
+            if low > limit >= low - 1000 * rail["leak"]:
+                low = max(0, low - 1000 * rail["leak"])
             if loads:
-                add(f"{ref}: load on its output", (PASS if most <= d["out_ma"] else FAIL if all(l["grade"] == KNOWN for l in loads.values()) else INCONCLUSIVE) if sure else NOT_CHECKED if most <= d["out_ma"] else INCONCLUSIVE, value=most, limit=d["out_ma"], unit="mA", xy=at,
-                    note="Peak currents of the parts it feeds, added up." + ("" if sure else " Some of them are estimates or unknown, so this is not confirmed."), fix="" if most <= d["out_ma"] else "Use a regulator that can deliver more.")
+                add(f"{ref}: load on its output", FAIL if low > limit else INCONCLUSIVE if most > limit else PASS if sure else NOT_CHECKED, value=low if low > limit else most, limit=d["out_ma"], unit="mA", xy=at,
+                    note="Peak currents of the parts it feeds, added up" + (f": at least {low:.0f} mA, " + (f"at most {most:.0f} mA" if sure else f"about {most:.0f} mA with estimates for {', '.join(vague[:6])}" + (f" and {len(vague) - 6} more" if len(vague) > 6 else "")) if most - low > 0.5 else "") + (f", unless {' or '.join(rail['outlets'])} feeds this net" if low > limit and rail["outlets"] else "") + "." + ("" if sure else " Some of them are estimates or unknown, so this is not confirmed." if low <= limit else ""), fix="" if most <= limit else "Use a regulator that can deliver more.")
             src, vo = f.rails.get(reg["in"]), rail.get("volts")
             if src and src["volts"] and vo:
                 floor = vo + d["drop"]

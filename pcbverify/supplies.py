@@ -18,6 +18,7 @@ INPUT = r"(^|[_/+.\-(])(v?in\d?|vbus|usb\w*|v?bat\w*|dc_?in|pwr_?in|power_?in|vr
 OUTPUT = r"out|load|mot|servo|heat|fan|led|pump|valve"                                                        # and nets that take it away
 DRIVER_PIN = r"(vm|vmm|vmot|vbb|pvdd|pvcc|vpwr)(_?\w)?"    # where a driver takes the power for a motor or speaker, apart from its logic supply
 POWER_OUT = r"[a-d]?(v?out|o)_?([a-dupnvw]?\d?|\d[a-d])[+-]?|[12][ab]"      # and where it gives it: OUT1, AOUT2, OA1, OUTP, 1B
+SENSE_PIN = r"(v|vbus|vin|vout)?_?(sense|sns|det)|v?fb|adj|en|pg|pgood"      # whole names of pins that take and give no supply current; VDD_SW or VDD_INT may be a supply
 GATE = r"(g|b|gate|base)\d?"
 
 

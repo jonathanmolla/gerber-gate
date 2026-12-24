@@ -39,7 +39,7 @@ def power(f, ambient=25.0, workers=None):
     s["left"].update({r["net"]: f"only the {MOST_RAILS} supplies with the most current are solved" for r in s["rail"][MOST_RAILS:]})
     s["rail"] = s["rail"][:MOST_RAILS]
     for r in s["rail"]:
-        f.rails[r["net"]]["solved"] = sum(l["amps"] for l in r["load"])
+        f.rails[r["net"]]["solved"] = identity.once(r["load"])[0]
     out, maps = verify_physics(b, s, workers=workers)
     firm = {}
     for r in s["rail"]:
