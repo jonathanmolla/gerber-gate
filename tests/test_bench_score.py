@@ -119,6 +119,8 @@ class Stages(unittest.TestCase):
     def test_not_checked(self):
         unfilled = drop(INCONCLUSIVE, None, note="+5V has a zone that is not filled.")
         self.assertEqual(self.at(unfilled), "not checked")
+        broke = Check("power", "Power and heat", INCONCLUSIVE, note="This analysis could not run: 'U5'")
+        self.assertEqual(self.at(broke, told=False), "not checked")
 
     def test_heat(self):
         self.assertEqual(self.at(heat(PASS, 5.0)), "heat")

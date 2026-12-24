@@ -135,12 +135,14 @@ def result(fault, before, after, told=False):
 def stage(fault, rail, after, told=False):
     """Where a case that was not caught got lost, as far as the app's own findings tell."""
     mine = [c for c in after if c.suite in ("power", "current")]
+    if any(cannot_judge(c) and c.name in GENERAL for c in after):
+        return "not checked"                    # the analysis itself did not run, or could judge no supply at all
     if not told and not any(named_net(c) == rail["net"] and " drop at " in c.name and
                             c.name.rsplit(" drop at ", 1)[1] in {p.split(".")[0] for p in rail["load"]} for c in mine):
         return "supply"                         # nothing filled in, and the app never found this supply or its load
     if any(("not connected" in c.note or "disconnected" in c.note) and about_net(c, rail["net"]) for c in mine):
         return "connect"
-    if any(cannot_judge(c) and (c.name in GENERAL or about(fault, c)) for c in after):
+    if any(cannot_judge(c) and about(fault, c) for c in after):
         return "not checked"
     judged = [c for c in mine if about_net(c, fault.net) or about_net(c, rail["net"])]
     there = (lambda c: names_strip(fault, c)) if fault.kind in STRIPS else (lambda c: _place(fault, c.where, c.xy))
