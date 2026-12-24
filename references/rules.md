@@ -83,6 +83,13 @@ Used by `bench/` to decide how harmful a planted fault is. The app never reads t
 | bench `plant.EDGE` | `0.3` | Design goal | Design choice: room between an added strip and the edge of the board | |
 | bench `plant.CHAINS_APART` | `10.0` | Design goal | Design choice: two narrowed chains this far apart (mm) are two cases | |
 | bench `plant.STRIPS_APART` | `5.0` | Design goal | Design choice: a strip at one end closer (mm) than this to the other end's repeats it | |
+| bench `score.NEAR` | `5.0` | Design goal | Design choice: a finding this close to the planted strip is about it | 4 mm away counts, 6 mm does not |
+| bench `score.WORSE` | `0.1` | Design goal | Design choice: a finding the unchanged board had must be this much worse | 90 °C must reach 99 °C |
+| bench `score.SAME` | `1.0` | Design goal | Design choice: two heating findings whose ends lie this close are about the same copper |  |
+| bench `run.TIME_LIMIT` | `120` | Design goal | Design choice: seconds for one analysis |  |
+| bench `run.AMBIENT` | `25` | Design goal | Design choice: the answer key's air temperature |  |
+| bench `run.RISE` | `20` | Design goal | Design choice: the app's own design goal for copper heating |  |
+| bench `run.DROP_LIMIT` | `0.05` | Design goal | Design choice: the drop a `told` load allows. No base board publishes one | 5 V: 250 mV |
 | bench `copper.ERR` | `1000` | Internal | Design choice: circles are drawn to within 1000 nm | |
 | bench `copper.JOIN` | `0.05` | Internal | Design choice: track ends this close (mm) are one chain | |
 | bench `copper.STEP` | `0.01` | Internal | Design choice: step (mm) along a strip's centre line | |
