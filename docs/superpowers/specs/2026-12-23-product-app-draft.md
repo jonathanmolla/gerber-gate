@@ -19,9 +19,23 @@ Status: collecting what the owner wants, one question at a time. Nothing here is
 - Today everything runs on the user's computer and the start page promises that files stay there. Accounts change that promise unless only results are stored.
 - Three layouts for the check screen were drawn: A problems first, B board first, C guided steps. The owner has not chosen.
 
+## Decided by the owner
+
+- Checks run on the user's own computer (December 23). Board files stay there. The account stores results and a small picture, never the design files.
+
+## Proposed, not confirmed yet
+
+- Two parts that share one account: a website (home, sign-up, payment, saved results) and the installed app (checks, results, saved boards, settings).
+- Checking a board needs no account. Saving a review does.
+- Sign in with email and password or with Google, through an existing sign-in service. Password reset, and deleting a board or the account for good.
+- A new check of a saved board updates it and still counts as one board.
+- Someone who drops back to the free plan can view every board, but adds none until they are under 7.
+- A step before each check to confirm the supplies and their currents.
+- View-only link to a review. Report download.
+- Settings: default manufacturer, own limits, air temperature, allowed heating, units, light or dark.
+
 ## Open questions, in this order
 
-1. Where do checks run and where are board files kept?
-2. Signing in, price and payment.
-3. Layout of the check screen, then home, saved boards and settings.
-4. Open source or not, because a paid limit is easy to remove from open code.
+1. Paying once or by subscription, then the price.
+2. Layout of the check screen, then home, saved boards and settings.
+3. Open source or not, because a paid limit is easy to remove from open code.
