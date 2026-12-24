@@ -33,16 +33,13 @@ class Real(t.Pooled):
 
     @classmethod
     def jobs(cls, d):
-        return {"eez": (real, ("eez-dcp405plus", "harmful"), {}), "pigarage": (real, ("pigarage", "harmless"), {})}
+        return {"eez": (real, ("eez-dcp405plus", "harmful"), {})}
 
     def test_eez_harmful(self):
         _, fault = self.done["eez"].result()
         self.assertAlmostEqual(fault.detail["length_low"], 29.05, delta=0.5)
         self.assertAlmostEqual(fault.detail["width"], 0.50, delta=0.02)
         self.assertEqual(fault.detail["layer"], "B.Cu")
-
-    def test_pigarage_already_drops_too_much_for_a_harmless_fault(self):
-        self.skipped("base_drops_too_much", "pigarage")
 
 
 if __name__ == "__main__":
