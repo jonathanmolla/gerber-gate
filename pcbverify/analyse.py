@@ -138,6 +138,23 @@ def _again(future, fn, *a):
         return fn(*a)
 
 
+def _power_and_layers(f, ambient):
+    """The power, heat, layer and power-delivery checks of a board, and what the page draws from them."""
+    try:
+        checks, maps, rows, said = power(f, ambient)
+    except ERRORS as e:
+        checks, maps, rows, said = [Check("power", "Power and heat", INCONCLUSIVE, note=f"This analysis could not run: {e}")], {}, [], []
+    stack, data = (*_guard("layers", "Layers", layers.review, f), {})[:2]
+    delivery, plots = (*_guard("pdn", "Power delivery", pdn.review, f), [])[:2]
+    return checks, stack, delivery, maps, rows, said, data, plots
+
+
+def power_only(board, bom=None, ambient=25.0):
+    """The power, heat, power-delivery and layer checks of run(), without the rest."""
+    checks, stack, delivery, *_ = _power_and_layers(Facts(board, bom), ambient)
+    return checks + stack + delivery
+
+
 def run(board, bom=None, maker="JLCPCB", ambient=25.0, imported=(), step=lambda t: None, labels=None):
     """{checks, facts, sections}. Nothing in it depends on an answer from the user."""
     step("Working out supplies, chips, clocks and radios")
@@ -152,18 +169,11 @@ def run(board, bom=None, maker="JLCPCB", ambient=25.0, imported=(), step=lambda 
         step("Simulating links, antennas, power and heat")
         fast, wave = [px.submit(_high, f, h) for h in (0, 1)], px.submit(_rf, f)
         rest = {k: (s, ex.submit(fn)) for k, (s, fn) in jobs.items()}
-        try:
-            checks, maps, rows, said = power(f, ambient)
-        except ERRORS as e:
-            checks, maps, rows, said = [Check("power", "Power and heat", INCONCLUSIVE, note=f"This analysis could not run: {e}")], {}, [], []
-        out += checks
-        c = _guard("circuit", "Circuit", identity.circuit, f)
-        out += c
+        power_checks, layer_checks, delivery, maps, rows, said, data["layers"], plots = _power_and_layers(f, ambient)
+        out += power_checks
+        out += _guard("circuit", "Circuit", identity.circuit, f)
         data["parts"] = identity.table(f)
-        c, data["layers"] = (*_guard("layers", "Layers", layers.review, f), {})[:2]
-        out += c
-        c, plots = (*_guard("pdn", "Power delivery", pdn.review, f), [])[:2]
-        out += c
+        out += layer_checks + delivery
         data["power"] = {"rails": rows, "pdn": plots}
         data["flow"] = flow(f, maps)
         data["heat"] = heatmap(f, maps, f.setup(ambient)["part"])
