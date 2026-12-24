@@ -109,7 +109,8 @@ Used by `bench/` to decide how harmful a planted fault is. The app never reads t
 | bench `copper.FINE` | `16` | Internal | Design choice: sample lines per grid cell of the whole-way resistance; the copper is thinned by half a sample, so it is never read as wider and a gap is never bridged | |
 | bench `copper.NEAR` | `12.0` | Internal | Design choice: copper further than this (mm) from a ring is not looked at when routing across it | |
 | bench `copper.STARTS` | `0.5` | Internal | Design choice: step (mm) between the places a strip may start on the inner edge of a ring | |
-| bench `copper.OVERLAP` | `0.3` | Internal | Design choice: a strip reaches at least this far (mm) into the copper at each end, and half its width | |
+| bench `copper.OVERLAP` | `0.45` | Internal | Design choice: a strip reaches at least this far (mm) into the copper at each end, and half its width | |
+| bench `copper.INSIDE` | `0.05` | Internal | Design choice: least distance (mm) from the end of a strip to the edge of the copper it joins, so that no program can read the joint as open | |
 | bench `copper.SIDE_GAP` | `0.1` | Internal | Design choice: room (mm) between a strip that follows a ring and both its edges | |
 | bench `copper.BEND` | `0.02` | Internal | Design choice: corners of a strip that change it less than this (mm) are left out | |
 | bench `copper.TRIES` | `6` | Internal | Design choice: strips tried for one ring | |
