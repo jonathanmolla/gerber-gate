@@ -39,7 +39,6 @@ BATTERY_NET = r"(^|[/_+\-])(v?bat\w*|vbatt\w*|li-?ion|lipo)"
 
 SIGNAL = r"(vsync|hsync|xtal|(?<![a-z])(sda|scl|gpio|uart|reset|rst|_mux))|(_|\b)(sw|mux|en|sense|sns|flag|flt|pg|ok|good|det|int|sel|on)\d?$"      # endings of signals that carry a supply's name
 EFFICIENCY = 0.9          # a buck converter at full load, when its curve is not known; an estimate
-SWITCH_PIN = r"^v?(sw|lx|ph|phase)(_?\d{1,2}|_?[a-d]|_?node)?$"      # the pin a converter's coil hangs on; SWDIO is none
 PLUG_IN = r"\bCM[45]\b|COMPUTE ?MODULE|RASPBERRY|JETSON|SODIMM|M\.2|MINIPCIE"      # these get rid of their heat themselves
 
 
@@ -190,7 +189,7 @@ class Facts:
             if not self.fitted(r) or r[:1] in "RCLDJ":
                 continue
             i, o = self.pin(r, r"^(p?v_?in\w*|in\d?|vi|vcc_?in|vdd)$"), self.pin(r, r"^(v_?out\w*|out\d?|vo|vreg\w*)$")
-            sw = self.pin(r, SWITCH_PIN)
+            sw = self.pin(r, rf"^({supplies.SWITCH_PIN})$")
             single = None
             if sw and (kind == "switching" or self.pin(r, r"^(fb|vsns|vsense)\w*$")):
                 coil = next((q for p in self.by_net.get(sw[1], []) if p.ref[:1] == "L" for q in self.b.pads if q.ref == p.ref and q.net != sw[1]), None)

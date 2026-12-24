@@ -93,6 +93,19 @@ class Converters(unittest.TestCase):
         f = facts(coil + part("U1", "MT3608", "1 N2 SW", "2 GND GND", "3 F FB", "4 VBAT EN", "5 VBAT IN"))
         self.assertEqual((f.regs["U1"]["in"], f.regs["U1"]["out"], f.regs["U1"]["source"]), ("VBAT", "VB", "D1.1"))
 
+    def test_a_chip_nobody_knows_with_a_coil(self):
+        """No part number and no pin names, as on boards from old libraries: the diode to ground shows what the coil does."""
+        body = lambda *names, coil="33uH", low="GND": two("C1", "10uF", "N1", "GND", y=3) + part("U1", "chip", f"1 N1 {names[0]}", "2 GND", f"3 N2 {names[1]}", "4 N8") \
+            + part("D1", "SK34", "1 N2 K", f"2 {low} A", y=12) + two("L1", coil, "N2", "N3", y=14) + two("C2", "470uF", "N3", "GND", y=16)
+        x = facts(body("", "")).regs["U1"]
+        self.assertEqual((x["in_pad"], x["out"], x["source"]), ("U1.1", "N3", "L1.2"))
+        self.assertEqual(facts(body("", "SW", low="N7")).regs["U1"]["out"], "N3")              # with a named pin it needs no diode
+        self.assertEqual(facts(body("", "", low="N7")).regs, {})
+        for coil in ("2R2", "4u7", "SRP1265A-3R3M"):                                           # 2R2 is how a 2.2 uH coil is marked
+            self.assertIn("U1", facts(body("", "", coil=coil)).regs, coil)
+        for coil in ("10nH", "600R"):                                                          # a coil of a radio, and a ferrite
+            self.assertEqual(facts(body("", "", coil=coil)).regs, {}, coil)
+
     def test_a_controller_draws_through_its_transistor(self):
         body = single().replace("DRV", "HO") + part("U1", "LM5145", "1 N1 VIN", "2 N2 SW", "3 HO HO", "4 GND GND", y=30)
         self.assertEqual(facts(body).regs["U1"]["in_pad"], "Q1.3")

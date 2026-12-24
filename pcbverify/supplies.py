@@ -7,12 +7,20 @@ import re
 from .network import value
 
 SENSE = 0.5               # ohm: at 1 A a larger resistor loses more than half a volt, so it does not sit in a supply
+LEAST_COIL = 1e-7         # H: converters use larger coils; smaller ones match antennas
+SWITCH_PIN = r"v?(sw|lx|ph|phase)(_?\d{1,2}|_?[a-d]|_?node)?"      # the pin a converter's coil hangs on; SWDIO is none
+SUPPLY_PIN = r"v(cc|dd|bus|in|bat|sys|io|ref)\w*|p?v_?in\w*|avdd\w*|dvdd\w*|\+?\d+v\d*|vs|v\+"
 CONNECTOR = r"(J|P|X|CN|CON|USB|BT|BAT|TB|K)\d"
 GATE = r"(g|b|gate|base)\d?"
 
 
 def is_(kinds, ref):
     return bool(re.match(rf"({kinds})\d", ref))
+
+
+def role(f, ref, pin):
+    """What KiCad's library says the pin does, or nothing: older boards and Altium files do not have it."""
+    return f.b.info[ref].get("roles", {}).get(pin, "")
 
 
 def nets_of(f, ref):
@@ -63,13 +71,21 @@ def diode(f, ref):
     return (*a, *k) if len(a) == len(k) == 1 and a != k and "" not in a | k else None
 
 
+def feeds_chip(f, ref, but):
+    """The pad where a chip takes its power: a supply pin by role or name, or the only net with capacitors that is left."""
+    held = {net: name for net, name in f.pins(ref).values() if net and net not in f.back | but and caps(f, net)}
+    named = [net for n, (net, name) in f.pins(ref).items() if net in held and (role(f, ref, n) == "power_in" or re.fullmatch(SUPPLY_PIN, name, re.I))]
+    return pad_on(f, ref, (named or list(held))[0]) if named or len(held) == 1 else None
+
+
 def converter(f, coil):
     """{sw, in, out} of a converter built around this coil, with the pads where current enters and leaves, or None.
 
     One end of the coil is switched between two sides, so it has no capacitor to ground, but a transistor or diode to
-    ground and another one to a supply. Every such converter works like that, whatever its nets and controller are called."""
-    ends = nets_of(f, coil)
-    if len(ends) != 2 or ends & f.back:
+    ground and another one to a supply. A chip can hold either or both. Every such converter works like that, whatever
+    its nets and controller are called."""
+    ends, text = nets_of(f, coil), f.b.parts.get(coil, "")
+    if len(ends) != 2 or ends & f.back or re.search(r"\d\s?(R|k|Ω|ohms?)(?!\w)", text) or (value(text)[1] or 1) < LEAST_COIL:
         return None
     for sw in ends:
         far, = ends - {sw}
@@ -82,6 +98,12 @@ def converter(f, coil):
             low = low or other & f.back or d and d[1] == sw and d[0] in f.back
             high = high or next((pad_on(f, r, n) for n in sorted(other - f.back) if caps(f, n)), None)
             up = up or (pad_on(f, r, d[1]) if d and d[0] == sw and d[1] != far and caps(f, d[1]) else None)
+        for r in sorted(near):
+            if is_("U|IC", r) and nets_of(f, r) & f.back and not (low and high):
+                enter = feeds_chip(f, r, {sw, far})
+                if enter and not up and (low or any(net == sw and re.fullmatch(SWITCH_PIN, name, re.I) for net, name in f.pins(r).values())):
+                    low, high = True, enter
+                low = low or up
         if low and high:
             return {"sw": sw, "in": high, "out": pad_on(f, coil, far)}
         if low and up:                                     # the coil hangs on the input, and the diode charges the output: a boost converter

@@ -25,6 +25,8 @@ Checked on 2026-12-22. `tests/test_rules.py` fails when a limit in the code is m
 | `pdn.RISE` | `20.0` | Design goal | IPC-2221 gives the current for a rise you choose. [Altium's guide][altium-ipc] uses 20 °C | See `checks.IPC_SPREAD` |
 | `pdn.TOP` | `50000000.0` | Estimate | Above some tens of MHz the package and die decide ([AMD UG483][ug483] p. 15-20), and their data is not in a layout | The plot stops at 50 MHz |
 | `auto.EFFICIENCY` | `0.9` | Estimate | [TI SLVA477][slva477] p. 2 suggests 90% when the curve is not known | 1 W out, 0.11 W of heat |
+| `supplies.SENSE` | `0.5` | Estimate | Our choice: a larger resistor is not taken for a part that measures or joins a supply | At 1 A, 0.5 Ω already loses 0.5 V |
+| `supplies.LEAST_COIL` | `1e-07` | Estimate | Our choice: coils of converters are larger than this, coils of radio matching smaller | 0.47 µH in a 2 MHz converter, 10 nH at an antenna |
 | `analyse.BOARD_LIMIT` | `85.0` | Design goal | The top of the industrial range many parts are sold for. Your parts may allow more or less | |
 | `analyse.COPPER_RISE` | `20.0` | Design goal | As `pdn.RISE` | |
 | `highspeed.OPEN_EYE` | `0.5` | Design goal | No common figure: every receiver has its own mask | |
