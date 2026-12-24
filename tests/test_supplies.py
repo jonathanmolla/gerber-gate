@@ -155,5 +155,61 @@ class Clues(unittest.TestCase):
         self.assertEqual(set(facts(pair).rails), {"VOUT+"})
 
 
+def switched(gate="DRV"):
+    """12 V from J3 through a fuse and a protection transistor to VCC, then through a switched transistor and a fuse to J4."""
+    return (two("J3", "in", "VIN", "GND", y=2) + two("F1", "7A", "VIN", "N1", y=3) + mos("Q1", "N1", "PG", "VCC", y=4) + two("R8", "10k", "PG", "GND", y=5)
+            + two("C1", "10uF", "VCC", "GND", y=6) + mos("Q2", "N2", gate, "VCC", y=7) + two("R2", "1k", "VCC", gate, y=8) + mos("Q4", gate, "CTRL", "GND", y=9)
+            + two("F2", "2A", "N2", "N3", y=10) + two("J4", "valve", "N3", "GND", y=11) + part("D8", "SK34", "1 VCC K", "2 N2 A", y=12))
+
+
+class Paths(unittest.TestCase):
+    def test_a_supply_goes_on_behind_a_transistor_and_a_fuse(self):
+        f = facts(switched())
+        way = {n: (r["up"], r["source"]) for n, r in f.rails.items()}
+        self.assertEqual(way, {"VIN": (None, "J3.1"), "N1": ("VIN", "F1.2"), "VCC": ("N1", "Q1.2"), "N2": ("VCC", "Q2.3"), "N3": ("N2", "F2.2")})
+        self.assertIn("fed from N2 through F2", f.rails["N3"]["clues"])
+        self.assertIn("goes to connector J4", f.rails["N3"]["clues"])
+
+    def test_the_way_in_is_found_without_any_telling_name(self):
+        """Q1 is always on, because its gate only goes to ground. Q2 is switched, so power leaves through it."""
+        f = facts(switched().replace('"VIN"', '"N7"').replace('"VCC"', '"N8"') + part("U1", "chip", "1 N8 VDD", "2 GND GND", "3 A X", y=20))
+        self.assertEqual({n: r["up"] for n, r in f.rails.items()}, {"N7": None, "N1": "N7", "N8": "N1", "N2": "N8", "N3": "N2"})
+        self.assertEqual(f.rails["N7"]["source"], "J3.1")
+
+    def test_what_is_no_path(self):
+        base = two("J1", "in", "+5V", "GND", y=2) + two("C1", "10uF", "+5V", "GND", y=3)
+        for what in (two("R1", "10k", "+5V", "SDA"), two("R1", "330", "+5V", "LED"), two("D1", "LED RED", "LED", "+5V"),
+                     mos("Q1", "SDA_5", "+5V", "SDA"), mos("Q1", "LED", "+5V", "GND"),          # a gate on the supply, and a switch to ground
+                     part("D1", "1N4148", "1 +5V K", "2 SDA A")):                               # a clamp points the other way
+            body = base + what.replace('"SDA"', '"N1"').replace('"LED"', '"N1"') + two("J2", "out", "N1", "N9", y=20) + two("C2", "1nF", "N1", "GND", y=21)
+            self.assertEqual(set(facts(body).rails), {"+5V"}, what[:120])
+
+    def test_a_diode_needs_a_capacitor_behind_it(self):
+        body = lambda other: two("J1", "in", "+12V", "GND", y=2) + part("D1", "1N4148", "1 BOOT K", "2 +12V A") + two("C1", "100nF", "BOOT", other, y=3) + part("U1", "drv", "1 BOOT VDD", "2 GND GND", y=20)
+        self.assertEqual(facts(body("PHASEA")).rails.get("BOOT"), None)                         # charges a gate drive
+        self.assertEqual(facts(body("GND")).rails["BOOT"]["up"], "+12V")
+
+    def test_a_sense_resistor_and_a_filter(self):
+        for part_, passes in ((two("R1", "10m", "+5V", "N1"), True), (two("FB1", "600R", "+5V", "N1"), True), (two("L1", "10uH", "+5V", "N1"), True), (two("R1", "10R", "+5V", "N1"), False)):
+            f = facts(two("J1", "in", "+5V", "GND", y=2) + part_ + two("C2", "1uF", "N1", "GND", y=3) + part("U1", "chip", "1 N1 AVDD", "2 GND GND", y=20))
+            self.assertEqual(f.rails["N1"]["up"], "+5V" if passes else None, part_[:60])
+            self.assertEqual(f.rails["N1"]["source"].split(".")[0], part_.split('"Reference" "')[1].split('"')[0])
+
+    def test_a_bypass_does_not_turn_an_input_into_an_output(self):
+        """A transistor across a converter joins its input and output; the input still comes from outside."""
+        f = facts(single() + mos("Q9", "N3", "G9", "N1", y=30) + two("F1", "5A", "N0", "N1", y=31) + two("J9", "in", "N0", "GND", y=32))
+        self.assertEqual((f.rails["N3"]["source"], f.rails["N1"]["up"]), ("L1.2", None))
+
+    def test_the_voltage_goes_along(self):
+        f = facts(switched().replace('"VIN"', '"+12V"'))
+        self.assertEqual({(n, r["volts"]) for n, r in f.rails.items()}, {(n, 12.0) for n in ("+12V", "N1", "VCC", "N2", "N3")})
+        self.assertEqual((f.rails["N1"]["grade"], f.rails["VCC"]["grade"]), (auto.KNOWN, auto.ASSUMED))      # a transistor may drop some
+
+    def test_vbus_is_5_v_only_behind_a_usb_socket(self):
+        body = lambda kind: part("J1", kind, "1 VBUS Pin_1", "2 GND Pin_2") + two("C1", "10uF", "VBUS", "GND", y=3) + two("F1", "1A", "VBUS", "VCC", y=4) + part("U1", "chip", "1 VCC VCC", "2 GND GND", y=20)
+        self.assertEqual({r["volts"] for r in facts(body("USB_C")).rails.values()}, {5.0})
+        self.assertEqual({r["volts"] for r in facts(body("Screw_Terminal")).rails.values()}, {None})
+
+
 if __name__ == "__main__":
     unittest.main()

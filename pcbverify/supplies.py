@@ -168,6 +168,41 @@ def feeder(f, net, supplies):
     return (p.name, f"connector {p.ref}") if p else (None, "no source was recognised")
 
 
+def always_on(f, ref):
+    """A transistor whose gate only goes to ground is never switched. It protects against a reversed supply, so power comes in through it."""
+    gates = {net for net, name in f.pins(ref).values() if net and re.fullmatch(GATE, name, re.I)}
+    for g in gates - f.back:
+        rest = {p.ref for p in f.by_net[g] if p.ref != ref and f.fitted(p.ref)}
+        if not all(is_("R|C|D", r) for r in rest) or not any(is_("R", r) and nets_of(f, r) & f.back for r in rest):
+            return False
+    return bool(gates)
+
+
+def links(f):
+    """{net: [(part, the net on its other side, whether a signal switches it)]} for the parts that pass a supply on.
+
+    What sits in series carries all the current that leaves on its other side, on any board: a fuse, ferrite, coil,
+    closed jumper, switch or small resistor both ways, a transistor both ways, a diode only forward."""
+    out = {}
+    for ref in f.b.info:
+        if not f.fitted(ref):
+            continue
+        d, t, ends, text = diode(f, ref), channel(f, ref), nets_of(f, ref), f'{f.b.info[ref]["lib"]} {f.b.parts.get(ref, "")}'
+        if d:
+            pairs = [d] if not re.search(r"(?<![a-z])led", text, re.I) else []
+        elif t is not None:
+            pairs = [(a, b) for a in t for b in t if a != b]
+        elif len(ends) == 2 and (is_("F|FB|L|NT", ref) or small(f, ref) or is_("JP|SW|S", ref) and not re.search(r"open|push|tact|button", text, re.I)):
+            pairs = [tuple(ends), tuple(ends)[::-1]]
+        else:
+            continue
+        for a, b in pairs:
+            if not {a, b} & f.back:
+                out.setdefault(a, []).append((ref, b, t is not None and not always_on(f, ref)))
+    switched = {(a, b) for a, x in out.items() for _, b, s in x if s}      # a diode across a switched transistor only catches what a coil sends back
+    return {a: [(ref, b, s or (a, b) in switched) for ref, b, s in x] for a, x in out.items()}
+
+
 def find(f):
     """{net: {clues, sure, source, source_why, up, through}} of every supply, each after the one that feeds it.
 
@@ -175,12 +210,54 @@ def find(f):
     known = {x["sw"] for x in f.regs.values()} | {net for r in f.b.info if is_("U|IC", r) for net, name in f.pins(r).values() if re.fullmatch(SWITCH_PIN, name, re.I)}
     skip = lambda n: not n or n in f.back or n in known and not caps(f, n) or n.endswith("-") and n[:-1] + "+" in f.by_net and not caps(f, n)
     own = {n: clues(f, n) for n in f.by_net if not skip(n)}
+    inputs = {x["in"] for x in f.regs.values()} & set(own)
+    onward, before = links(f), {}
+    for a, x in onward.items():
+        for ref, b, switched in x:
+            before.setdefault(b, []).append((ref, a, switched))
     first = {}                                             # net -> (source pad, why, the supply before it, the part between them)
-    strong = lambda: [n for n in own if n not in first and sum(w for _, w in own[n]) >= ENOUGH]
+    strong = lambda: [n for n in own if n not in first and (n in inputs or sum(w for _, w in own[n]) >= ENOUGH)]
 
     def enter(n):
         p = socket(f, n)
         first[n] = p.name, f"connector {p.ref}", None, None
+
+    def passes(n, ref, m):
+        first[m] = pad_on(f, ref, m).name, f"{ref}, which passes on {n}", n, ref
+
+    def after_(n, m):
+        """Whether the current of n went through m before, so that n cannot feed m."""
+        seen = set()
+        while n and n != m and n not in seen:
+            seen.add(n)
+            n = first[n][2] if n in first and first[n][2] else next((x["in"] for x in f.regs.values() if x["out"] == n), None)
+        return n == m
+
+    def spread():
+        todo = list(first)
+        while todo:
+            n = todo.pop(0)
+            for ref, m, _ in onward.get(n, []):
+                if m in own and m not in first and not (diode(f, ref) and not caps(f, m)) and not after_(n, m):      # a diode without a capacitor behind it clamps a signal or charges a gate
+                    passes(n, ref, m)
+                    todo.append(m)
+
+    def trace(n, switches):
+        """Against the current, to the nearest connector."""
+        came, todo = {n: None}, [n]
+        while todo:
+            m = todo.pop(0)
+            if socket(f, m) and (m in inputs or not re.search(OUTPUT, m, re.I)):
+                enter(m)
+                while came[m]:
+                    ref, down = came[m]
+                    passes(m, ref, down)
+                    m = down
+                return
+            for ref, a, switched in before.get(m, []):
+                if a in own and a not in came and a not in first and (switches or not switched):
+                    came[a] = ref, m
+                    todo.append(a)
 
     for r, x in f.regs.items():
         if x["out"] in own:
@@ -192,17 +269,46 @@ def find(f):
             first[n] = made.name, f"output of {made.ref}", None, None
         elif p and (re.search(INPUT, n, re.I) or role(f, p.ref, p.number) == "power_out"):
             enter(n)
-    for n in strong():
-        if socket(f, n) and not re.search(OUTPUT, n, re.I):
-            enter(n)
+    spread()
+    for want in (lambda n: n in inputs, lambda n: True):   # what a converter draws from came in somewhere, so its way in is the surest
+        for n in strong():
+            if n not in inputs and want(n) and socket(f, n) and not re.search(OUTPUT, n, re.I):
+                enter(n)
+        spread()
+        for switches in (False, True):
+            for n in strong():
+                if n not in first and want(n):
+                    trace(n, switches)
+            spread()
     rest = set(strong()) | set(first)
     for n in strong():
-        first[n] = *feeder(f, n, rest - {n}), None, None
+        if n not in first:
+            first[n] = *feeder(f, n, rest - {n}), None, None
+            spread()
 
-    out = {}
-    for n in [*first, *own]:
+    after, out = {}, {}
+    for m, (_, _, up, _) in first.items():
+        after.setdefault(up, []).append(m)
+
+    def judge(n):
+        out[n] = None                                      # keeps its place before the supplies it feeds
         got, (pad, why, up, ref) = list(own[n]), first.get(n, (None, "no source was recognised", None, None))
+        add = lambda text, kind: got.append((text, CLUES[kind]))
+        feeds = [r for r, x in f.regs.items() if x["in"] == n] + [m for m in after.get(n, []) if judge(m)]
+        if up:
+            add(f"fed from {up} through {ref}", "fed")
+        if n in first and (p := socket(f, n)):
+            add(f"comes in at {pad}" if why == f"connector {p.ref}" else f"goes to connector {p.ref}", "connector")
+        if feeds:
+            add(f"feeds {' and '.join(feeds[:2])}" + (f" and {len(feeds) - 2} more" if len(feeds) > 2 else ""), "feeds")
         points, parts = sum(w for _, w in got), {p.ref for p in f.by_net[n] if f.fitted(p.ref) and not is_("C|TP|H|MH", p.ref)}
-        if n not in out and points >= ENOUGH and (len(parts) > 1 or f.named(n) == "name"):      # current that stays at one chip needs no copper across the board
+        if points >= ENOUGH and (len(parts) > 1 or f.named(n) == "name"):      # current that stays at one chip needs no copper across the board
             out[n] = {"clues": [t for t, _ in got], "sure": "sure" if points >= SURE else "likely", "source": pad, "source_why": why, "up": up, "through": ref}
+        else:
+            del out[n]
+        return n in out
+
+    for n in own:
+        if n not in first or first[n][2] is None:
+            judge(n)
     return out

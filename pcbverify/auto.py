@@ -265,6 +265,14 @@ class Facts:
             reg = next((r for r, x in self.regs.items() if x["out"] == n), None)
             if reg and self.regs[reg]["volts"]:
                 v, why = self.regs[reg]["volts"], f"{reg}, from {self.regs[reg]['why']}"
+            usb = lambda ref: re.search(r"usb|type-?c", self.b.info[ref]["lib"] + self.b.parts.get(ref, "") + self.name[ref] + ref, re.I)
+            if v == 5 and not re.search(r"\d", n.rsplit("/", 1)[-1]) and found["source_why"].startswith("connector") and not usb(found["source"].rsplit(".", 1)[0]):
+                v = None                                   # VBUS from anything but a USB socket may be the supply of a motor drive, of any voltage
+            up = self.rails.get(found["up"])
+            if v is None and up and up["volts"]:           # a part in series passes the voltage on; a transistor may be off and a diode loses some
+                v, origin = up["volts"], up.get("origin") or f"that of {found['up']}, {up['why']}"
+                why = found["origin"] = origin
+                grade = ASSUMED if supplies.diode(self, found["through"]) or supplies.channel(self, found["through"]) is not None else up["grade"]
             if v is None and re.search(BATTERY_NET, n.rsplit("/", 1)[-1], re.I) and not n.endswith("-"):
                 v, why, grade = 4.2, "a lithium cell at full charge", ASSUMED
             if v is None and any(p.ref[:1] in "JPX" and re.fullmatch(r"vbus\w*", self.pins(p.ref).get(p.number, ("", ""))[1], re.I) for p in ps):
