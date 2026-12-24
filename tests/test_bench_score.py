@@ -101,6 +101,39 @@ class Results(unittest.TestCase):
         self.assertEqual(len(score.new_failures([], [heat(), drop()])), 1)
 
 
+class Stages(unittest.TestCase):
+    RAIL = {"net": "+5V", "load": ["U1.1"]}
+
+    def at(self, *after, told=True):
+        return score.stage(fault(), self.RAIL, list(after), told)
+
+    def test_supply(self):
+        self.assertEqual(self.at(heat(PASS), told=False), "supply")
+        self.assertEqual(self.at(drop(load="U9"), heat(PASS), told=False), "supply")
+        self.assertEqual(self.at(drop(load="U1"), heat(PASS), told=False), "heat")
+
+    def test_connect(self):
+        lost = drop(FAIL, None, note="U1.1 is not connected to the source by copper.")
+        self.assertEqual(self.at(lost, heat(PASS, 0.0)), "connect")
+
+    def test_not_checked(self):
+        unfilled = drop(INCONCLUSIVE, None, note="+5V has a zone that is not filled.")
+        self.assertEqual(self.at(unfilled), "not checked")
+
+    def test_heat(self):
+        self.assertEqual(self.at(heat(PASS, 5.0)), "heat")
+        self.assertEqual(self.at(heat(INCONCLUSIVE, 25.0)), "heat")
+
+    def test_place(self):
+        elsewhere = heat(where="0.2 mm track on F.Cu, (60.00, 10.00) to (70.00, 10.00)")
+        elsewhere.xy = (60, 10)
+        self.assertEqual(self.at(elsewhere), "place")
+
+    def test_unknown(self):
+        self.assertEqual(self.at(), "unknown")
+        self.assertEqual(self.at(heat()), "unknown")        # failed there, but it did before too
+
+
 def small():
     out = seg(5, 10, 45, 10, 0.3, net="+5V")
     for ref, x in (("J1", 5), ("U1", 45), ("C1", 40)):

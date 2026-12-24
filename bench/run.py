@@ -42,6 +42,7 @@ DROP_LIMIT = 0.05       # of the supply's voltage, the drop allowed at a load in
 LINES = 60              # the most the table may take
 KINDS = ("narrow", "thin_path", "neck_ground", "drop_vias")
 RESULTS = ("caught", "flagged", "missed", "wrongly passed", "not checked")
+STAGES = ("supply", "connect", "not checked", "heat", "place", "unknown")
 
 
 class NotFinished(Exception):
@@ -355,9 +356,9 @@ def table(bases, store):
     if unplanted:
         out.append(f"Not planted yet: {', '.join(unplanted)}.")
 
-    misses = []
+    misses, judged = [], []
     for mode in MODES:
-        rows, harmless = {}, {}
+        rows, harmless, lost = {}, {}, Counter()
         for base, case, fault, m, before, after in cases:
             if m != mode:
                 continue
@@ -366,6 +367,12 @@ def table(bases, store):
             r = (harmless if fault.strength == "harmless" else rows).setdefault(k, Counter())
             r.update(cases=1, **{got: 1})
             r.update(top=at is not None and at <= 5, kicad=bool(fault.detail.get("kicad_new")))
+            where = None
+            if fault.strength != "harmless" and got != "caught":
+                where = "unknown" if got == "not finished" else score.stage(
+                    fault, base.rails[fault.detail["rail"] - 1], _checks(after), told=mode == "told")
+                lost[where] += 1
+            judged.append({"board": base.id, "case": case, "mode": mode, "result": got, "place": at, "stage": where})
             if got in ("missed", "wrongly passed") and not base.hidden:
                 misses.append((k[1], got != "wrongly passed", MODES.index(mode), f"  {mode}: {base.id} {fault.kind} {fault.strength} ({case}) {got}"))
         widths = (24, 6, 7, 8, 7, 8, 8, 9, 6, 7)
@@ -375,7 +382,10 @@ def table(bases, store):
                 for (k, s), r in sorted(rows.items())]
         out += [f"{KINDS[k]} harmless: {r['cases']} cases, new failures {r['new failure']}, none {r['no new failure']}, "
                 f"not checked {r['not checked']}, not finished {r['not finished']}" for (k, _), r in sorted(harmless.items())]
+        if lost:
+            out.append("Not caught, by stage: " + ", ".join(f"{s} {lost[s]}" for s in STAGES if lost[s]))
 
+    _write(Path(store, "judged.jsonl"), "".join(json.dumps(j) + "\n" for j in judged).encode("utf-8"))
     misses = [m[-1] for m in sorted(misses)]
     codes = Counter((s["code"], s["kind"]) for _, s in skips)
     why = []

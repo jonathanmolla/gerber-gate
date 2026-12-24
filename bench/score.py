@@ -132,6 +132,24 @@ def result(fault, before, after, told=False):
     return "wrongly passed" if any(c.verdict == PASS and about(fault, c) for c in after) else "missed"
 
 
+def stage(fault, rail, after, told=False):
+    """Where a case that was not caught got lost, as far as the app's own findings tell."""
+    mine = [c for c in after if c.suite in ("power", "current")]
+    if not told and not any(named_net(c) == rail["net"] and " drop at " in c.name and
+                            c.name.rsplit(" drop at ", 1)[1] in {p.split(".")[0] for p in rail["load"]} for c in mine):
+        return "supply"                         # nothing filled in, and the app never found this supply or its load
+    if any(("not connected" in c.note or "disconnected" in c.note) and about_net(c, rail["net"]) for c in mine):
+        return "connect"
+    if any(cannot_judge(c) and (c.name in GENERAL or about(fault, c)) for c in after):
+        return "not checked"
+    judged = [c for c in mine if about_net(c, fault.net) or about_net(c, rail["net"])]
+    there = (lambda c: names_strip(fault, c)) if fault.kind in STRIPS else (lambda c: _place(fault, c.where, c.xy))
+    failed = [c for c in judged if c.verdict == FAIL]
+    if failed:
+        return "unknown" if any(there(c) for c in failed) else "place"
+    return "heat" if judged else "unknown"
+
+
 def place(fault, before, after):
     """The position of the first match among all findings, counted from 1."""
     found = match(fault, before, after)

@@ -101,6 +101,9 @@ class Run(unittest.TestCase):
         self.score([base()], fake)
         self.assertRegex(run.table([base()], self.dir), r"narrow harmful +1 +0 +0 +0 +0 +0 +1 +0 +0")
         self.assertEqual(self.score([base()], StandIn()), 0)
+        self.assertIn("Not caught, by stage: unknown 1", run.table([base()], self.dir))
+        judged = [json.loads(l) for l in (self.dir / "judged.jsonl").read_text().splitlines()]
+        self.assertEqual({(j["mode"], j["result"], j["stage"]) for j in judged}, {("auto", "not finished", "unknown"), ("told", "not finished", "unknown")})
         self.assertEqual(self.score([base()], StandIn(), retry=True), 2)
 
     def test_hidden_boards_stay_shut(self):
