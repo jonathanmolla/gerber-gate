@@ -93,6 +93,7 @@ Used by `bench/` to decide how harmful a planted fault is. The app never reads t
 | bench `copper.TOUCH` | `0.001` | Internal | Design choice: copper this close (mm) to a strip, or a drawing without a net this close to the net, touches it | |
 | bench `copper.ARC_STEP` | `0.2` | Internal | Design choice: step (mm) of the recorded line along an arc | No chord of 0.2 mm is more than 0.1 mm from its arc |
 | bench `copper.FINE` | `16` | Internal | Design choice: sample lines per grid cell of the whole-way resistance; the copper is thinned by half a sample, so it is never read as wider and a gap is never bridged | |
+| bench `copper.NEAR` | `12.0` | Internal | Design choice: copper further than this (mm) from a ring is not looked at when routing across it | |
 | bench `copper.STARTS` | `0.5` | Internal | Design choice: step (mm) between the places a strip may start on the inner edge of a ring | |
 | bench `copper.OVERLAP` | `0.3` | Internal | Design choice: a strip reaches at least this far (mm) into the copper at each end, and half its width | |
 | bench `copper.SIDE_GAP` | `0.1` | Internal | Design choice: room (mm) between a strip that follows a ring and both its edges | |

@@ -26,6 +26,7 @@ NECK_STEP = 0.01
 SIDES = 16              # points looked at on the edge of a pad or via
 TOUCH = 0.001           # mm: copper this close to a strip touches it
 ARC_STEP = 0.2          # mm: corners of the recorded line along an arc; no chord is then 0.1 mm off it
+NEAR = 12.0             # mm around a ring: nothing further off can be in a strip's way
 FINE = 16               # parts of a grid cell that are sampled for the copper in it
 STARTS = 0.5            # mm between the places a strip may start along the inner edge of a ring
 OVERLAP = 0.3           # mm, at least: how far a strip reaches into the copper at each end
@@ -977,8 +978,14 @@ def strip_shape(board, layer, points, width):
 
 
 def obstacles(net, layer, band_area, clear):
-    """Everything on the layer that a new strip must stay away from, each grown by the clearance it asks for."""
+    """Everything on the layer near the ring that a new strip must stay away from, each grown by the clearance it
+    asks for."""
     board, out = net.board, []
+    window = band_area.BBox()
+    window.Inflate(nm(NEAR))      # further than any strip and its clearance reach from the ring
+
+    def near_ring(item):
+        return window.Intersects(item.GetBoundingBox())
 
     def add(shape, item=None):
         own = item.GetOwnClearance(layer) if item is not None else 0
@@ -987,18 +994,18 @@ def obstacles(net, layer, band_area, clear):
     mine = {i.id: i for i in net.items}
     for t in board.GetTracks():
         item = mine.get(t.m_Uuid.AsString())
-        if t.IsOnLayer(layer) and (item is None or overlaps(item.shape(layer), band_area)):
+        if t.IsOnLayer(layer) and near_ring(t) and (item is None or overlaps(item.shape(layer), band_area)):
             add(outline_of(t, layer), t)
     for f in board.GetFootprints():
         for p in f.Pads():
-            if p.GetNetname() == net.name:
+            if p.GetNetname() == net.name or not near_ring(p):
                 continue
             if p.IsOnLayer(layer):
                 add(outline_of(p, layer), p)
             if p.GetDrillSizeX():
                 add(hole_of(p), p)
     for d in [*board.GetDrawings(), *(g for f in board.GetFootprints() for g in [*f.GraphicalItems(), *f.GetFields()])]:
-        if d.GetLayer() == layer:
+        if d.GetLayer() == layer and near_ring(d):
             add(outline_of(d, layer) if type(d) is pcbnew.PCB_SHAPE else box(d.GetBoundingBox()))
     for z in [*board.Zones(), *(z for f in board.GetFootprints() for z in f.Zones())]:
         if z.GetIsRuleArea() and z.GetDoNotAllowTracks() and z.IsOnLayer(layer):
