@@ -79,6 +79,8 @@ Used by `bench/` to decide how harmful a planted fault is. The app never reads t
 | bench `plant.GRID` | `0.2` | Internal | Design choice: grid for the whole-way resistance; each link counts only the copper between its two cells | |
 | bench `plant.GRID_MARGIN` | `1.05` | Internal | Design choice: the whole-way resistance is taken on the high side | |
 | bench `plant.TIME_LIMIT` | `60.0` | Internal | Design choice: one measurement that takes longer is given up | |
+| bench `plant.CLEAR` | `0.2` | Design goal | Design choice: room around an added strip; the net class's clearance if that is larger | |
+| bench `plant.EDGE` | `0.3` | Design goal | Design choice: room between an added strip and the edge of the board | |
 | bench `copper.ERR` | `1000` | Internal | Design choice: circles are drawn to within 1000 nm | |
 | bench `copper.JOIN` | `0.05` | Internal | Design choice: track ends this close (mm) are one chain | |
 | bench `copper.STEP` | `0.01` | Internal | Design choice: step (mm) along a strip's centre line | |
@@ -89,6 +91,11 @@ Used by `bench/` to decide how harmful a planted fault is. The app never reads t
 | bench `copper.TOUCH` | `0.001` | Internal | Design choice: copper this close (mm) to a strip, or a drawing without a net this close to the net, touches it | |
 | bench `copper.ARC_STEP` | `0.2` | Internal | Design choice: step (mm) of the recorded line along an arc | No chord of 0.2 mm is more than 0.1 mm from its arc |
 | bench `copper.FINE` | `16` | Internal | Design choice: sample lines per grid cell of the whole-way resistance; the copper is thinned by half a sample, so it is never read as wider and a gap is never bridged | |
+| bench `copper.STARTS` | `0.5` | Internal | Design choice: step (mm) between the places a strip may start on the inner edge of a ring | |
+| bench `copper.OVERLAP` | `0.3` | Internal | Design choice: a strip reaches at least this far (mm) into the copper at each end, and half its width | |
+| bench `copper.SIDE_GAP` | `0.1` | Internal | Design choice: room (mm) between a strip that follows a ring and both its edges | |
+| bench `copper.BEND` | `0.02` | Internal | Design choice: corners of a strip that change it less than this (mm) are left out | |
+| bench `copper.TRIES` | `6` | Internal | Design choice: strips tried for one ring | |
 
 ## High-speed links
 

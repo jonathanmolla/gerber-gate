@@ -27,6 +27,16 @@ SIDES = 16              # points looked at on the edge of a pad or via
 TOUCH = 0.001           # mm: copper this close to a strip touches it
 ARC_STEP = 0.2          # mm: corners of the recorded line along an arc; no chord is then 0.1 mm off it
 FINE = 16               # parts of a grid cell that are sampled for the copper in it
+STARTS = 0.5            # mm between the places a strip may start along the inner edge of a ring
+OVERLAP = 0.3           # mm, at least: how far a strip reaches into the copper at each end
+SIDE_GAP = 0.1          # mm, at least: between a strip that follows a ring and both edges of the ring
+BEND = 0.02             # mm: a corner of a strip that changes less than this is left out
+TRIES = 6               # strips offered for one ring
+# the letters of the reference of parts that can pass a current from one net to another
+GROUNDS = ("GND", "PGND", "GNDPWR")
+PASSIVE = ("C", "R", "L", "FB")     # small parts that may lie inside a ring around a ground pad
+PASSES = ("R", "L", "FB", "F", "D", "Q", "U", "IC", "JP", "SW", "K", "NT")
+PASSES_GROUND = ("R", "L", "FB", "JP", "NT")
 
 
 def nm(mm):
@@ -154,9 +164,18 @@ class Item:
         return out
 
 
+def ground(net):
+    """Whether the net's name says it is a ground."""
+    return net.split("/")[-1] in GROUNDS
+
+
+def letters(ref):
+    return re.match(r"[A-Za-z]*", ref)[0].upper()
+
+
 class Net:
     def __init__(self, board, name):
-        self.board = board
+        self.board, self.name = board, name
         copper = [l for l in board.GetEnabledLayers().Seq() if pcbnew.IsCopperLayer(l)]
         self.names = {l: pcbnew.BOARD.GetStandardLayerName(l) for l in copper}
         self.items = []
@@ -172,6 +191,8 @@ class Net:
                     on = [l for l in copper if p.IsOnLayer(l)]
                     self.items.append(Item(p, "pad", on, pad=f"{f.GetReference()}.{p.GetNumber()}",
                                            part=f.m_Uuid.AsString()))
+                    item = self.items[-1]
+                    item.ref, item.links = f.GetReference(), {q.GetNetname() for q in f.Pads()} - {name, ""}
         drawings = [*board.GetDrawings(), *(g for f in board.GetFootprints() for g in [*f.GraphicalItems(), *f.GetFields()])]
         drawings = [d for d in drawings if d.GetLayer() in copper]
         shapes = [d for d in drawings if type(d) is pcbnew.PCB_SHAPE]
@@ -671,6 +692,304 @@ def path_ohms(net, a, b, thick, grid):
     return 1.0 / amps
 
 
+# ---- a ring without this net's copper around one end, and the strip that crosses it --------------
+
+def overlaps(a, b):
+    both = pcbnew.SHAPE_POLY_SET(a)
+    both.BooleanIntersection(b)
+    return both.OutlineCount() > 0
+
+
+def grown(shape, by):
+    s = pcbnew.SHAPE_POLY_SET(shape)
+    s.Inflate(nm(by), pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, ERR)
+    return s
+
+
+def hull(points):
+    """The convex outline around the points."""
+    def turn(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    points = sorted(set(points))
+    out = []
+    for run in (points, points[::-1]):
+        half = []
+        for p in run:
+            while len(half) > 1 and turn(half[-2], half[-1], p) <= 0:
+                half.pop()
+            half.append(p)
+        out += half[:-1]
+    return out
+
+
+def area_around(pads, r):
+    """One area around the pads, each grown by r."""
+    return polygon(hull([q for p in pads for l in p.layers for o in pieces(grown(p.shape(l), r))
+                         for q in ring(o.polys.Outline(o.i))]))
+
+
+class Refused(ValueError):
+    def __init__(self, code, reason):
+        super().__init__(reason)
+        self.code = code
+
+
+def cut(net, inner, other, r, band, on_ground=False):
+    """A band without the net's copper around the pads `inner`: what to change, and which pads it took inside."""
+    pads = [i for i in net.items if i.kind == "pad"]
+    near_end, far_end = net.pads(inner), {p.id for p in net.pads(other)}
+    taken = {p.id for p in near_end}
+    while True:
+        inside = area_around([p for p in pads if p.id in taken], r)
+        outside = grown(inside, band)
+        met = {p.part for p in pads if p.id not in taken and any(overlaps(p.shape(l), outside) for l in p.layers)}
+        met |= {p.part for p in pads if p.id in taken}
+        more = {p.id for p in pads if p.part in met} - taken
+        if not more:
+            break
+        taken |= more
+        if more & far_end:
+            raise Refused("ring_meets_other_end", "the ring reaches the other end of the supply")
+    if taken & far_end:
+        raise Refused("ring_meets_other_end", "the ring reaches the other end of the supply")
+    if on_ground:
+        allowed = {p.part for p in near_end}
+        for p in pads:
+            if p.id in taken and p.part not in allowed and (letters(p.ref) not in PASSIVE
+                                                              or sum(q.part == p.part for q in pads) > 2):
+                raise Refused("ring_meets_other_end", f"{p.ref} would be inside the ring, and current could return through it")
+    # parts in two places that pass current to another net: together they may lead round the ring
+    passes, sides = PASSES_GROUND if on_ground else PASSES, {}
+    for p in pads:
+        if letters(p.ref) in passes:
+            for other_net in p.links:
+                if on_ground or not ground(other_net):
+                    sides.setdefault(other_net, set()).add(p.id in taken)
+    round_ = sorted(n for n, side in sides.items() if len(side) == 2)
+    if round_:
+        raise Refused("parallel_path", f"parts on both sides of the ring join {', '.join(round_)}, which may be a parallel way")
+
+    band_area = pcbnew.SHAPE_POLY_SET(outside)
+    band_area.BooleanSubtract(inside)
+    if not any(overlaps(f, band_area) for fills in net.fills.values() for f in fills):
+        raise Refused("no_pour", "no pour of the net meets the ring")
+    zones = {}
+    for z in net.board.Zones():
+        if z.GetIsRuleArea() or z.GetNetname() != net.name or not overlaps(z.Outline(), band_area):
+            continue
+        left = pcbnew.SHAPE_POLY_SET(z.Outline())
+        left.BooleanSubtract(band_area)
+        left.Simplify()
+        zones[z.m_Uuid.AsString()] = [[[[x / 1e6, y / 1e6] for x, y in ring(c)] for c in
+                                      [left.Outline(i)] + [left.Hole(i, h) for h in range(left.HoleCount(i))]]
+                                     for i in range(left.OutlineCount())]
+    for l, fills in net.fills.items():
+        for k, f in enumerate(fills):
+            fills[k] = pcbnew.SHAPE_POLY_SET(f)
+            fills[k].BooleanSubtract(band_area)
+    net.cache.clear()
+    there = [i for i in net.items if i.kind in ("track", "via") and any(overlaps(i.shape(l), band_area) for l in i.layers)]
+    remove = {i.id for i in there}
+    if net.joined(inner, other, without=remove):
+        raise Refused("parallel_path", "there is a parallel way past the ring")
+
+    def width(i):
+        return i.obj.GetWidth(i.layers[0]) if i.kind == "via" else i.obj.GetWidth()
+
+    for i in sorted(there, key=lambda i: (-width(i), i.id)):
+        if not net.joined(inner, other, without=remove - {i.id}):
+            remove.discard(i.id)
+    return {"zones": zones, "remove": sorted(remove), "taken": sorted(taken)}
+
+
+class Line:
+    """A closed outline, followed by the distance along it."""
+
+    def __init__(self, points):
+        self.points = points + points[:1]
+        self.cum = [0.0]
+        for a, b in zip(self.points, self.points[1:]):
+            self.cum.append(self.cum[-1] + math.dist(a, b))
+        self.length = self.cum[-1]
+
+    def segment(self, at):
+        at %= self.length
+        i = min(max(int(np.searchsorted(self.cum, at, "right")), 1), len(self.points) - 1)
+        a, b = self.points[i - 1], self.points[i]
+        f = (at - self.cum[i - 1]) / (self.cum[i] - self.cum[i - 1] or 1)
+        return a, b, (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)
+
+    def nearest(self, p):
+        """(distance to p, distance along, point) of the place on the line nearest to p."""
+        best = None
+        for i, (a, b) in enumerate(zip(self.points, self.points[1:])):
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            n = dx * dx + dy * dy
+            f = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / n)) if n else 0.0
+            q = (a[0] + dx * f, a[1] + dy * f)
+            found = math.dist(p, q), self.cum[i] + f * (self.cum[i + 1] - self.cum[i]), q
+            best = min(best or found, found)
+        return best
+
+    def between(self, start, end):
+        """The corners passed going from `start` to `end`."""
+        turns = range(int(start // self.length), int(end // self.length) + 1)
+        return [p for t in turns for p, c in zip(self.points[:-1], self.cum) if start < c + t * self.length < end]
+
+
+def unit(dx, dy):
+    n = math.hypot(dx, dy) or 1.0
+    return dx / n, dy / n
+
+
+def fewer(points, tolerance):
+    """The same line with the corners that hardly matter left out (Douglas-Peucker)."""
+    if len(points) < 3:
+        return points
+    a, b = points[0], points[-1]
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    n = math.hypot(dx, dy)
+    off = [abs(dx * (p[1] - a[1]) - dy * (p[0] - a[0])) / n if n else math.dist(a, p) for p in points[1:-1]]
+    far = max(range(len(off)), key=off.__getitem__)
+    if off[far] <= tolerance:
+        return [a, b]
+    return fewer(points[:far + 2], tolerance)[:-1] + fewer(points[far + 1:], tolerance)
+
+
+def paths(inside, band, length, width):
+    """The strips of this free length and width that could cross the ring, one for each place they may start.
+
+    Straight out when the ring is as wide as the length, else out to the middle of the ring, along it and out.
+    """
+    band, length = nm(band), nm(length)
+    edge = Line(ring(inside.Outline(0)))
+    wider = grown(inside, band / 2e6)       # kept: an outline dies with its polygon
+    middle = Line(ring(wider.Outline(0)))
+    reach = max(nm(OVERLAP), nm(width) / 2)
+    follow = max(length - band, 0)
+    if follow and (nm(width) > band - 2 * nm(SIDE_GAP) or follow > middle.length - nm(width) - nm(1.0)):
+        return
+    centre = [sum(p[k] for p in edge.points[:-1]) / (len(edge.points) - 1) for k in (0, 1)]
+    for n in range(int(edge.length // nm(STARTS))):
+        a, b, s = edge.segment(n * nm(STARTS))
+        out = unit(b[1] - a[1], a[0] - b[0])
+        if (s[0] - centre[0]) * out[0] + (s[1] - centre[1]) * out[1] < 0:
+            out = -out[0], -out[1]
+
+        def beyond(p, normal, by):
+            return p[0] + normal[0] * by, p[1] + normal[1] * by
+
+        first = beyond(s, out, -reach)
+        if not follow:
+            yield [first, beyond(s, out, band + reach)]
+            continue
+        mid = beyond(s, out, band / 2)
+        at = middle.nearest(mid)[1]
+        q = middle.segment(at + follow)[2]
+        h = edge.nearest(q)[2]
+        away = unit(q[0] - h[0], q[1] - h[1])
+        yield [first] + fewer([mid] + middle.between(at, at + follow) + [q], nm(BEND)) + [beyond(q, away, band / 2 + reach)]
+
+
+def strip_shape(board, layer, points, width):
+    shapes = []
+    for a, b in zip(points, points[1:]):
+        t = pcbnew.PCB_TRACK(board)
+        t.SetStart(point(*a))
+        t.SetEnd(point(*b))
+        t.SetWidth(nm(width))
+        t.SetLayer(layer)
+        s = pcbnew.SHAPE_POLY_SET()
+        t.TransformShapeToPolygon(s, layer, 0, ERR, pcbnew.ERROR_OUTSIDE)
+        shapes.append(s)
+    return union(shapes)
+
+
+def obstacles(net, layer, band_area, clear):
+    """Everything on the layer that a new strip must stay away from, each grown by the clearance it asks for."""
+    board, out = net.board, []
+
+    def add(shape, item=None):
+        own = item.GetOwnClearance(layer) if item is not None else 0
+        out.append(grown(shape, max(nm(clear), own) / 1e6))
+
+    mine = {i.id: i for i in net.items}
+    for t in board.GetTracks():
+        item = mine.get(t.m_Uuid.AsString())
+        if t.IsOnLayer(layer) and (item is None or overlaps(item.shape(layer), band_area)):
+            add(outline_of(t, layer), t)
+    for f in board.GetFootprints():
+        for p in f.Pads():
+            if p.GetNetname() == net.name:
+                continue
+            if p.IsOnLayer(layer):
+                add(outline_of(p, layer), p)
+            if p.GetDrillSizeX():
+                add(hole_of(p), p)
+    for d in [*board.GetDrawings(), *(g for f in board.GetFootprints() for g in [*f.GraphicalItems(), *f.GetFields()])]:
+        if d.GetLayer() == layer:
+            add(outline_of(d, layer) if type(d) is pcbnew.PCB_SHAPE else box(d.GetBoundingBox()))
+    for z in [*board.Zones(), *(z for f in board.GetFootprints() for z in f.Zones())]:
+        if z.GetIsRuleArea() and z.GetDoNotAllowTracks() and z.IsOnLayer(layer):
+            out.append(pcbnew.SHAPE_POLY_SET(z.Outline()))
+    return union(out)
+
+
+def route(net, inner, other, taken, r, band, tries, clear, edge):
+    """The first few strips that fit, on the board whose ring is cut.
+
+    Each try is (layer, free length, width). A strip starts in copper joined to `inner` and ends in copper joined
+    to `other`, keeps the clearance to everything else and stays on the board.
+    """
+    board = net.board
+    pads = [i for i in net.items if i.id in set(taken)]
+    inside = area_around(pads, r)
+    band_area = grown(inside, band)
+    band_area.BooleanSubtract(inside)
+    # what the net's own copper asks for: its net class, or more
+    clear = max([clear] + [i.obj.GetOwnClearance(l) / 1e6 for i in net.items if i.kind != "drawing" for l in i.layers])
+    outline = pcbnew.SHAPE_POLY_SET()
+    if not board.GetBoardPolygonOutlines(outline, False) or not outline.OutlineCount():
+        raise Refused("no_route", "the board has no outline")
+    outline.Deflate(nm(max(edge, clear)), pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, ERR)
+    find, touched = net.linked()
+    ends = [{find(n) for p in net.pads(names) for n in touched(p)} for names in (inner, other)]
+    layers = {name: l for l, name in net.names.items()}
+    around, found = {}, []
+    for name, length, width in tries:
+        layer = layers[name]
+        if layer not in around:
+            around[layer] = obstacles(net, layer, band_area, clear)
+        here = net.pieces(layer, 0.0, frozenset())
+
+        def on(p, roots):
+            return any(piece.has(p) and find((layer, n)) in roots for n, piece in enumerate(here))
+
+        fit = []
+        for points in paths(inside, band, length, width):
+            points = [(round(x), round(y)) for x, y in points]
+            points = points[:1] + [q for p, q in zip(points, points[1:]) if q != p]
+            if not (on(points[0], ends[0]) and on(points[-1], ends[1])):
+                continue
+            shape = strip_shape(board, layer, points, width)
+            if overlaps(shape, around[layer]):
+                continue
+            off_board = pcbnew.SHAPE_POLY_SET(shape)
+            off_board.BooleanSubtract(outline)
+            if off_board.OutlineCount():
+                continue
+            fit.append(points)
+        if fit:
+            order = dict.fromkeys([len(fit) // 2, 0, *range(len(fit))])      # the middle one, the first, then the rest
+            found += [{"layer": name, "width": width, "points": [[x / 1e6, y / 1e6] for x, y in fit[k]]} for k in order]
+        if len(found) >= TRIES:
+            break
+    if not found:
+        raise Refused("no_route", "no strip fits across the ring")
+    return {"strips": found[:TRIES]}
+
+
 # ---- jobs ------------------------------------------------------------------------------------------
 
 def run(job):
@@ -691,6 +1010,11 @@ def run(job):
         if job.get("ids"):
             out["free"] = free_strip(net, job["ids"], a, b)
         return out
+    if what == "ring":
+        return cut(net, job["inner"], job["other"], job["r"], job["band"], job.get("on_ground", False))
+    if what == "route":
+        return route(net, job["inner"], job["other"], job["taken"], job["r"], job["band"], job["tries"], job["clear"],
+                     job["edge"])
     if what == "path":
         vias = [i for i in net.items if i.kind == "via"]
         needs = bool(vias) and not net.joined(a, b, without=[v.id for v in vias])
@@ -708,7 +1032,7 @@ if __name__ == "__main__":
         try:
             answer = run(job)
         except ValueError as e:
-            answer = {"error": str(e), **({"code": e.code} if isinstance(e, Drawn) else {})}
+            answer = {"error": str(e), **({"code": e.code} if hasattr(e, "code") else {})}
         with open(sys.argv[2], "w", encoding="utf-8") as f:
             json.dump(answer, f)
     except BaseException:

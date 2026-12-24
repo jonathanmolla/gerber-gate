@@ -11,7 +11,8 @@ import subprocess
 import sys
 import tempfile
 import uuid
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from pcbverify import kicad_cli
@@ -35,6 +36,12 @@ PLATING = 0.018         # mm
 GRID = 0.2              # mm
 GRID_MARGIN = 1.05
 TIME_LIMIT = 60.0       # s for one measurement
+CLEAR = 0.2             # mm: room around an added strip
+EDGE = 0.3              # mm: from the edge of the board
+# the ring (its width, and how far inside it the pads lie), in the order they are tried
+RINGS = ((3, 0.3), (3, 1), (2, 0.3), (2, 1), (3, 2), (4, 1), (2, 2), (4, 2), (3, 3.5), (2, 3.5), (1.5, 0.3),
+         (1.5, 1), (1, 0.3), (1, 0.8), (1.5, 2), (1, 1.5))
+LENGTHS = (10, 8, 12, 6)    # mm of free strip wanted, unless it goes straight across
 
 COPPER = Path(__file__).with_name("copper.py")
 
@@ -69,6 +76,7 @@ class Ready:
     unconnected: set
     cli: str
     original: Path = None       # the board before KiCad saved it
+    cache: dict = field(default_factory=dict, compare=False)    # what the faults of this board share
 
 
 @dataclass(frozen=True)
@@ -239,13 +247,13 @@ def _whole_current(free):
         raise Skip("parallel_path", f"{', '.join(free['bridged'])} may be a parallel way, joining its pads inside")
 
 
-def _prove(ready, case, ids, number, strength, width, neck_before, one_piece=True, span=None):
+def _prove(ready, case, ids, number, strength, width, neck_before, one_piece=True, span=None, rail=None, whole=None):
     """Section 7 of the design, on a saved board whose strip is the tracks `ids`. Returns what was measured.
 
     A chain of existing tracks may have pads or vias along it (`one_piece` false). The length is that of the
     stretch all the current must pass; `span` is where that stretch was when the width was chosen.
     """
-    rail = _rail(ready, number)
+    rail = rail or _rail(ready, number)
     if len(case.unconnected) > len(ready.unconnected):
         raise Skip("strands_copper", "KiCad finds copper that the change left unconnected")
 
@@ -282,7 +290,9 @@ def _prove(ready, case, ids, number, strength, width, neck_before, one_piece=Tru
 
     low, high = lengths
     thick = ready.thick[free["layer"]]
-    r_high = _whole_way(ready, rail, case.pcb) if strength == "harmless" else truth.track_ohms(high, width, thick)
+    r_high = truth.track_ohms(high, width, thick)
+    if strength == "harmless":
+        r_high = whole(case.pcb) if whole else _whole_way(ready, rail, case.pcb)
     rise_long, rise_short = _labels(strength, rail, width, thick, free["outer"], low, r_high)
     try:
         read_board(case.pcb)
@@ -347,5 +357,184 @@ def narrow(ready, rail, strength, site=0):
     xy = tuple(measured.pop("mid"))
     detail = {"rail": number, "site": site, **measured, "added": [], "removed": [],
               "before_sha256": hashlib.sha256(ready.text.encode("utf-8")).hexdigest()}
-    refs = tuple(dict.fromkeys(p.split(".")[0] for p in rail["source"] + rail["load"]))
+    refs = _refs(rail["source"] + rail["load"])
     return text, Fault(ready.base.id, "narrow", strength, rail["net"], refs, xy, detail)
+
+
+# ---- a strip across a ring ---------------------------------------------------------------------------
+
+def _refs(pads):
+    return tuple(dict.fromkeys(p.split(".")[0] for p in pads))
+
+
+def _quoted(text):
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _new_id(*parts):
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, "/".join(map(str, parts))))
+
+
+def _cut(text, got, key):
+    """The board with the ring cut: the pours of the net get new outlines, and tracks and vias are left out."""
+    root = parse(text)
+    edits = [(n.start, n.end, "") for n in root.all("segment") + root.all("arc") + root.all("via")
+             if n.value("uuid") in set(got["remove"])]
+    for zone in root.all("zone"):
+        pieces = got["zones"].get(zone.value("uuid"))
+        if pieces is None:
+            continue
+        old = zone.all("polygon") + zone.all("filled_polygon")
+        rest = splice(text[zone.start:zone.end], [(n.start - zone.start, n.end - zone.start, "") for n in old])
+        out = []
+        for k, rings in enumerate(pieces):     # the first outline of each piece is its edge, the others are holes
+            polygons = "".join(f"(polygon (pts {' '.join(f'(xy {x:.6f} {y:.6f})' for x, y in r)}))\n" for r in rings)
+            one = rest[:-1] + polygons + ")"
+            if k:
+                one = one.replace(zone.value("uuid"), _new_id(key, "zone", zone.value("uuid"), k))
+            out.append(one)
+        edits.append((zone.start, zone.end, "\n".join(out)))
+    return splice(text, edits)
+
+
+def _add(text, net, strip, key):
+    """The board with the strip as tracks, and their ids."""
+    ids, tracks = [], ""
+    for n, (a, b) in enumerate(zip(strip["points"], strip["points"][1:])):
+        ids.append(_new_id(key, "strip", n))
+        tracks += (f'(segment (start {a[0]:.6f} {a[1]:.6f}) (end {b[0]:.6f} {b[1]:.6f}) (width {strip["width"]:g})'
+                   f' (layer "{strip["layer"]}") (net {_quoted(net)}) (uuid "{ids[-1]}"))\n')
+    end = text.rindex(")")
+    return text[:end] + tracks + text[end:], ids
+
+
+def _once(ready, key, make):
+    """What all strengths share is made once. A skip is kept too."""
+    if key not in ready.cache:
+        try:
+            ready.cache[key] = make(), None
+        except Skip as e:
+            if e.code == "kicad_failed":
+                raise
+            ready.cache[key] = None, e
+    value, skip = ready.cache[key]
+    if skip:
+        raise Skip(skip.code, str(skip))
+    return value
+
+
+def _ring(ready, rail, inner, other, band, r, on_ground, folder_name):
+    """The board with one ring cut, checked by KiCad: exactly the two sides of the ring are no longer joined."""
+    got = _ask(ready.cli, "ring", _question(rail, ready.pcb, inner=inner, other=other, band=band, r=r, on_ground=on_ground))
+    folder = Path(tempfile.mkdtemp(prefix=f"{folder_name}-ring-", dir=ready.pcb.parent.parent))
+    case = _build(ready, _cut(ready.text, got, folder_name), folder)
+    more = len(case.unconnected) - len(ready.unconnected)
+    if more == 0:
+        raise Skip("parallel_path", "KiCad finds a parallel way past the ring")
+    if more != 1:
+        raise Skip("ring_strands_pads", "cutting the ring leaves other copper of the net unconnected")
+    return case, got
+
+
+def _strengthless(amps, thick):
+    """Why no width at all can be harmful."""
+    if truth.track_rise(amps, MIN_WIDTH, thick, True) < HARMFUL_AIM:
+        return Skip("current_too_low", f"{amps} A cannot overheat even {MIN_WIDTH} mm")
+    return None
+
+
+def _tries(ready, rail, strength, band):
+    """(layer, free length, width) to route, in order: the outer layers, the front first."""
+    out = []
+    for layer in ("F.Cu", "B.Cu"):
+        thick = ready.thick.get(layer)
+        if thick is None:
+            continue
+        # a harmless strip goes straight across: a longer one would only drop more voltage
+        for length in (band,) if strength == "harmless" else LENGTHS:
+            try:
+                width = choose_width(strength, rail["amps"], length, thick, True, rail["volts"])
+            except ValueError as e:
+                raise Skip("no_width", str(e)) from e
+            if width is not None:
+                out.append((layer, length, width))
+    return out
+
+
+def _across(ready, kind, number, rail, strength, site, inner, other, whole, on_ground=False):
+    """Cuts a ring around the pads `inner` and lets one strip cross it, trying rings and strips in a fixed order.
+
+    `rail` names the net and both ends; `whole` gives the resistance of the whole way on a board.
+    """
+    neck = _once(ready, (kind, number, "neck"),
+                 lambda: _ask(ready.cli, "measure", _question(rail, ready.pcb), on_error="no_only_path"))
+    if not neck["joined"]:
+        raise Skip("no_only_path", "the copper of the net does not join the source to the load")
+    if strength == "harmless":
+        drop = rail["amps"] * _once(ready, (kind, number, "drop"), lambda: whole(ready.pcb))
+        if drop > truth.SMALL_DROP * rail["volts"]:
+            raise Skip("base_drops_too_much", f"the unchanged supply already loses {100 * drop / rail['volts']:.2f}%")
+    elif not any(_tries(ready, rail, strength, band) for band, _ in RINGS):
+        thick = min(ready.thick.values())
+        weak = strength == "harmful" and _strengthless(rail["amps"], thick)
+        raise weak or Skip("no_width", f"no width is {strength} for any length tried")
+
+    reasons = []
+    for n, (band, r) in enumerate(RINGS):
+        name = f"{number}-{kind}-{site}-{n}"
+        try:
+            tries = _tries(ready, rail, strength, band)
+            if not tries:
+                raise Skip("no_width", f"no width is {strength} straight across {band} mm")
+            case, got = _once(ready, (kind, number, site, n),
+                              lambda: _ring(ready, rail, inner, other, band, r, on_ground, name))
+            strips = _ask(ready.cli, "route", _question(
+                rail, case.pcb, inner=inner, other=other, taken=got["taken"], band=band, r=r, tries=tries,
+                clear=CLEAR, edge=EDGE))["strips"]
+        except Skip as e:
+            if e.code == "kicad_failed":       # never another choice because the machine was slow
+                raise
+            reasons.append((e.code, str(e)))
+            continue
+        failed = []
+        for k, strip in enumerate(strips):
+            changed, ids = _add(case.text, rail["net"], strip, f"{name}-{strength}-{k}")
+            folder = Path(tempfile.mkdtemp(prefix=f"{name}-{strength}-{k}-", dir=ready.pcb.parent.parent))
+            try:
+                built = _build(ready, changed, folder)
+                measured = _prove(ready, built, ids, number, strength, strip["width"], neck["neck"], rail=rail, whole=whole)
+            except Skip as e:
+                if e.code == "kicad_failed":
+                    raise
+                failed.append((e.code, str(e)))
+                continue
+            text, names = _stable_ids(built.text, set(_ids(ready.text)),
+                                      f"{ready.base.id}/{number}/{kind}/{site}/{strength}")
+            xy = tuple(measured.pop("mid"))
+            detail = {"rail": number, "site": site, **measured, "added": [names.get(i, i) for i in ids],
+                      "removed": got["remove"],
+                      "before_sha256": hashlib.sha256(ready.text.encode("utf-8")).hexdigest()}
+            return text, xy, detail
+        reasons.append(_commonest(failed))
+    code, reason = _commonest(reasons)
+    raise Skip(code, f"{reason} (the most common reason of {len(reasons)} rings tried)")
+
+
+def _commonest(reasons):
+    """The most common code, with the first reason given for it."""
+    code = Counter(code for code, _ in reasons).most_common(1)[0][0]
+    return code, next(reason for c, reason in reasons if c == code)
+
+
+def thin_path(ready, rail, strength, end="load"):
+    """Cuts a ring around one end of the supply and crosses it with one thin strip. `rail` is counted from 1."""
+    number, rail = rail, _rail(ready, rail)
+    if end not in ("load", "source"):
+        raise ValueError(f"end must be 'load' or 'source', not {end!r}")
+    _ask(ready.cli, "drawn", _question(rail, ready.original))
+    other = "source" if end == "load" else "load"
+    site = 0 if end == "load" else 1
+    text, xy, detail = _across(ready, "thin_path", number, rail, strength, site, rail[end], rail[other],
+                               lambda pcb: _whole_way(ready, rail, pcb))
+    refs = _refs(rail["source"] + rail["load"])
+    return text, Fault(ready.base.id, "thin_path", strength, rail["net"], refs, xy, detail)
