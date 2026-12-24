@@ -250,3 +250,5 @@ These win over the sections above.
 4. **Whole-way resistance is never too low (7).** For straight bars 0.25 to 2.0 mm wide, at any position on the grid, the final value must be at least the formula's. Aim for at most 1.15 times it for widths of 0.5 mm and up. If both can't be met, being too high wins: that only loses harmless cases. Failures inside this step get their own code, `no_resistance`, not `wrong_strength`.
 5. **Every check in section 7 has a test that fails when that check is removed.**
 6. **Hidden boards:** skip reasons can hold lengths and widths, so nothing may print or log them for a hidden board.
+7. **Nearby copper is not joined by the grid.** In the whole-way resistance, separate patches of copper inside one grid cell stay separate, so a gap narrower than a cell never becomes a short cut.
+8. **Drawn copper counts.** Lines, arcs, rectangles, circles and polygons drawn on a copper layer with a net are copper of that net, as KiCad treats them. If a kind can't be measured, skip every fault on that net with `drawn_copper`; never leave it out silently.
