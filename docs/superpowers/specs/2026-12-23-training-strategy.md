@@ -72,17 +72,19 @@ The owner decided this on December 23, 2026.
 - **What it is for:** the most current the circuit can deliver, from sense and limit resistors, fuse and coil ratings and the regulator's limit. That is compared with what the copper can carry.
 - **What it can't give:** the exact current of a chip (its software decides) or of something plugged in. If nothing on the board limits the current, the app asks for that one number.
 - **Needs building:** datasheet figures for many more parts. Only 15 chips or chip families are built in now.
+- **Collected for the test boards too:** for each board we train on, the part numbers and datasheet limits on its supply paths, each with its source. They come only from the board's own files and the datasheets, never from the answer key. Scored as a third way of running the app, "with parts", beside "by itself" and "told the current".
 
 ## Order
 
 Changed December 23, 11 PM, after [reading how the paid tools work](2026-12-23-paid-tools-study.md). They ask the user for supplies and currents. We work them out.
 
 1. Done: dropped-track bug. With currents given, the app went from 9 to 13 of 15 faults caught, and from 2 false alarms to 0.
-2. Now: supplies it doesn't recognise by itself. With nothing filled in it catches 0 of 15, and 12 are lost here.
-3. Weakest point of a supply, found without knowing the current.
-4. "0.0 °C" passes on a supply it couldn't check.
-5. Replant the cases (some strips stop 0.0001 mm short of their pad), have them tested, and take the official starting score on the old version (`7a8183c`) and the new one.
-6. Heat formula, checked against measured boards.
-7. Prove the fix: solve again with the suggested width.
-8. Hidden-board exam and the report.
-9. Later: fast signals, then a trial of 3D solving on a single via.
+2. Done: supplies it doesn't recognise by itself. None of the 16 new faults is lost here now (12 before), but it still catches 0 of 16.
+3. Now: weakest point of a supply, found without knowing the current.
+4. Part information: collect it for the test boards, work out the most current each supply can deliver, and score "with parts".
+5. "0.0 °C" passes on a supply it couldn't check.
+6. Replant the cases (some strips stop 0.0001 mm short of their pad), have them tested, and take the official starting score on the old version (`7a8183c`) and the new one.
+7. Heat formula, checked against measured boards.
+8. Prove the fix: solve again with the suggested width.
+9. Hidden-board exam and the report.
+10. Later: fast signals, then a trial of 3D solving on a single via.
