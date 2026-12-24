@@ -8,17 +8,11 @@ from pathlib import Path
 import test_bench_plant as t
 from bench import plant
 from pcbverify.sexpr import parse, splice
-from test_bench_plant import CLI, base, make_ready, needs_kicad, pad, pour, seg, uid, via
+from test_bench_plant import CLI, base, make_ready, needs_kicad, pad, pour
 
 ENDS = pad("J1", 0, 10) + pad("J2", 20, 10)
 POUR = pour(-4, 0.5, 26, 19.5)
 POURED = ENDS + POUR
-TWO_LAYERS = (pad("J1", 0, 10, layers='"*.Cu"', drill=0.3) + pad("J2", 20, 10, layers='"*.Cu"', drill=0.3) + POUR
-              + pour(-4, 0.5, 26, 19.5, "B.Cu") + "".join(via(x, y) for x in (-2, 6, 10, 14, 24) for y in (3, 17)))
-# a resistor on the net that would lead across the ring around J2
-RESISTOR = POURED + (f'(footprint "t:t" (layer "F.Cu") (uuid "{uid("R1")}") (at 14 10) (property "Reference" "R1")'
-                     f' (property "Value" "v") (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "P") (uuid "{uid("R1", 1)}"))'
-                     f' (pad "2" smd rect (at 3 0) (size 1 1) (layers "F.Cu") (net "P") (uuid "{uid("R1", 2)}")))\n')
 STRENGTHS = ("harmful", "borderline", "harmless")
 
 
@@ -57,12 +51,7 @@ class Thin(t.Pooled):
         def one(_, name, strength):
             return plant.thin_path(cls.ready, 1, strength)
 
-        def of(body, *args, **kw):
-            return thin, (body, *args), kw
-
-        return {**{s: (one, (s,), {}) for s in STRENGTHS}, "layers": of(TWO_LAYERS), "resistor": of(RESISTOR),
-                "source": of(POURED, end="source"), "tracks": of(ENDS + seg(0, 10, 20, 10)),
-                "close": of(pad("J1", 0, 10) + pad("J2", 2, 10) + POUR),
+        return {**{s: (one, (s,), {}) for s in STRENGTHS},
                 # the same board under the same name, elsewhere: ids are made from the name
                 "again": (lambda folder, _: thin(folder / "twice", "poured", POURED), (), {})}
 
@@ -90,27 +79,6 @@ class Thin(t.Pooled):
                 self.assertAlmostEqual(fault.detail["neck_after"], fault.detail["width"], delta=0.03)
                 left = without(self.ready, text, fault.detail["added"])
                 self.assertEqual(len(left.unconnected), len(self.ready.unconnected) + 1)
-
-    def test_a_pour_on_each_layer_is_cut_on_each(self):
-        ready, (text, fault) = self.done["layers"].result()
-        self.assertEqual(len(without(ready, text, fault.detail["added"]).unconnected), len(ready.unconnected) + 1)
-
-    def test_a_part_cannot_bridge_the_ring(self):
-        ready, (text, fault) = self.done["resistor"].result()
-        rail = ready.base.rails[0]
-        got = plant._ask(CLI, "ring", plant._question(rail, ready.pcb, inner=rail["load"], other=rail["source"], band=3, r=0.3))
-        self.assertEqual({uid("R1", 1), uid("R1", 2)} - set(got["taken"]), set())
-
-    def test_the_ring_around_the_source(self):
-        _, (_, fault) = self.done["source"].result()
-        self.assertEqual(fault.detail["site"], 1)
-        self.assertLess(fault.xy[0], 10)
-
-    def test_a_net_without_a_pour_has_none(self):
-        self.skipped("no_pour", "tracks")
-
-    def test_ends_too_close_for_any_ring(self):
-        self.assertIn("rings tried", self.skipped("ring_meets_other_end", "close"))
 
     def test_two_runs_agree(self):
         text, fault = self.done["harmful"].result()

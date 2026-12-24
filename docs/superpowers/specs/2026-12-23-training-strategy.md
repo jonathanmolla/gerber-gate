@@ -21,6 +21,25 @@ They are written for AI models. PCB Verify is a rule-based checker, so only the 
 
 A practice scoring run of 21 boards took about a minute, so scoring after every change is cheap.
 
+## Train one step at a time
+
+Added December 23, 10:10 PM, after the first scores (not yet checked by the tester): with nothing filled in, the app caught 0 of 11 planted faults, and 8 were lost because it never recognised the supply.
+
+A whole-board score only shows that something failed. So each step the app takes gets its own small test, and we work on the step that loses the most faults:
+
+| Step | Its own test |
+|---|---|
+| Recognise the supply | Does it find the listed source, load and voltage on an unchanged board? |
+| Know the current | Is its own estimate close to the listed current? |
+| Connect the copper | Does it call the proven connections connected? |
+| Work out the heat | Does it match the answer key's temperature? |
+| Name the place | Is it within 5 mm of the planted fault? |
+
+- The first two need no planted faults and no KiCad job, so any open board with a stated supply can be used. They start with the 8 supplies on our visible boards. Now it says nothing about 4 of them and crashes on a fifth.
+- Rules for recognising supplies must be general. They are written on some boards and checked on others, so the app can't just learn our boards by heart. The 3 hidden boards stay out.
+- The whole-board score still decides whether a fix is kept.
+- In the normal run the app only estimates the current, so a warning at the right place counts as a success. It must not claim a certain failure from a guessed current.
+
 ## Quality rules
 
 | Rule | Where it comes from |
