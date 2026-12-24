@@ -353,7 +353,7 @@ class NetModel:
             for i, s in enumerate(segs):
                 length = math.dist(s.a, s.b)
                 at = lambda t: (s.a[0] + t * (s.b[0] - s.a[0]), s.a[1] + t * (s.b[1] - s.a[1]))
-                poured = set()
+                poured, n = set(), 0
                 if layer in grids:
                     n = max(1, math.ceil(length / grids[layer].h))
                     for t in [k / n for k in range(n + 1)] + list(cuts[i]):
@@ -363,8 +363,10 @@ class NetModel:
                             poured.add(nd)
                 order = sorted(cuts[i].items())
                 for (ta, a), (tb, b) in zip(order, order[1:]):
-                    if tb - ta < 1e-12 or (a in poured and b in poured):
-                        continue            # the pour already carries this stretch
+                    if tb - ta < 1e-12:
+                        continue
+                    if a in poured and b in poured and tb - ta < 1.001 / n:
+                        continue            # the pour carries this step; a longer one left it on the way
                     self.el.append(Element("track", "", layer, a, b,
                                            self.rho * (tb - ta) * length / (s.width * t_of(layer)),
                                            s.uuid, s.width, at(ta), at(tb)))
