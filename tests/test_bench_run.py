@@ -80,6 +80,15 @@ class Run(unittest.TestCase):
         self.assertIn("Not yet approved by the independent tester: 2 of 2 cases", out)
         self.assertRegex(out, r"one +\+5V +PASS +PASS")
 
+    def test_boards_from_another_planter_are_named(self):
+        store_with(self.dir, base(), ["harmful"])
+        said = quietly(run.score_all, [base()], self.dir, StandIn())[1]
+        self.assertIn("Planted by another planter", said)
+        self.assertIn("Planted by another planter: one.", run.table([base()], self.dir))
+        planted = run._read(self.dir / "one" / "planted.json")
+        run._write(self.dir / "one" / "planted.json", {**planted, "key": run._planter(base())})
+        self.assertNotIn("another planter", run.table([base()], self.dir))
+
     def test_a_change_to_the_app_scores_again(self):
         store_with(self.dir, base(), ["harmful"])
         self.score([base()], StandIn())
@@ -101,9 +110,9 @@ class Run(unittest.TestCase):
         self.score([base()], fake)
         self.assertRegex(run.table([base()], self.dir), r"narrow harmful +1 +0 +0 +0 +0 +0 +1 +0 +0")
         self.assertEqual(self.score([base()], StandIn()), 0)
-        self.assertIn("Not caught, by stage: unknown 1", run.table([base()], self.dir))
+        self.assertNotIn("Not caught, by stage", run.table([base()], self.dir))
         judged = [json.loads(l) for l in (self.dir / "judged.jsonl").read_text().splitlines()]
-        self.assertEqual({(j["mode"], j["result"], j["stage"]) for j in judged}, {("auto", "not finished", "unknown"), ("told", "not finished", "unknown")})
+        self.assertEqual({(j["mode"], j["result"], j["stage"]) for j in judged}, {("auto", "not finished", None), ("told", "not finished", None)})
         self.assertEqual(self.score([base()], StandIn(), retry=True), 2)
 
     def test_hidden_boards_stay_shut(self):

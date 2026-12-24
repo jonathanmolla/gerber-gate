@@ -86,6 +86,7 @@ Used by `bench/` to decide how harmful a planted fault is. The app never reads t
 | bench `score.NEAR` | `5.0` | Design goal | Design choice: a finding this close to the planted strip is about it | 4 mm away counts, 6 mm does not |
 | bench `score.WORSE` | `0.1` | Design goal | Design choice: a finding the unchanged board had must be this much worse | 90 °C must reach 99 °C |
 | bench `score.SAME` | `1.0` | Design goal | Design choice: two heating findings whose ends lie this close are about the same copper |  |
+| bench `score.CURRENT_OFF` | `2.0` | Design goal | Design choice: heating goes as about the current to the power 2.3, so at half the current a borderline strip (95 °C) passes the app's 20 °C | 5 A listed: under 2.5 A or over 10 A is wrong |
 | bench `run.TIME_LIMIT` | `120` | Design goal | Design choice: seconds for one analysis |  |
 | bench `run.AMBIENT` | `25` | Design goal | Design choice: the answer key's air temperature |  |
 | bench `run.RISE` | `20` | Design goal | Design choice: the app's own design goal for copper heating |  |

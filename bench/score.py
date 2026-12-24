@@ -10,6 +10,7 @@ from pcbverify.checks import FAIL, INCONCLUSIVE, PASS
 NEAR = 5.0      # mm from the planted strip
 WORSE = 0.10    # a finding the board already had must be this much worse to count
 SAME = 1.0      # mm: two findings whose ends lie this close are about the same copper
+CURRENT_OFF = 2.0   # times too high or too low: the app's own current for a supply is wrong beyond this
 
 SUITES = {"narrow": ("power", "current"), "thin_path": ("power", "current"), "drop_vias": ("power", "current"),
           "neck_ground": ("power", "current", "layers")}
@@ -33,6 +34,9 @@ def order(checks):
 
 
 def cannot_judge(c):
+    # whatever stops the solver, it says so in a drop finding that has no number
+    if " drop at " in c.name and c.verdict in RANK and (c.value is None or not math.isfinite(c.value)):
+        return True
     return bool(CANT.search(c.note))
 
 
@@ -144,6 +148,10 @@ def stage(fault, rail, after, told=False):
         return "connect"
     if any(cannot_judge(c) and about(fault, c) for c in after):
         return "not checked"
+    amps = [float(a) for c in mine if c.suite == "current" and about_net(c, rail["net"])
+            for a in re.findall(r"Carries ([\d.]+) A", c.note)]
+    if not told and amps and not rail["amps"] / CURRENT_OFF <= max(amps) <= rail["amps"] * CURRENT_OFF:
+        return "current"                        # the supply was found, but not what it carries
     judged = [c for c in mine if about_net(c, fault.net) or about_net(c, rail["net"])]
     there = (lambda c: names_strip(fault, c)) if fault.kind in STRIPS else (lambda c: _place(fault, c.where, c.xy))
     failed = [c for c in judged if c.verdict == FAIL]

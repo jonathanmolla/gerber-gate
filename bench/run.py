@@ -43,7 +43,7 @@ DROP_LIMIT = 0.05       # of the supply's voltage, the drop allowed at a load in
 LINES = 60              # the most the table may take
 KINDS = ("narrow", "thin_path", "neck_ground", "drop_vias")
 RESULTS = ("caught", "flagged", "missed", "wrongly passed", "not checked")
-STAGES = ("supply", "connect", "not checked", "heat", "place", "unknown")
+STAGES = ("supply", "connect", "not checked", "current", "heat", "place", "unknown")
 
 
 class NotFinished(Exception):
@@ -225,7 +225,7 @@ def jobs_for(base, store, app):
     planted, todo, cases = _read(folder / "planted.json"), {}, []
 
     def job(text_id, mode, setup):
-        key = _hash(text_id, mode, setup, "", app)      # "" is the parts list: no base board has one
+        key = _hash(text_id, mode, setup, "", app, str(AMBIENT))      # "" is the parts list: no base board has one
         todo.setdefault(key, {"board": base.id, "case": text_id, "mode": mode, "setup": setup,
                               "pcb": folder / f"{text_id}.kicad_pcb"})
         return key
@@ -241,6 +241,14 @@ def jobs_for(base, store, app):
     return planted, todo, cases, unchanged
 
 
+def stale(bases, store):
+    """A warning about saved boards that the current planter did not make, or nothing."""
+    old = [b for b in bases if (p := Path(store, b.id, "planted.json")).exists() and _read(p)["key"] != _planter(b)]
+    shut = sum(b.hidden for b in old)
+    names = [b.id for b in old if not b.hidden] + ([f"{shut} hidden"] if shut else [])
+    return f"Planted by another planter: {', '.join(names)}. Run `plant` again before trusting these." if old else ""
+
+
 def score_all(bases, store, run=apart, jobs=1, retry=False):
     """Runs what has no saved result yet, and saves each result at once. Returns how many ran."""
     app, have, todo = _sources(ROOT / "pcbverify"), results(store), {}
@@ -250,6 +258,8 @@ def score_all(bases, store, run=apart, jobs=1, retry=False):
             print(f"{base.id}: not planted", flush=True)
             continue
         todo.update(got[1])
+    if warning := stale(bases, store):
+        print(warning, flush=True)
     todo = {k: j for k, j in todo.items() if k not in have or retry and "not_finished" in have[k]}
     path, lock = Path(store, "results.jsonl"), threading.Lock()
     if path.exists() and not path.read_bytes().endswith(b"\n"):
@@ -301,7 +311,7 @@ def verdict_on(rail, checks):
         return "not finished"
     mine = [c for c in checks if c.suite in ("power", "current") and
             (score.about_net(c, rail["net"]) or c.name in score.GENERAL)]
-    if any("not connected" in c.note or "disconnected" in c.note for c in mine):
+    if any("connected to the source" in c.note or "disconnected" in c.note for c in mine):
         return "FALSE: not connected"
     if any(score.cannot_judge(c) for c in mine):
         return "not checked"
@@ -354,6 +364,8 @@ def table(bases, store):
            f"({sum(f.kind == 'neck_ground' for f, _ in one)} cases); `told` gives no ground pads.",
            f"Not yet approved by the independent tester: {sum(waiting.values())} of {len(one)} cases"
            + (f" ({count(waiting)})." if waiting else ".")]
+    if warning := stale(bases, store):
+        out.append(warning)
     if unplanted:
         out.append(f"Not planted yet: {', '.join(unplanted)}.")
 
@@ -369,8 +381,8 @@ def table(bases, store):
             r.update(cases=1, **{got: 1})
             r.update(top=at is not None and at <= 5, kicad=bool(fault.detail.get("kicad_new")))
             where = None
-            if fault.strength != "harmless" and got != "caught":
-                where = "unknown" if got == "not finished" else score.stage(
+            if fault.strength != "harmless" and got not in ("caught", "not finished"):     # unfinished is not a miss
+                where = score.stage(
                     fault, base.rails[fault.detail["rail"] - 1], _checks(after), told=mode == "told")
                 lost[where] += 1
             judged.append({"board": base.id, "case": case, "mode": mode, "result": got, "place": at, "stage": where})
