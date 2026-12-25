@@ -4,18 +4,18 @@ Written December 24, 2026, 2:05 PM. The plan and its reasons are in [the trainin
 
 `[x]` done and pushed, `[~]` being worked on, `[ ]` not started. Something is ticked only after a tester approved it and the saver pushed it.
 
-## Where it stands (December 24, 7:50 PM)
+## Where it stands (December 24, 8:10 PM)
 
-Written early, because weekly usage was at 98%. If nothing below has moved, usage ran out: use the free reset, then say "continue".
+Written early, because weekly usage was at 99%. If nothing below has moved, usage ran out: use the free reset, then say "continue".
 
 **Finished today, approved and pushed on `plan-b-design` (510 tests passed):**
 - Supply currents: an overload fails only on current that must flow, and passes only on the most that could.
 - Copper heat goes into the layer that carries the current: servo-hub reads 70 °C instead of 147.
 - Four checks learned from good boards. By itself, the app now finds the protection transistor that pigarage's designer fitted backwards.
 
-**Built, not approved yet:**
-- `heat-faults`: board outlines, vias, missing layers, and no pass without a known temperature. In its last recheck.
-- `part-figures`: the checked figures for seven boards. A worker is entering them.
+**Built, not in the main work branch yet:**
+- `heat-faults`: board outlines, vias, missing layers, and no pass without a known temperature. Approved by the tester after six rejections, but not in `plan-b-design` yet: it changes the same line as the supply currents. A worker is combining them; then a look by the tester, the full tests and the push.
+- `part-figures`: the checked figures for seven boards. Rejected once, because datasheet currents leave out what a chip delivers to an LED or resistor. Corrected, in its recheck.
 
 **Found and checked, not in the app yet:** sourced limits for copper, vias, USB, fuses, surge protectors and transistors.
 
