@@ -4,6 +4,25 @@ Written December 24, 2026, 2:05 PM. The plan and its reasons are in [the trainin
 
 `[x]` done and pushed, `[~]` being worked on, `[ ]` not started. Something is ticked only after a tester approved it and the saver pushed it.
 
+## Where it stands (December 24, 7:20 PM)
+
+Written early, because weekly usage was at 96%. If nothing below has moved, usage ran out: use the free reset, then say "continue".
+
+**Pushed on `plan-b-design` (464 tests passed):** the current repair and copper heat in the right layer.
+
+**Backed up on their own branches, not approved:**
+- `heat-faults`: outlines inside footprints, vias, missing layers. Rejected once: without a temperature the app assumed 45 °C copper and passed a drop it shouldn't. A worker is fixing that.
+- `good-board-checks`: the first four checks from good boards. Rejected once for guessing the input side. Fixed on the laptop, being retested. It finds the backwards transistor on pigarage by itself.
+
+**Checked but not in the app yet:** 88 part figures for seven boards, sourced limits for copper, vias, USB, fuses, surge protectors and transistors.
+
+**No new score yet.** The last one: 0 of 16 caught by itself, 1 false alarm on 7 harmless boards.
+
+**For the owner to decide:**
+1. Confirm the rule that an overload fails only when nothing is in doubt. Some overloads that used to fail now read "can't be decided".
+2. The laptop's health guard freezes jobs when memory runs out, but frozen jobs keep their memory. Proposal: end the newest job if memory stays short for a minute.
+3. The ±20% error range on temperatures has no data behind it in the project. Until there are measured boards, the app should say that it is an estimate.
+
 ## Stage 1: basic boards (power and heat). We are here
 
 ### A. Know the parts
@@ -11,8 +30,8 @@ Written December 24, 2026, 2:05 PM. The plan and its reasons are in [the trainin
 - [x] No check runs until every part on the board is known
 - [x] Healthy reference board added: STM32H753, 329 of 329 parts known
 - [x] Datasheet currents for 20 kinds of part 
-- [~] Part figures for the first five test boards: 41 confirmed, 6 corrected, 9 still unsure; not in the app yet
-- [~] Part figures for buck-pi5 and eez
+- [~] Part figures for the first five test boards: checked, not in the app yet
+- [~] Part figures for buck-pi5 and eez: checked, one table of 88 rows for all seven boards, not in the app yet
 - [~] Connector ratings still missing: robot-motor J4 and J5, pigarage J4, servo-hub J5
 
 ### B. Get the calculations right
@@ -29,7 +48,7 @@ Written December 24, 2026, 2:05 PM. The plan and its reasons are in [the trainin
 - [ ] Cap each supply at what its source can deliver
 - [ ] "0.0 °C" passes on a supply that wasn't checked
 - [ ] Power entering through a resistor from an unnamed net counts too low
-- [ ] Remove the last guesses that can pass or fail a board: copper thickness, via plating, air temperature, regulator reference voltage, battery voltage
+- [ ] Remove the last guesses that can pass or fail a board: sources found and checked for copper thickness, via plating, USB voltage, fuse and surge protector rules; still to put in the app, with air temperature, regulator reference and battery voltage
 - [ ] Heat formula checked against measured boards, error range redone: the data of the 19 measured boards behind the ±20% isn't in the project
 
 ### C. Learn from good boards
@@ -37,7 +56,7 @@ Written December 24, 2026, 2:05 PM. The plan and its reasons are in [the trainin
 - [x] Five test boards, the STM32H753 and others studied: 28 lessons written
 - [~] Lessons tested: 9 can become checks, 16 advice only, 3 dropped; two of the 9 still need a document
 - [ ] Chip makers' own boards: check licence and files, add the ones that meet the criteria
-- [ ] The 9 proven lessons become checks: transistor the right way round, fuse voltage, gate protection, surge protector voltage, 0.1 µF at motor drivers, regulator output capacitor, current per connector contact, sense tracks, short necks by physics
+- [~] The 9 proven lessons (first four built, with the tester) become checks: transistor the right way round, fuse voltage, gate protection, surge protector voltage, 0.1 µF at motor drivers, regulator output capacitor, current per connector contact, sense tracks, short necks by physics
 - [ ] Remove false complaints: capacitors on reference inputs, short necks judged as long tracks
 
 ### D. Prove it
