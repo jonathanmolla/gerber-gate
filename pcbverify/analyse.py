@@ -3,6 +3,7 @@ import argparse
 import json
 import math
 import os
+import re
 import subprocess
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
@@ -20,9 +21,16 @@ from .kicad import read_board
 from .kicad_cli import find_cli, verify_rules
 from .report import write_html
 
-MOST_RAILS = 16           # supplies solved in one run, those with the most current first
+MOST_RAILS = 16           # supplies solved in one run, those with the most current first; more if their current is known
 BOARD_LIMIT, COPPER_RISE = 85.0, pdn.RISE     # design choices, so going over them is a warning and never a failure
 ERRORS = (MemoryError, ValueError, OSError, RuntimeError, ArithmeticError, LookupError, np.linalg.LinAlgError, subprocess.TimeoutExpired)
+
+
+def unpowered(f, net):
+    """Whether a net is shown to get no power: every way in is a series part that is not fitted, and the rest is the one chip it feeds and capacitors and resistors to ground. A test point, connector or jumper of any kind can still bring power in, open or not."""
+    refs, load = {p.ref for p in f.by_net[net]}, set(f.rails[net]["loads"])
+    shut = {r for r in refs if supplies.is_("R|L|FB|F|D", r) and not f.fitted(r) and not re.search("jumper", f'{f.b.info[r]["lib"]} {f.b.parts.get(r, "")}', re.I)}
+    return len(load) == 1 and any(supplies.nets_of(f, r) - f.back - {net} for r in shut) and all(supplies.is_("C|R", r) and supplies.nets_of(f, r) <= f.back | {net} for r in refs - shut - load)
 
 
 def power(f, ambient=25.0, workers=None):
@@ -36,15 +44,13 @@ def power(f, ambient=25.0, workers=None):
         s["board"]["copper_um"] = 35
         said.append(("Copper thickness", "35 µm (1 oz)", "the board file has no stackup", ASSUMED))
     s["rail"].sort(key=lambda r: -sum(l["amps"] for l in r["load"]))
-    s["left"].update({r["net"]: f"only the {MOST_RAILS} supplies with the most current are solved" for r in s["rail"][MOST_RAILS:]})
-    s["rail"] = s["rail"][:MOST_RAILS]
+    known = lambda r: all(l["grade"] in (KNOWN, TYPICAL) for l in f.rails[r["net"]]["loads"].values())
+    s["left"].update({r["net"]: f"only the {MOST_RAILS} supplies with the most current are solved, and those whose current is known" for r in s["rail"][MOST_RAILS:] if not known(r)})
+    s["rail"] = [r for r in s["rail"] if r["net"] not in s["left"]]
     for r in s["rail"]:
         f.rails[r["net"]]["solved"] = sum(l["amps"] for l in r["load"])
     there = {r["net"] for r in s["rail"]}
-    fed = lambda n: len({p.ref for p in f.by_net[n] if f.fitted(p.ref) and not p.ref.startswith("C")}) > 1       # one part alone on a net, with capacitors, takes no current from it
-    s["cold"] = [n for n, r in f.rails.items() if n not in there and "sits on the pad" not in s["left"].get(n, "") and any(l["amps"] >= 0.001 for l in r["loads"].values()) and fed(n)]
-    s["bound"] = {n: r["volts"] * sum(l["amps"] for l in r["loads"].values()) for n, r in f.rails.items() if r["volts"] and r["loads"]
-                  and all(g in (KNOWN, TYPICAL) for g in (r["grade"], *(l["grade"] for l in r["loads"].values()))) and not any("typical in" in l["why"] for l in r["loads"].values())}
+    s["cold"] = [n for n, r in f.rails.items() if n not in there and "sits on the pad" not in s["left"].get(n, "") and any(l["amps"] >= 0.001 for l in r["loads"].values()) and not unpowered(f, n)]
     out, maps = verify_physics(b, s, workers=workers)
     firm = {}
     for r in s["rail"]:

@@ -9,7 +9,7 @@ from unittest import mock
 from boards import board, pad, seg, via    # before NumPy: it sets the thread limit
 import numpy as np
 
-from pcbverify import checks, kicad
+from pcbverify import analyse, checks, kicad
 from pcbverify.copper import RHO_20C, NetModel
 from pcbverify.kicad import read_board
 from pcbverify.thermal import K_CU, K_FR4, Plate, ipc_area, ipc_rise
@@ -285,12 +285,12 @@ class Unknown(unittest.TestCase):
             b = build("", (1.53,), ring((0, 0), (60, 0), (60, 30), (0, 30)) + again)
             self.assertEqual((len(b.outline), b.loose), (4, []))
 
-    def missing(self, part, limit, body="", theta=None, bound=None, drop=1000):
+    def missing(self, part, limit, body="", theta=None):
         b = build(self.BODY + pad("J3", 10, 25, net="Q") + pad("J4", 50, 25, net="Q") + pad("U1", 30, 22, 4, 4, net="X") + body, (1.53,))
-        rail = lambda n, a, c: {"net": n, "source": checks.pads(b, a), "ground": [], "load": [{"name": c, "at": checks.pads(b, c), "amps": 1, "ground": [], "max_drop_mv": drop}]}
+        rail = lambda n, a, c: {"net": n, "source": checks.pads(b, a), "ground": [], "load": [{"name": c, "at": checks.pads(b, c), "amps": 1, "ground": [], "max_drop_mv": 1000}]}
         u1 = {"ref": "U1", "watts": part, **({"theta_jb": 1, "max_tj_c": 900} if theta else {})}
         parts = [u1] + ([{"ref": "U9", "watts": 1.0}] if body else [])
-        return checks.verify_physics(b, {"board": {"ambient_c": 25, "max_board_c": limit}, "rail": [rail("P", "J1.1", "J2.1")] + ([] if body else [rail("Q", "J3.1", "J4.1")]), "part": parts, "bound": bound or {}}, workers=1)[0]
+        return checks.verify_physics(b, {"board": {"ambient_c": 25, "max_board_c": limit}, "rail": [rail("P", "J1.1", "J2.1")] + ([] if body else [rail("Q", "J3.1", "J4.1")]), "part": parts}, workers=1)[0]
 
     def test_missing_heat_cannot_pass_but_can_fail(self):
         lone = '(footprint "t:t" (layer "F.Cu") (at 40 25) (property "Reference" "U9") (property "Value" "v") (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu")))\n'
@@ -304,22 +304,41 @@ class Unknown(unittest.TestCase):
         self.assertEqual(c.verdict, checks.INCONCLUSIVE)
 
 
-    def test_unsolved_supply_counts_with_all_its_power(self):
-        """Q has no copper to its load. P's drop is about 20 mV."""
-        def verdicts(watts, limit=60, part=0.05, drop=1000):
-            out = self.missing(part, limit, bound=None if watts is None else {"Q": watts}, drop=drop)
-            return [next(c for c in out if c.name == n) for n in ("Hottest point on the board", "P drop at J2.1")]
-        for watts, want in ((0.01, checks.PASS), (3.0, checks.INCONCLUSIVE), (None, checks.INCONCLUSIVE)):      # small, large, not known
-            with self.subTest(watts=watts):
-                t, d = verdicts(watts)
-                self.assertEqual((t.verdict, d.verdict), (want, checks.PASS if watts else want))
-                self.assertRegex(t.note, r"Q \(0\.01 W\)|Q \(3 W\)|is missing.*: Q\.")
-        cold = verdicts(0.01)[1].value
-        t, d = verdicts(30.0, drop=1.2 * cold)               # far over both limits, but only through the added heat
-        self.assertEqual((t.verdict, d.verdict), (checks.INCONCLUSIVE, checks.INCONCLUSIVE))
-        self.assertGreater(d.value, 1.4 * cold)
-        t, d = verdicts(0.01, limit=40, part=3.0, drop=0.5 * cold)       # over both limits without it
-        self.assertEqual((t.verdict, d.verdict), (checks.FAIL, checks.FAIL))
+    def test_neck_of_an_unsolved_supply_blocks_a_pass(self):
+        """The hottest copper of B is a narrow neck, 60 mm from its pads."""
+        body = pad("J1", 85, 15, net="A") + pad("J2", 115, 15, net="A") + seg(85, 15, 115, 15, .5, net="A") + pad("K1", 5, 17, 4, 4, net="B") + pad("K2", 195, 17, 4, 4, net="B")
+        body += seg(5, 17, 70, 17, 3, net="B") + seg(70, 17, 130, 17, 0.12, net="B") + seg(130, 17, 195, 17, 3, net="B")
+        b = build(body, (1.53,), edge=ring((0, 0), (200, 0), (200, 30), (0, 30)))
+        rail = {"net": "A", "source": checks.pads(b, "J1.1"), "ground": [], "load": [{"name": "J2.1", "at": checks.pads(b, "J2.1"), "amps": 1, "ground": [], "max_drop_mv": 1000}]}
+        out = checks.verify_physics(b, {"board": {"ambient_c": 25, "max_board_c": 85}, "part": [], "cells": 5000, "rail": [rail], "cold": ["B"], "bound": {"B": 15.0}}, workers=1)[0]
+        self.assertEqual({c.verdict for c in out if " drop at " in c.name or c.name.startswith("Hottest")}, {checks.INCONCLUSIVE})
+
+    def solved(self, f):
+        with mock.patch.object(analyse, "verify_physics", side_effect=InterruptedError) as v, self.assertRaises(InterruptedError):
+            analyse.power(f, workers=1)
+        return v.call_args[0][1]
+
+    def test_every_supply_with_a_known_current_is_solved(self):
+        grade = {f"N{k}": "unknown" if k in (3, 18) else "typical" for k in range(20)}
+        rails = {n: {"volts": 3.3, "grade": "known", "loads": {"U1": {"amps": 1 - int(n[1:]) / 100, "grade": g, "why": ""}}} for n, g in grade.items()}
+        f = NS(b=NS(copper=["F.Cu"], thickness={"F.Cu": .035}, text=""), rails=rails, by_net=dict.fromkeys(rails, [NS(ref="J1"), NS(ref="U1")]), fitted=lambda r: True,
+               setup=lambda a: {"board": {}, "part": [], "left": {}, "rail": [{"net": n, "load": [{"name": "U1", "amps": r["loads"]["U1"]["amps"]}]} for n, r in rails.items()]})
+        s = self.solved(f)
+        self.assertEqual({r["net"] for r in s["rail"]}, set(rails) - {"N18"})
+        self.assertEqual(s["cold"], ["N18"])
+
+    def test_supply_counts_as_unpowered_only_if_its_feed_is_open(self):
+        from test_supplies import facts, part, two
+        chip = part("U2", "chip", "1 VX VDD", "2 GND GND") + two("C5", "1uF", "VX", "GND", y=12) + two("R7", "10k", "VX", "GND", y=13)
+        off, jumper = two("R10", "0R (DNP)", "+5V", "VX", y=14), lambda how: two("JP1", how, "+5V", "VX", y=14, lib=f"Jumper:SolderJumper-2_{how}")
+        for name, more, cold in (("R10 not fitted", off, False), ("open jumper", jumper("Open"), True), ("test point beside R10", off + part("TP1", "tp", "1 VX", y=16), True), ("jumper beside R10", off + jumper("Open"), True), ("connector not fitted", off + two("J4", "in (DNP)", "VX", "GND", y=16), True), ("closed jumper", jumper("Bridged"), True), ("R10 fitted", two("R10", "0R", "+5V", "VX", y=14), True), ("nothing shows it", "", True),
+                                 *((ref, two(ref, "in", "VX", "GND", y=16), True) for ref in ("CN1", "CON2", "J3")), *((ref + " beside R10", off + two(ref, "in", "VX", "GND", y=16), True) for ref in ("CN1", "CON2", "J3", "D1", "Q1")),
+                                 ("second chip", off + part("U3", "chip", "1 VX VDD", "2 GND GND", y=18), True), ("pull-up", off + two("R8", "1k", "+3V3", "VX", y=16), True)):
+            with self.subTest(name):
+                f = facts(chip + more)
+                f.rails = {"VX": {"volts": None, "grade": "assumed", "loads": {"U2": {"amps": 0.1, "grade": "typical", "why": ""}}}}
+                f.setup = lambda a: {"board": {}, "rail": [], "part": [], "left": {"VX": "no source was recognised"}}
+                self.assertEqual(self.solved(f)["cold"], ["VX"] if cold else [])
 
 
 class Vias(unittest.TestCase):

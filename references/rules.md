@@ -30,7 +30,7 @@ Checked on 2026-12-22. `tests/test_rules.py` fails when a limit in the code is m
 | `supplies.SURE` | `4.0` | Internal | Our choice: from here the app says "sure" instead of "likely" | Output of a regulator (3) with capacitors (1) |
 | `supplies.SENSE` | `0.5` | Estimate | Our choice: a larger resistor is not taken for a part that measures or joins a supply | At 1 A, 0.5 Ω already loses 0.5 V |
 | `supplies.LEAST_COIL` | `1e-07` | Estimate | Our choice: coils of converters are larger than this, coils of radio matching smaller | 0.47 µH in a 2 MHz converter, 10 nH at an antenna |
-| `analyse.MOST_RAILS` | `16` | Internal | Our choice, to keep a run short. The others are listed as not judged | |
+| `analyse.MOST_RAILS` | `16` | Internal | Our choice, to keep a run short. Supplies beyond it are solved too if their current is known; the others are listed as not judged | |
 | `analyse.BOARD_LIMIT` | `85.0` | Design goal | The top of the industrial range many parts are sold for. Your parts may allow more or less | |
 | `analyse.COPPER_RISE` | `20.0` | Design goal | As `pdn.RISE` | |
 | `highspeed.OPEN_EYE` | `0.5` | Design goal | No common figure: every receiver has its own mask | |
@@ -160,7 +160,7 @@ All of these only ask you to look.
 - **Input capacitor of a switching regulator as close as possible.** Published: [TI SLYT614][slyt614], [TI SNVA021][snva021]. Neither gives a distance, so the app shows the loop and does not judge it.
 - **Track and pour heating, voltage drop.** Formula: Ohm's law with copper at 1.724 × 10⁻⁸ Ωm ([HyperPhysics][hyper]). 100 mm × 1 mm × 35 µm: 49 mΩ, so 1 A drops 49 mV.
 - **Heating and voltage drop at the copper's own temperature.** Formula: R = R₂₀ (1 + 0.00393 (T - 20)), with T where the copper is, on its layer. The heat uses the model's own figure; the drop uses the top of its range, plus the most that uneven heat can add by moving current: s² / (1 - s) √(P R). 20 °C to 60 °C over a net: s = 0.07, so 0.6% at most for a net with one load. Ground, which all loads share, uses the hottest copper on the board.
-- **Heat of a supply that was not solved.** Formula: it cannot lose more in its copper than voltage × the highest current, all the power it carries. If both are known or the most a datasheet allows, that power goes in at each of its pads, too much on purpose. The temperature is then an upper limit: a pass may rest on it, a fail may not. 3.3 V × 4 mA = 13 mW at each pad. Without those figures, neither temperature nor voltage drop passes.
+- **Heat of a supply that was not solved.** No upper limit is made up for it: a narrow neck can be hotter than its pads. Neither temperature nor voltage drop passes, unless every way into the supply is a part that is not fitted. A test point, connector or jumper on it counts as a way in, open or not.
 - **Heat that falls off the board.** More than 1 part in 100,000, which is what the heat solver itself rounds off, means that the outline is wrong or incomplete, and no temperature is judged.
 - **Heat into still air.** Formula: Nu = 0.54 Ra^¼ and 0.15 Ra^⅓ for the upper face, 0.27 Ra^¼ for the lower ([overview][nusselt]). [TI AN-2020][an2020] p. 9-11 describes the same balance for boards.
 

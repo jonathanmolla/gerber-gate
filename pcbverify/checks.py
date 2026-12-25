@@ -337,21 +337,8 @@ def verify_physics(board, setup, workers=None):
     good = [n for n in jobs if "error" not in res[n, 1.0] and "error" not in res[n, COARSE]]
     heat = [((x, y), w, l) for n in good for x, y, l, w in res[n, 1.0]["heat"]]
     cold = [n for n in jobs if n not in good or res[n, 1.0]["broken"]] + setup.get("cold", [])       # supplies whose current heats nothing in the model
-    # A supply cannot lose more in its copper than all its power. With that power at each of its pads, the temperature is an upper limit: a pass may rest on it, a fail may not.
-    bound = {n: w for n, w in setup.get("bound", {}).items() if n in cold}
-    extra = [(p.at, w / min(1, 1 + TCR * ((b.get("ambient_c") or 0) - 20)), p.layers[0]) for n, w in bound.items() for p in board.pads if p.net == n]
-    mine, upper, top = [], [], None
-    if extra:
-        top = _temperatures(board, setup, thick, heat + extra, [n for n in cold if n not in bound], upper, {})
-        if top[2] is None:                                   # no upper limit either
-            top = None
-    *hottest, warm, why = _temperatures(board, setup, thick, heat, [n for n in cold if not (top and n in bound)], mine, maps)
-    if top:
-        said = " Not solved, so all their power was put at each of their pads: " + ", ".join(f"{n} ({w:.2g} W)" for n, w in bound.items()) + "."
-        mine = [replace(y, verdict=INCONCLUSIVE if y.verdict == FAIL else y.verdict, note=y.note + said) if y.value is not None and x.verdict != FAIL else x for x, y in zip(mine, upper)]
-    out += mine
-    table = lambda warm: {n: np.array([max(warm(*p) for p in ps) for ps in res[n, 1.0]["spots"]]) for n in good if "spots" in res[n, 1.0]} if warm else {}
-    piece, over = table(warm), table(top and top[2])
+    *hottest, warm, why = _temperatures(board, setup, thick, heat, cold, out, maps)
+    piece = {n: np.array([max(warm(*p) for p in ps) for ps in res[n, 1.0]["spots"]]) for n in good if "spots" in res[n, 1.0]} if warm else {}
 
     # Voltage drop, supply plus return
     for r in setup["rail"]:
@@ -370,12 +357,8 @@ def verify_physics(board, setup, workers=None):
                 out.append(Check("power", title, FAIL if err[0][0] == "open" else INCONCLUSIVE,
                                  limit=limit, unit="mV", note=err[0][1] + "."))
                 continue
-            way = lambda piece, whole: _local(res[net, 1.0], l["name"], piece[net]) if net in piece and l["name"] in res[net, 1.0]["local"] else whole
-            copper_c, factor = way(piece, hottest)
+            copper_c, factor = _local(res[net, 1.0], l["name"], piece[net]) if net in piece and l["name"] in res[net, 1.0]["local"] else hottest
             low, ground = factor, hottest[1]
-            if top:
-                copper_c, factor = way(over, top[:2])
-                ground = top[1]
             if why:                                          # shown with hot copper; any assumed temperature can be too low, so this never passes
                 copper_c = max(BOARD_LIMIT, hottest[0], copper_c)
                 factor = ground = 1 + TCR * (copper_c - 20)
@@ -410,14 +393,11 @@ def verify_physics(board, setup, workers=None):
             c = Check("power", title, judge(total, u, limit), total, limit, u, "mV", note=note)
             if c.verdict != PASS:
                 _explain_drop(c, res[net, 1.0], l["name"], factor, tol, abs(total - sum(parts[1])), parts[0][1], net)
-            if top:
-                c.note += said
             if why:
                 c.note += (f" This holds only if the copper stays under {copper_c:.0f} °C." if c.verdict == PASS else "") + f" The copper temperature could not be worked out: {why}"
-            if why or top:
                 f, g = zip(*parts)
                 least = [x * low / factor + y * hottest[1] / ground for x, y in zip(f, g)]
-                c.verdict = FAIL if judge(least[0], tol * least[0] + abs(least[0] - least[1]), limit) == FAIL else PASS if c.verdict == PASS and not why else INCONCLUSIVE
+                c.verdict = FAIL if judge(least[0], tol * least[0] + abs(least[0] - least[1]), limit) == FAIL else INCONCLUSIVE
             out.append(c)
 
     # Current and self-heating of each track run and via
