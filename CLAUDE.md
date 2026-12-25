@@ -29,6 +29,14 @@ Use KiCad's Python, because the desktop shortcut runs the app with it.
 
 It runs every test file, three at a time, with a 180 s limit each. Name files to run only those: `tests\run.py test_gates test_thermal`. `tests/run.py` sets the thread limit.
 
+## Training runs
+
+```powershell
+& "$env:USERPROFILE\AppData\Local\Programs\KiCad\10.0\bin\python.exe" -m bench.run score --board pigarage
+```
+
+`plant` comes first, once per board; `table` shows the score. A run checks two boards at once when memory allows. Its first line must say "Solver: direct (SciPy)". If it says "step by step", install SciPy as described in `docs/superpowers/plans/2026-12-25-speed.md`: the results are the same, but it takes about three times as long.
+
 ## Where things are
 
 - This folder is the source. `~/.claude/pcb-tools` is the installed copy that the shortcut and the skills use.

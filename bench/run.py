@@ -1,6 +1,6 @@
 """Plants the answer key, runs the app on every board of it, and counts what it catches.
 
-    python -m bench.run plant|score|table [--board ID] [--jobs 1] [--hidden "reason"]
+    python -m bench.run plant|score|table [--board ID] [--jobs N] [--hidden "reason"]
 
 Every case is scored twice, and the two are never mixed. `auto` is the app with nothing filled in; `told` is
 `pcbverify check` with the supply filled in. Planted boards and results are kept in --dir, so that a change to
@@ -24,8 +24,8 @@ from dataclasses import asdict
 from itertools import zip_longest
 from pathlib import Path
 
-from pcbverify import analyse, kicad_cli
-from pcbverify.checks import FAIL, INCONCLUSIVE, NOT_CHECKED, PASS, Check, load_setup, verify_physics
+from pcbverify import analyse, copper, kicad_cli
+from pcbverify.checks import FAIL, INCONCLUSIVE, NOT_CHECKED, PASS, Check, fitting, load_setup, verify_physics
 from pcbverify.kicad import read_board
 
 from . import boards, plant, score
@@ -41,6 +41,7 @@ AMBIENT = 25            # °C
 RISE = 20               # °C of copper heating allowed, in `told`
 DROP_LIMIT = 0.05       # of the supply's voltage, the drop allowed at a load in `told`
 LINES = 60              # the most the table may take
+SOLVER = {True: "direct (SciPy)", False: "step by step, which is slower: SciPy was not found, see docs/superpowers/plans/2026-12-25-speed.md"}
 KINDS = ("narrow", "thin_path", "neck_ground", "drop_vias")
 RESULTS = ("caught", "flagged", "missed", "wrongly passed", "not checked")
 STAGES = ("supply", "connect", "not checked", "current", "heat", "place", "unknown")
@@ -455,7 +456,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="python -m bench.run", description="The answer key: plant, score, table.")
     ap.add_argument("command", choices=("plant", "score", "table"))
     ap.add_argument("--board", action="append", help="only this board; may be repeated")
-    ap.add_argument("--jobs", type=int, default=1, help="analyses at once")
+    ap.add_argument("--jobs", type=int, help="analyses at once; without it two, or one if memory is short")
     ap.add_argument("--hidden", metavar="REASON", help="include the hidden boards, and record why")
     ap.add_argument("--dir", type=Path, default=STORE, help="where planted boards and results are kept")
     ap.add_argument("--retry", action="store_true", help="score again what did not finish")
@@ -483,7 +484,9 @@ def main(argv=None):
                 failed = 1
         return failed
     if a.command == "score":
-        print(f"{score_all(chosen, a.dir, jobs=a.jobs, retry=a.retry)} analyses run")
+        jobs = a.jobs or fitting(2, 1.5)        # two heavy jobs at once is the most this laptop should run
+        print(f"Solver: {SOLVER[bool(copper.splu)]}. {jobs} at once.", flush=True)
+        print(f"{score_all(chosen, a.dir, jobs=jobs, retry=a.retry)} analyses run")
         return 0
     print(table(chosen, a.dir))
     return 0
