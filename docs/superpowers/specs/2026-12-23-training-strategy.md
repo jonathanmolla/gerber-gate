@@ -119,6 +119,16 @@ From lesson to check:
 
 Good boards means makers' own evaluation and reference boards, and finished open designs that were built and used. Popularity alone doesn't count.
 
+## Learn from common and major mistakes
+
+Decided by the owner on December 24, 2026. The app verifies, so it has to know what usually goes wrong and what does the most damage. In every stage, next to the good boards, we study both kinds of mistake. Each one becomes a check only with a source, a way to detect it from the board's files, a sourced limit, and a test on good boards for false alarms. The most severe, most common and most surely detectable come first.
+
+## The app lists findings and gives no verdict
+
+Decided by the owner on December 24, 2026. The app doesn't pass or fail a board. It says what could be fixed, where, how severe it is and why, and how to fix it. A problem that isn't proven is marked as possible, with what would confirm it. What could not be checked is listed too. Inside the program a check may keep its own verdict, for tests and scoring.
+
+A finding that is strictly about one manufacturer's limits, such as JLCPCB's, isn't a fault, because another manufacturer may be able to make the board. It is shown apart and not counted in scores.
+
 ## Healthy boards
 
 Real, finished boards that we keep as they are, listed in `bench/healthy.toml`. Every failure on one must be explained, and every pass must rest on known figures. They are not planted in, not hidden, and not part of the sealed scoring list.

@@ -4,27 +4,32 @@ Written December 24, 2026, 2:05 PM. The plan and its reasons are in [the trainin
 
 `[x]` done and pushed, `[~]` being worked on, `[ ]` not started. Something is ticked only after a tester approved it and the saver pushed it.
 
-## Where it stands (December 24, 8:10 PM)
+## Where it stands (December 24, 9:10 PM)
 
-Written early, because weekly usage was at 99%. If nothing below has moved, usage ran out: use the free reset, then say "continue".
-
-**Finished today, approved and pushed on `plan-b-design` (510 tests passed):**
+**Finished today, approved and pushed on `plan-b-design` (532 tests passed):**
 - Supply currents: an overload fails only on current that must flow, and passes only on the most that could.
 - Copper heat goes into the layer that carries the current: servo-hub reads 70 °C instead of 147.
-- Four checks learned from good boards. By itself, the app now finds the protection transistor that pigarage's designer fitted backwards.
+- Heat no longer vanishes: board outlines, vias and missing layers are read, and nothing passes without a known temperature.
+- Four checks learned from good boards. The transistor check finds the protection transistor that pigarage's designer fitted backwards. In the app it can show only after pigarage's two missing part numbers (FB1, L1) are entered; a full run is being tested.
 
-**Built, not in the main work branch yet:**
-- `heat-faults`: board outlines, vias, missing layers, and no pass without a known temperature. Approved by the tester after six rejections, but not in `plan-b-design` yet: it changes the same line as the supply currents. A worker is combining them; then a look by the tester, the full tests and the push.
-- `part-figures`: the checked figures for seven boards. Rejected once, because datasheet currents leave out what a chip delivers to an LED or resistor. Corrected, in its recheck.
+**Being worked on:**
+- `supply-capacity`: the current a supply can carry wrongly counts the ground drop of other supplies. Robot's M2A read -3585 A.
+- `part-figures`: the checked figures for seven boards. Approved, held until that repair is in.
+- A study of common and major design mistakes.
 
 **Found and checked, not in the app yet:** sourced limits for copper, vias, USB, fuses, surge protectors and transistors.
 
 **No new score yet.** The last one: 0 of 16 caught by itself, 1 false alarm on 7 harmless boards. The backwards transistor isn't one of those 16.
 
-**For the owner to decide:**
-1. Confirm the rule that a board fails only when nothing is in doubt. Some overloads that used to fail now read "can't be decided", and so does the transistor check on owl-driver and buck-pi5.
-2. The laptop's health guard freezes jobs when memory runs out, but frozen jobs keep their memory. Proposal: end the newest job if memory stays short for a minute.
-3. The ±20% error range on temperatures has no data behind it in the project. Until there are measured boards, the app should say that it is an estimate.
+**Decided by the owner on December 24:**
+1. The app gives no pass or fail for a board. It lists what could be fixed and explains how severe each thing is.
+2. Every part must be known before anything is checked, also for checks that don't need the missing part.
+3. A finding that is strictly about JLCPCB isn't a fault, because another manufacturer may be able to make it.
+4. New strategy: learn the common and the major mistakes, and look for those.
+
+**Still open for the owner:**
+1. The laptop's health guard freezes jobs when memory runs out, but frozen jobs keep their memory. Proposal: end the newest job if memory stays short for a minute.
+2. The ±20% error range on temperatures has no data behind it in the project. Proposal: say that it is an estimate until there are measured boards.
 
 ## Stage 1: basic boards (power and heat). We are here
 
@@ -43,11 +48,13 @@ Written early, because weekly usage was at 99%. If nothing below has moved, usag
 - [x] Currents of chips with several supply pins: fail only on current that must flow, pass only if the most that could flow fits. Approved after seven rejections
 - [x] Copper heat in the right layer 
 - [ ] STM32H753 shows 148.6 °C at its hottest point: traced to one converter chip, U21, worked out at 1.74 W because every part is counted at its peak at once, at the converter's worst efficiency, with the coil's loss inside the chip. Check and fix each of these
-- [~] Heat vanishes when the board outline can't be read (edgy, pigarage): fixed, with the tester
-- [~] Blind vias are given copper between every layer, so they read too cold; a copper layer missing from the stackup stops the heat check
-- [~] Copper's resistance uses the hottest point of the whole board instead of its own layer
+- [x] Heat vanishes when the board outline can't be read (edgy, pigarage): fixed
+- [x] Blind vias are given copper between every layer, so they read too cold; a copper layer missing from the stackup stops the heat check
+- [x] Copper's resistance uses the hottest point of the whole board instead of its own layer
 - [ ] Heat of thin tracks is blurred by the grid (edgy may be 55 to 61 °C, not 47), and a track's heat sits at its midpoint (servo-hub may be 50, not 69)
-- [ ] A supply that couldn't be solved adds no heat, and the result doesn't say so; without a temperature, voltage drop assumes 45 °C and can still pass
+- [x] A supply that couldn't be solved adds no heat, and the result doesn't say so; without a temperature, voltage drop assumes 45 °C and can still pass
+- [~] The current a supply can carry counts the ground drop that other supplies cause (robot's M2A read -3585 A)
+- [ ] A voltage drop can pass although estimated currents share its copper
 - [ ] Cap each supply at what its source can deliver
 - [ ] "0.0 °C" passes on a supply that wasn't checked
 - [ ] Power entering through a resistor from an unnamed net counts too low
@@ -62,7 +69,20 @@ Written early, because weekly usage was at 99%. If nothing below has moved, usag
 - [~] The 9 proven lessons (first four done and pushed, five to go) become checks: transistor the right way round, fuse voltage, gate protection, surge protector voltage, 0.1 µF at motor drivers, regulator output capacitor, current per connector contact, sense tracks, short necks by physics
 - [ ] Remove false complaints: capacitors on reference inputs, short necks judged as long tracks
 
-### D. Prove it
+### D. Learn from common and major mistakes
+
+- [~] Study which mistakes are most common and which do the most damage, each with a source and a way to detect it
+- [ ] Check that list, then build the first ten as checks
+- [ ] Test each on a board that has the mistake and on good boards
+
+### E. Show findings, not a verdict
+
+- [ ] Replace pass and fail for a board with a list: what, where, how severe and why, how to fix it
+- [ ] Mark a problem that isn't proven as "possible", with what would confirm it
+- [ ] List what could not be checked
+- [ ] Show limits of one manufacturer (JLCPCB) apart, never as a fault
+
+### F. Prove it
 
 - [ ] Test the planted faults and their labels
 - [ ] Score again. Last score, not yet approved: 0 of 16 caught by itself, 15 of 16 when given the currents, 1 false alarm on 7 harmless boards
