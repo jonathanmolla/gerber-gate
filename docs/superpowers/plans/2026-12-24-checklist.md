@@ -4,22 +4,25 @@ Written December 24, 2026, 2:05 PM. The plan and its reasons are in [the trainin
 
 `[x]` done and pushed, `[~]` being worked on, `[ ]` not started. Something is ticked only after a tester approved it and the saver pushed it.
 
-## Where it stands (December 24, 7:20 PM)
+## Where it stands (December 24, 7:50 PM)
 
-Written early, because weekly usage was at 96%. If nothing below has moved, usage ran out: use the free reset, then say "continue".
+Written early, because weekly usage was at 98%. If nothing below has moved, usage ran out: use the free reset, then say "continue".
 
-**Pushed on `plan-b-design` (464 tests passed):** the current repair and copper heat in the right layer.
+**Finished today, approved and pushed on `plan-b-design` (510 tests passed):**
+- Supply currents: an overload fails only on current that must flow, and passes only on the most that could.
+- Copper heat goes into the layer that carries the current: servo-hub reads 70 °C instead of 147.
+- Four checks learned from good boards. By itself, the app now finds the protection transistor that pigarage's designer fitted backwards.
 
-**Backed up on their own branches, not approved:**
-- `heat-faults`: outlines inside footprints, vias, missing layers. Rejected once: without a temperature the app assumed 45 °C copper and passed a drop it shouldn't. A worker is fixing that.
-- `good-board-checks`: the first four checks from good boards. Rejected once for guessing the input side. Fixed on the laptop, being retested. It finds the backwards transistor on pigarage by itself.
+**Built, not approved yet:**
+- `heat-faults`: board outlines, vias, missing layers, and no pass without a known temperature. In its last recheck.
+- `part-figures`: the checked figures for seven boards. A worker is entering them.
 
-**Checked but not in the app yet:** 88 part figures for seven boards, sourced limits for copper, vias, USB, fuses, surge protectors and transistors.
+**Found and checked, not in the app yet:** sourced limits for copper, vias, USB, fuses, surge protectors and transistors.
 
-**No new score yet.** The last one: 0 of 16 caught by itself, 1 false alarm on 7 harmless boards.
+**No new score yet.** The last one: 0 of 16 caught by itself, 1 false alarm on 7 harmless boards. The backwards transistor isn't one of those 16.
 
 **For the owner to decide:**
-1. Confirm the rule that an overload fails only when nothing is in doubt. Some overloads that used to fail now read "can't be decided".
+1. Confirm the rule that a board fails only when nothing is in doubt. Some overloads that used to fail now read "can't be decided", and so does the transistor check on owl-driver and buck-pi5.
 2. The laptop's health guard freezes jobs when memory runs out, but frozen jobs keep their memory. Proposal: end the newest job if memory stays short for a minute.
 3. The ±20% error range on temperatures has no data behind it in the project. Until there are measured boards, the app should say that it is an estimate.
 
@@ -56,7 +59,7 @@ Written early, because weekly usage was at 96%. If nothing below has moved, usag
 - [x] Five test boards, the STM32H753 and others studied: 28 lessons written
 - [~] Lessons tested: 9 can become checks, 16 advice only, 3 dropped; two of the 9 still need a document
 - [ ] Chip makers' own boards: check licence and files, add the ones that meet the criteria
-- [~] The 9 proven lessons (first four built, with the tester) become checks: transistor the right way round, fuse voltage, gate protection, surge protector voltage, 0.1 µF at motor drivers, regulator output capacitor, current per connector contact, sense tracks, short necks by physics
+- [~] The 9 proven lessons (first four done and pushed, five to go) become checks: transistor the right way round, fuse voltage, gate protection, surge protector voltage, 0.1 µF at motor drivers, regulator output capacitor, current per connector contact, sense tracks, short necks by physics
 - [ ] Remove false complaints: capacitors on reference inputs, short necks judged as long tracks
 
 ### D. Prove it
