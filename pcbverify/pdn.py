@@ -29,6 +29,19 @@ def caps(f, net):
     return out
 
 
+def kind(f, ref):
+    """"bulk" for an electrolytic, polymer or tantalum capacitor and "ceramic" for a ceramic one, by footprint and value, or None if they do not say."""
+    text = f'{f.b.info[ref]["lib"]} {f.b.parts.get(ref, "")}'
+    if re.search(r"cp_|capae|c_?radial|elec|elko|elco|tant|polar|polymer|alum|eia-?\d{4}", text, re.I):
+        return "bulk"
+    return "ceramic" if re.search(r"(?<!\d)(0201|0402|0603|0805|1206|1210|1812|2220|1005|1608|2012|3216|3225)(?!\d)|mlcc|ceram|capc\d|c_disc|x[5-8][rst](?![a-z])|c0g|np0", text, re.I) else None
+
+
+def bulk(f, ref, v):
+    """Whether a capacitor of v farads counts as a large, slow one: by its kind, or by its size if that is unknown."""
+    return kind(f, ref) == "bulk" or not kind(f, ref) and v > 1e-4
+
+
 def _height(f, net):
     """Distance from the outer copper to the nearest ground plane, mm."""
     b = f.b
@@ -63,9 +76,9 @@ def rail(f, net, r, chips):
     for ref, v, p, _ in c:
         lib = f.b.info[ref]["lib"]
         left = 0.55 if v >= 1e-6 else 0.9 if v >= 1e-7 else 1.0      # class 2 ceramics lose capacitance under voltage and with age
-        bulk = bool(re.search(r"cp_|elec|tant|polar", lib, re.I)) or v > 1e-4
-        esr = 0.1 if bulk else 0.004 + 2e-9 / math.sqrt(v * 1e-6) * 0.5
-        l = (2e-9 if bulk else next((ESL[k] for k in ESL if k in lib), 0.5e-9)) + 2 * MU0 * h * 1e-3 / (2 * math.pi) * math.log(8 * max(h, 0.1) / 0.3 + 1.5) + 0.2e-9
+        big = bulk(f, ref, v)
+        esr = 0.1 if big else 0.004 + 2e-9 / math.sqrt(v * 1e-6) * 0.5
+        l = (2e-9 if big else next((ESL[k] for k in ESL if k in lib), 0.5e-9)) + 2 * MU0 * h * 1e-3 / (2 * math.pi) * math.log(8 * max(h, 0.1) / 0.3 + 1.5) + 0.2e-9
         l += loop(min((math.dist(p.at, q) for q in pins), default=0), h)
         y = y + 1 / (esr + w * l + 1 / (w * v * left))
     z = np.abs(1 / y)

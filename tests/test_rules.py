@@ -8,7 +8,7 @@ from pcbverify import highspeed, parts
 
 TEXT = Path(__file__).parent.parent.joinpath("references", "rules.md").read_text(encoding="utf-8")
 ROWS = [[c.strip() for c in l.strip().strip("|").split("|")] for l in TEXT.splitlines() if l.startswith("|")]
-MODULES = ("pdn", "auto", "supplies", "analyse", "highspeed", "layers", "checks", "copper", "network", "radio", "parts")
+MODULES = ("pdn", "auto", "supplies", "analyse", "highspeed", "layers", "checks", "copper", "network", "radio", "parts", "protect")
 PHYSICS = {"network.C0", "network.MU0", "network.SIGMA", "pdn.MU0", "highspeed.C0", "radio.C0"}
 
 
@@ -65,6 +65,21 @@ class Rules(unittest.TestCase):
                 self.assertIn("{:g}-{:g} kΩ".format(*d["limit"][2]), r[3], name)
             if "eff" in d:
                 self.assertIn("Efficiency {} for outputs of {} V or more".format(*d["eff"]), r[3], name)
+            for c in (d.get("cout") and d["cout"](100), d.get("vm")):
+                if c:
+                    self.assertIn(f"{c * 1e6:g} µF", r[3], name)
+            if "top" in d:
+                self.assertIn(f"at most {d['top'] * 1e6:g} µF", r[3], name)
+            if "esr" in d:
+                lo, hi = d["esr"]
+                self.assertIn(f"{lo:g} to {hi:g} Ω" if lo else f"at most {hi:g} Ω", r[3], name)
+            self.assertEqual(bool(d.get("ceramic")), "no electrolytic" in r[3], name)
+        for name, _, t in parts.FETS:
+            self.assertEqual(rows[name][1:3], [f"{t['type']}-channel", f"{t['vgs']} V"], name)
+            self.assertEqual(rows[name][3], {8: "S 1-3, G 4, D 5-8", 3: "G 1, S 2, D 3", 0: ""}[len(t.get("pads", {}))], name)
+            self.assertRegex(rows[name][4], r"\]\[", name)
+        for name, _, z in parts.ZENERS:
+            self.assertRegex(TEXT, rf"\| {name} \| {z['most']} V \| \[[^\]]+\]\[")
         for name, _, ma in parts.RATED:
             self.assertRegex(TEXT, rf"\| {name} \| {ma} mA[^|]*\| \[[^\]]+\]\[")
 
