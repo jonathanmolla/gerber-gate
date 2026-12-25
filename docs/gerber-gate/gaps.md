@@ -1,0 +1,45 @@
+# Gaps in kicad-happy, ranked
+
+Version 84dd153 (v3.0.3), unmodified, scripts only. Its written review with Claude was not tested and may catch some of the misses.
+
+On three finished boards it gave 228 errors and warnings: **5 real, 64 false, 156 harmless or arguable, 3 not settled** (`judged.md`). Of 12 mistakes put into two of the boards, it flagged 2, listed 3 only as information, and said nothing about 7.
+
+"How often" is my estimate from three boards and general experience, not a measurement. Size: small = one check changed, medium = several checks or a new one, large = a new check that also needs part data.
+
+| # | Gap | Type | What goes wrong | Proof | How often | Size |
+|---|---|---|---|---|---|---|
+| 1 | Backwards and swapped parts | missed | Says nothing when a diode, LED, zener, tantalum capacitor or protection transistor is backwards, or when a memory chip's data pins are swapped | 5 of 5 planted mistakes silent; also silent on a reversed supply diode in a small test (`mini.py`, `or_reversed`) | High: a common mistake that can destroy the board | Medium for polarity; large for chip pins |
+| 2 | Wrong supply voltage | missed | It finds the two resistors that set a regulator's output, but never says that the "5 V" supply will be 3.3 V | servo R4 changed from 1.37 k to 2.2 k: silent | Medium: any board with an adjustable regulator | Medium |
+| 3 | Capacitor checks accept the wrong capacitor | missed | Any capacitor near a chip counts as its supply capacitor. Parts with names like `C_A_5` are skipped without a word | Real fault on robot-motor: both motor drivers lack the 0.1 µF the datasheet asks for. Renaming servo's parts took the capacitor check from 1 chip to 0, with no message | High | Medium |
+| 4 | Slow signals treated as fast | false alarm | Plane gaps and missing ground vias are errors even on servo, LED, button and strap lines. A name containing "USB" or "ETH" is enough | 73 of the 228 findings (GP-001 and RP-001): 0 real, 12 false, 61 harmless | Very high: every board tested | Medium |
+| 5 | "Not fully routed" when it is | false alarm | Reports a finished supply net as broken into pieces, as an error | 3 of 3 such errors false on 2 of 3 boards; KiCad finds 0 unconnected | High where supplies use copper areas | Small, if KiCad's own check decides |
+| 6 | Pull-ups not seen | false alarm | Calls I2C "non-functional" when the pull-ups sit behind a small resistor, or may be on the other board | 15 false on STM32H753; repeated with 0 Ω, 33 Ω and a connector (`mini.py`, `i2c_*`) | High for sensor boards | Small |
+| 7 | Missing pull-up not reported | missed | If the line also reaches a processor, it assumes the processor supplies the pull-up. It also does not know the pin name `FAULT_N` | robot R9 removed: silent. It speaks up only with the pin renamed and the processor disconnected | Medium. Should say "possible", since firmware can supply the pull-up | Small |
+| 8 | Missing or wrong helper parts only whispered | missed | A missing bootstrap capacitor (the regulator will not work properly) or a 300 pF crystal capacitor appears only as information | servo C2, robot C8, robot C21 | Medium | Medium |
+| 9 | Charge-pump pins called unpowered | false alarm | An error for each pin that is meant to have only a capacitor | 6 of 6 false on robot-motor (DRV8874 datasheet) | Medium: motor drivers and similar | Small |
+| 10 | Edge connectors | false alarm | USB, RJ45 and plug connectors are errors for hanging over the edge. Fiducials and logos are flagged too | 9 false on 2 boards | High | Small |
+| 11 | Paperwork shown as errors | false alarm | No part numbers, datasheets or fiducials is an "error", although the board may be fine. A folder called `05-datasheets` is not found | 7 findings on 3 boards; folder case repeated | Very high | Small |
+| 12 | Protection parts misread | false alarm | Common SMAJ surge parts are not recognised. Button protection is blamed on a distant connector | SMAJ part beside a connector: error stays; a PESD part clears it. 4 false on STM32H753 | Medium | Small |
+| 13 | Bare solder mask areas | missed | A mask-free area over parts is not reported, and KiCad does not warn of solder bridges either | servo with a bare bottom side: nothing new (`boards.py`) | Low | Medium |
+| 14 | Clock blamed on its own connector | false alarm | Warns that a clock passes near the connector it is meant to reach | 2 on STM32H753 | Medium: any debug header | Small |
+| 15 | Wrong switching speed | false alarm | Assumes 500 kHz when it does not know the regulator | 2 of 3 wrong: really 1.1 and 2.2 MHz | High, but little harm | Small |
+| 16 | Paste check counts vias | false alarm | Says solder paste is missing, because vias and through-hole pads are counted | servo Gerbers: two warnings (35% and 15%); robot had none. Reports from users agree; I did not check each servo pad | Medium | Small |
+| 17 | Level shifter direction | wrong detail | Calls the two-way TXS0108E one-way | repeated; information only | Low | Small |
+
+## Recommended first five
+
+1. **Backwards parts (1)**, starting with polarity. Chip pin swaps come later, because they need datasheet data.
+2. **Wrong supply voltage (2).**
+3. **Supply capacitors (3).** It already missed a real fault on a real board.
+4. **Slow signals treated as fast (4).** The biggest cut in noise: about a third of all findings.
+5. **"Not fully routed" (5).** Small, and a false error like this costs trust.
+
+Three find more real faults and two cut noise. Gap 6 is the next best: small, and 15 false alarms on one board.
+
+## Not repeated, or not tested
+
+- **Did not happen in my test:** diode-fed supplies (#77, false error), ULN2003 inputs (#76), USB-B taken for USB-C and a chip taken for protection (#61), ground named `<GND>` (#72), net ties (#50). My tests are simple, so other layouts may still fail.
+- **Partly:** 3.3 V into a 5 V 74HC04 is flagged (#76), and the warning is deserved, because that chip needs about 3.5 V. The reason it gives was not checked. A 74HCT04 is rightly left alone.
+- **CAN termination by jumper (#78):** still not recognised, but now only information.
+- **Not tested:** ground fill threshold (#80), the capacitor-to-via check (#72), and 1T45 level shifters (#76).
+- **Skipped as rare for hobbyists:** bus entries on crossing wires (#87), LTspice on Windows (#71).

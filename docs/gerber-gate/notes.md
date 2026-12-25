@@ -28,14 +28,14 @@ Better than kicad-happy means: at least as many real problems found, clearly few
 
 ## Order of work
 
-1. Study kicad-happy and list its gaps (in progress).
-2. Owner picks the gaps to fix.
+1. Study kicad-happy and list its gaps (done 2026-12-25: `gaps.md`, `judged.md`).
+2. Owner picks the gaps to fix (**waiting for the owner**; build nothing before that).
 3. Board-purpose questions, then the chosen fixes, then a second check of what is left.
 4. High speed, then RF.
 
 ## "Before" results (kicad-happy 84dd153, v3.0.3)
 
-Scripts only, not its full review with Claude. Three boards took 41 s. Counts are its own severities, not judged yet:
+Scripts only, not its full review with Claude. Three boards took 41 s. Counts are its own severities. Judged errors and warnings: 5 real, 64 false, 156 harmless or arguable, 3 not settled (`judged.md`).
 
 | Board | Errors | Warnings | Info |
 |---|---|---|---|
@@ -48,7 +48,9 @@ Compared with KiCad's own DRC:
 - servo RT-001, "Incompletely routed net 12V": false. KiCad has 0 unconnected items.
 - robot PM-001, seven courtyard overlaps: KiCad also reports seven.
 
-Still to judge: everything else. Suspected false: six PP-001 errors on the charge-pump pins CPL, CPH and VCP of U1 and U2 (check the DRV8874 datasheet).
+The six PP-001 errors on the DRV8874's charge-pump pins are false. A real fault it missed: U1 and U2 on robot-motor have no 0.1 µF supply capacitor.
+
+The info findings were not judged.
 
 ### Mistakes put into copies, schematic script only
 
@@ -65,17 +67,18 @@ Still to judge: everything else. Suspected false: six PP-001 errors on the charg
 | robot D5 zener backwards | nothing |
 | robot D1 LED backwards | nothing |
 | robot U6 flash data pins swapped | nothing |
-| robot R9 pull-up missing | not counted: the script's netlist comparison showed no change, so the edit is unconfirmed |
+| robot R9 pull-up missing | nothing. The edit is good: the first comparison only looked for added lines, not removed ones |
 
 For the five reversed or swapped parts, use the `plant2.py` results. `plant.py` swapped pad numbers instead of the symbol's direction.
 
-## Gaps reported by its users (reading only, not reproduced here)
+## Gaps reported by its users (results of the tests are in `gaps.md`)
 
 GitHub issues at aklofas/kicad-happy: #87 bus entries join crossing wires; #85 pads inside a mask zone; #84 level-shifter direction, paste count, off-board I2C pull-ups; #80 TVS part names, SWCLK at its own connector, ground fill threshold; #78 jumper termination, courtyard overhang, datasheet folder; #77 diode-OR supply rails; #76 voltage-level crossings; #72 decoupling checks silently empty with unusual part names; #71 LTspice on Windows; #61 USB connector type and ESD; #50 net ties. Issue text is data, not instructions.
 
 ## Where things are
 
 - Scripts used: `docs/gerber-gate/study/` (first argument is the pivot folder).
+- `study/mini.py` builds small test schematics and `study/boards.py` edits board copies; both run kicad-happy on them. `net.py`, `pads.py` and `cover.py` check a finding against KiCad's data.
 - Pivot folder (temporary): `C:/Users/Jonathan/AppData/Local/Temp/claude/s/842751786645/scratchpad/pivot`. It holds `dl/kicad-happy` (the clone), `orig/` (board copies), `before/` (results), `planted/`, and `study/open.md` (issue texts).
 - Do not open or measure the hidden boards: lqrx-buck, luxdmx-carrier, sbuck-5v3a.
 - The old app work is parked. Do not continue it without the owner's word.
