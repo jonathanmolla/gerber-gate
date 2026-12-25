@@ -56,11 +56,25 @@ With this few cases, one extra catch is a hint and not proof. Reports give count
 
 ## Efficiency rules
 
-- At most two agents, on separate files. Anthropic reports agents using about 4 times the tokens of a chat and multi-agent systems about 15 times, and calls most coding a poor fit for many agents.
-- Small app fixes are done directly, without a new agent.
+- At most two agents on code, on separate files, plus one that only reads (see below). Anthropic reports agents using about 4 times the tokens of a chat and multi-agent systems about 15 times, and calls most coding a poor fit for many agents.
 - One list of known problems with a pass or fail each, one problem at a time, saved to Git after each.
-- An independent tester only for labels and scores.
 - Ranking model: not before the simple fixes stop helping. About 36 cases are too few to train a model and test it fairly.
+
+## Who does what
+
+The owner decided this on December 24, 2026. The owner talks to the orchestrator, and the orchestrator directs the agents.
+
+| Role | Does | Never does |
+|---|---|---|
+| Orchestrator (the main session) | Turns what the owner wants into jobs, gives each job to an agent, decides what comes next, reports to the owner | The work, the testing or the saving |
+| Worker agent | Does one job: an app change, test first, or a search for part numbers and datasheet limits | Approves its own work |
+| Tester agent | Tries to prove the work wrong: against the datasheet, on real boards, with new tests | Tests work that it did itself, repairs it |
+| Saver agent | Runs the full tests, commits and pushes what the tester approved, updates the project log | Saves work that is not approved or whose tests fail, changes the work |
+
+- Work goes from worker to tester to saver. If the tester finds a fault, the work goes back to the worker with the tester's report.
+- While one job is being tested, the worker starts the next, on other files.
+- At most two agents that run the app, its tests or KiCad at once. A third agent may run beside them if it only reads: datasheets, figures, lessons (owner, December 24). The laptop health guard can pause them all, and if memory runs short again the third one waits.
+- Any change to this needs a reason and the owner's yes.
 
 ## Part information is required for a power verdict
 
@@ -83,6 +97,28 @@ The owner decided this on December 24, 2026. It replaces the narrower rule above
 - **Not asked for:** sockets, switches, jumpers, test points, net ties, fiducials and heat sinks. No figure of theirs is used yet. The current that leaves through a socket is asked for separately.
 - **Built:** December 24, in `parts.needed()` and `analyse.run()`. The scoring in `bench/` calls the power checks directly, so its scores don't include this rule yet.
 
+## Learn from good boards first
+
+The owner asked for this on December 24, 2026: planted faults test what the app can do, but it must first learn how high-quality boards are laid out, what belongs where and why, what shows that something is going wrong, and how to improve it. Every stage (basic, high speed, radio) starts with this study.
+
+For each good board:
+
+1. **What is where.** Where power comes in, converters, their coils and capacitors, the parts that draw most, connectors, sensitive parts, ground, layers.
+2. **Why it is there.** The reason from the chip maker's layout guide, an application note, a standard or physics, with document and page. Where the board does something else than the guide, find out why.
+3. **Measured, not described.** Distances, loop areas, copper width and vias per ampere, distance from each supply pin to its capacitor, unbroken ground under the parts that need it.
+4. **What shows that it goes wrong.** For each lesson: what happens without it, the first thing that can be measured in the board file, and from what value it matters.
+5. **What improves it.** The smallest change that cures it, for the app's advice.
+6. **What the app says today.** Does it see this, miss it, or complain about something that is right?
+
+From lesson to check:
+
+- What good boards have in common is a hint, not a limit. A lesson becomes a check only with a published source or physics behind it, in `references/rules.md`.
+- It must hold on boards that were not used to find it. The 3 hidden boards are never studied.
+- Then a fault that breaks exactly this lesson is planted, to see whether the app catches it and leaves the good board alone.
+- The lessons are kept in `references/good-boards.md`, because the app and later sessions know only what is written down.
+
+Good boards means makers' own evaluation and reference boards, and finished open designs that were built and used. Popularity alone doesn't count.
+
 ## Healthy boards
 
 Real, finished boards that we keep as they are, listed in `bench/healthy.toml`. Every failure on one must be explained, and every pass must rest on known figures. They are not planted in, not hidden, and not part of the sealed scoring list.
@@ -96,10 +132,11 @@ A board that meets these criteria is added without asking the owner, who is told
 What it showed:
 
 - **A pass that nothing supported, fixed:** heating in ground passed although it was worked out from placeholder currents. Now it passes only if every current that returns through ground is known.
-- **Then decided with real figures:** 20 kinds of part on this board got their currents from datasheets, each with its page in `references/rules.md`. With all of them at their highest at once, ground tracks warm by 0.2 °C and ground vias by 3.9 °C, against a limit of 20 °C. Both pass.
-- **Open to question:** all parts at their highest at once ask for 3.2 A at the debug USB port, more than USB-C delivers at 5 V (3 A). So the 62 warnings about heating in its supply copper are an upper limit, not a finding. Next, cap each supply at what its source can deliver.
+- **Then decided with real figures:** 20 kinds of part on this board got their currents from datasheets, each with its page in `references/rules.md`. With all of them at their highest at once, ground tracks warm by 0.3 °C and ground vias by 4.0 °C, against a limit of 20 °C. Both pass.
+- **Open to question:** all parts at their highest at once ask for 3.5 A at the debug USB port, more than USB-C delivers at 5 V (3 A). So the 68 warnings about heating in its supply copper are an upper limit, not a finding. Next, cap each supply at what its source can deliver.
 - **Two more faults in the app, fixed:** it demanded a capacitor at the STM32's battery pin, which ST only recommends, and it lost the voltage of a supply behind a measuring resistor.
-- **Worth asking the designer:** the resistor that sets the limit of the USB switch U13 (R82, 12.1 kΩ, about 0.56 A) is outside the 1.94 to 6.8 kΩ in its datasheet.
+- **Found by an independent check of the figures, fixed:** supply pins of one chip that share a net were not added, so an STM32 with VDD and VBAT together counted as 0.087 mA instead of 620. All 427 tests had passed. Also too low: the limit of a USB switch (typical taken for the most), a connector's rating (one contact instead of all), and four chips.
+- **Worth asking the designer:** the resistor that sets the limit of the USB switch U13 (R82, 12.1 kΩ, typically 0.56 A) is outside the 1.94 to 6.8 kΩ in its datasheet.
 - **Still wrong:** a 3 V coin cell holder that isn't fitted is treated as a 4.2 V lithium cell, because the net is called VBAT.
 
 ## No guesswork
@@ -107,6 +144,13 @@ What it showed:
 A figure in a verdict comes from the board file, a datasheet, the user, or physics with a source. If one is missing, we look for it in outside sources until there is an answer (owner, December 24; the order of sources is in `CLAUDE.md`). Only for a user's own board, where the app can't search, is the answer "can't be decided" and what is needed.
 
 "99.999% correct" can't be shown by testing: with no error at all, it would take about 300,000 independent cases to claim one error in 100,000 with 95% confidence. So we hold to something we can show: no wrong pass or fail in any case we have, the number of cases next to every score, and a stated uncertainty on every number.
+
+When a supply is judged against its limit (decided by the orchestrator on December 24 after seven test rounds, for the owner to confirm):
+
+- **Fail** only if the current that must flow is already over the limit and nothing about the circuit is in doubt.
+- **Pass** only if the most that could flow is within it, all from known or typical figures.
+- **Everything else** is "can't be decided", with both figures. A doubt is another way in for power, a regulator that isn't shown to be fed, an unknown module on the supply, or a pin whose role isn't certain.
+- **The price:** some overloads that the app used to fail now read "can't be decided", such as eez with 100 mA typed on every part.
 
 Figures the app still fills in by itself, to be replaced one at a time:
 

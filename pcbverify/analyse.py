@@ -48,7 +48,7 @@ def power(f, ambient=25.0, workers=None):
     s["left"].update({r["net"]: f"only the {MOST_RAILS} supplies with the most current are solved, and those whose current is known" for r in s["rail"][MOST_RAILS:] if not known(r)})
     s["rail"] = [r for r in s["rail"] if r["net"] not in s["left"]]
     for r in s["rail"]:
-        f.rails[r["net"]]["solved"] = sum(l["amps"] for l in r["load"])
+        f.rails[r["net"]]["solved"] = identity.once(r["load"])[0]
     there = {r["net"] for r in s["rail"]}
     s["cold"] = [n for n, r in f.rails.items() if n not in there and "sits on the pad" not in s["left"].get(n, "") and any(l["amps"] >= 0.001 for l in r["loads"].values()) and not unpowered(f, n)]
     out, maps = verify_physics(b, s, workers=workers)

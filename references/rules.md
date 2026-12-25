@@ -28,6 +28,11 @@ Checked on 2026-12-22. `tests/test_rules.py` fails when a limit in the code is m
 | `supplies.CLUES` | `{'output': 3.0, 'name': 2.0, 'driver': 2.0, 'power out': 1.5, 'volts': 1.5, 'pins': 1.0, 'caps': 1.0, 'fed': 1.0, 'feeds': 1.0, 'connector': 1.0, 'copper': 0.5, 'signal': -1.0}` | Internal | Our choice: points for each sign that a net is a supply. They decide what is looked at, and never fail a board | Supply pins of two chips (1) and a capacitor to ground (1): 2, a supply |
 | `supplies.ENOUGH` | `2.0` | Internal | Our choice: only a clear name or the output of a regulator is enough alone | A capacitor alone (1) is a filter |
 | `supplies.SURE` | `4.0` | Internal | Our choice: from here the app says "sure" instead of "likely" | Output of a regulator (3) with capacitors (1) |
+| `parts.WEAKER` | `0.863` | Formula | 0.95 / 1.10 = 4.75 V / 5.50 V, rounded down: a supply under this share of another one's voltage, both nominal and known, stays below it even if it is 10% high and the other 5% low, so it is no second way into it. A diode between them only makes it harder | USB 2.0 allowed 5 V ± 5%, 4.75 to 5.25 V at a high-powered port ([USB 2.0][usb20] 7.2.2, p. 175). The change for USB-C made it 5 V -5% +10%, 4.75 to 5.50 V ([USB 3.1 change notice][usb-vbus] p. 1-2). Other supplies are taken to be no worse |
+| `parts.OPEN_FEED` | `10.0` | Estimate | Our choice: a smaller resistor beside a port may join it to another supply, so the limit of its switch is not used as a limit, and a regulator behind which it sits does not fail | 5 V over 10 Ω is 0.5 A, as much as a USB port takes |
+| `parts.BYPASS` | `5.0` | Published | mm between a motor driver's supply pin and its small capacitor. [TI SLVA959B][slva959] p. 20: less than 0.5 cm, on the same side, with no via between. Measured from pad centre to pad centre. It is advice, so distance alone never fails | 100 nF at 2 mm passes, at 9 mm it asks you to look |
+| `parts.DERATED` | `0.5` | Published | The share of its value that a ceramic capacitor may have left under voltage and heat: [TPS7A20 datasheet][tps7a20] p. 27 says to expect a loss of up to 50% as a rule of thumb. Used only where a regulator's datasheet states what must be left | 4.7 µF may have 2.35 µF left, enough for 2.2 µF |
+| `protect.USB_MOST` | `5.5` | Published | V, the most on VBUS without a chip that asks for more: 5 V +10% ([USB 3.1 change notice][usb-vbus] p. 1-2) | A 12 V gate behind a USB port passes |
 | `supplies.SENSE` | `0.5` | Estimate | Our choice: a larger resistor is not taken for a part that measures or joins a supply | At 1 A, 0.5 Ω already loses 0.5 V |
 | `supplies.LEAST_COIL` | `1e-07` | Estimate | Our choice: coils of converters are larger than this, coils of radio matching smaller | 0.47 µH in a 2 MHz converter, 10 nH at an antenna |
 | `analyse.MOST_RAILS` | `16` | Internal | Our choice, to keep a run short. Supplies beyond it are solved too if their current is known; the others are listed as not judged | |
@@ -183,45 +188,71 @@ All of these only ask you to look.
 | ESP32-C6 | 3.0-3.6 V | 354 mA peak | Supply of 500 mA or more | [datasheet][c6] p. 55, 67 |
 | ESP32-C3 | 3.0-3.6 V | 335 mA peak | | [datasheet][c3] p. 57 |
 | ESP32 | 2.3-3.6 V | 500 mA, the supply it asks for | Supply of 500 mA or more | [datasheet][esp32] p. 19, 51 |
-| STM32F405/407 | 1.8-3.6 V | at most 240 mA | | [datasheet][f405] p. 83 |
-| STM32F103 | 2.0-3.6 V | at most 150 mA | | [datasheet][f103] p. 37 |
-| STM32G071 | 1.7-3.6 V | at most 100 mA | | [datasheet][g071] p. 55-56 |
-| STM32H743 | 1.62-3.6 V | at most 620 mA | | [datasheet][h743] p. 104-105 |
-| STM32H753 | 1.62-3.6 V | at most 620 mA in all, 100 mA into VDDA, VDD33USB or VDD50USB; VBAT 0.087 mA | VREF+ 4 mA: the most its own reference buffer, made to feed that pin, can deliver | [datasheet][h753] p. 104, 114, 174 |
+| STM32F405/407 | 1.8-3.6 V | at most 240 mA; VREF+ 1.98 mA, worked out; VBAT 0.011 mA | VREF+: 3 ADCs x 0.5 mA + 2 DACs x 0.24 mA. The 240 mA covers VDD and VDDA, and VREF+ and VBAT come on top. The sheet has no limit for VDDA alone, so there the whole 240 mA counts | [datasheet][f405] Rev 12 p. 81, 93, 136, 142 |
+| STM32F103x8/B | 2.0-3.6 V | at most 150 mA; VREF+ 0.44 mA, worked out; VBAT 0.0022 mA | VREF+: 2 ADCs x 0.22 mA. The 150 mA covers VDD and VDDA, with no limit for VDDA alone, so there the whole counts. VREF+ and VBAT come on top | [datasheet][f103] p. 37, 44, 74 |
+| STM32F103 | 2.0-3.6 V | at most 150 mA | Other sizes have more ADCs and their own sheets, so VREF+ and VBAT have no figure here | [datasheet][f103] p. 37 |
+| STM32G071 | 1.7-3.6 V | at most 100 mA; VBAT 0.00225 mA typical | VDD and VDDA are one pin, and the 100 mA covers only that. VBAT and VREF+ come on top. VREF+ 4 mA: the most its own reference buffer can deliver | [datasheet][g071] p. 55-56, 65, 98 |
+| STM32H743 | 1.62-3.6 V | at most 620 mA in all, 100 mA into VDDA, VDD33USB or VDD50USB; VBAT 0.087 mA | The 620 mA covers VDD, VDDA and VDD33USB (note 1 of Table 12). VDD50USB, VREF+ and VBAT come on top. VREF+ 4 mA, as for the STM32H753 | [datasheet][h743] Rev 11 p. 104, 114, 174 |
+| STM32H753 | 1.62-3.6 V | at most 620 mA in all, 100 mA into VDDA, VDD33USB or VDD50USB; VBAT 0.087 mA | The 620 mA covers VDD, VDDA and VDD33USB (note 1 of Table 11). VDD50USB, VREF+ and VBAT come on top. VREF+ 4 mA: the most its own reference buffer, made to feed that pin, can deliver | [datasheet][h753] p. 104, 114, 174 |
 | LAN8742A | 3.0-3.6 V | 139 mA typical, with the transformer; the maker gives no maximum | The highest row of all modes, counted on each of its supplies | [datasheet][lan8742] p. 103-105 |
-| FT4232H | 3.0-3.6 V | VREGIN 150 mA, VPHY and VPLL 60 mA | 150 mA is the most its regulator gives; the core typically takes 70 mA | [datasheet][ft4232] v2.6 p. 25-26 |
-| TXU0304 | 1.08-5.5 V | at most 68 mA per supply, worked out | 4 channels x (16 + 15 pF) x 5.5 V x 100 MHz, its fastest rate of 200 Mbit/s with a 15 pF load | [datasheet][txu0304] p. 1, 16 |
+| FT4232H | 3.0-3.6 V | VREGIN 150 mA, VPHY and VPLL 60 mA, VCCIO 53 mA worked out | 150 mA is the most its regulator gives; the core typically takes 70 mA. VCCIO: 32 pins x 15 pF x 3.63 V x 30 MHz, its fastest rate. A steady load on an output is not in it | [datasheet][ft4232] v2.6 p. 25-26 |
+| TXU0304 | 1.08-5.5 V | at most 68 mA per supply, worked out | 4 channels x (16 + 15 pF) x 5.5 V x 100 MHz, its fastest rate of 200 Mbit/s with a 15 pF load. The 16 pF is typical. A steady load on an output is not in it | [datasheet][txu0304] p. 1, 16 |
 | TCAN3414 | 3.0-3.6 V | 60 mA peak, driving a 50 Ω bus | A shorted bus takes 130 mA | [datasheet][tcan3414] p. 4-5 |
 | FUSB303B | 2.85-5.5 V | VDD 0.727 mA, VBUS_DET 0.304 mA, both worked out | 15 µA + 2 x 356 µA from the CC pins; 22 V / 72.4 kΩ | [datasheet][fusb303b] p. 7-9 |
-| AP22615 | 3.0-5.5 V | limit = 6800 V / RLIM | RLIM 1.94-6.8 kΩ | [datasheet][ap22615] p. 3-5 |
+| AP22615 | 3.0-5.5 V | limit = 6800 V / RLIM, typical | RLIM 1.94-6.8 kΩ. The most it lets through is counted 25% higher, and at least 250 mA: at 1.94 kΩ the sheet gives 4.2 A at most, and at 6.8 kΩ it gives 0.75 A at least for 1 A typical, but no maximum | [datasheet][ap22615] p. 1, 3-5 |
 | IS25LP01GJ | 2.7-3.6 V | 72 mA peak, chip erase | | [datasheet][is25lp01gj] p. 169-170 |
 | 93LC66B | 2.5-5.5 V | 2 mA peak, writing | | [datasheet][93lc66] p. 1, 3 |
 | AT24CS01 | 1.7-5.5 V | 3 mA peak, writing | | [datasheet][at24cs01] p. 5 |
-| INA187 | 2.7-12 V | 0.65 mA, and 0.028 mA into each input | For inputs above 2.5 V | [datasheet][ina187] p. 3-5 |
+| INA187 | 2.7-12 V | 1.2 mA, and 0.028 mA into each input | 1.2 mA is with its inputs at -2 V; 0.65 mA at 2.5 V | [datasheet][ina187] p. 3-5 |
 | INA228 | 2.7-5.5 V | 1.1 mA, and 0.107 mA into VBUS, worked out | 85 V / 0.8 MΩ | [datasheet][ina228] p. 5-6 |
-| TS3A4751 | 1.65-3.6 V | 0.0005 mA (0.5 µA) | | [datasheet][ts3a4751] p. 5-6 |
-| 74LVC06A | 1.65-5.5 V | 0.04 mA (40 µA) | Read in the automotive version's sheet | [datasheet][lvc06] p. 5-6 |
+| TS3A4751 | 1.65-3.6 V | 0.00075 mA (0.75 µA) | | [datasheet][ts3a4751] p. 7 |
+| 74LVC06A | 1.65-5.5 V | at most 54 mA, worked out | 6 inputs x 5 mA when held 0.6 V below the supply, plus 6 x 7.2 pF x 5.5 V x 100 MHz. The 7.2 pF is the typical figure of the 3.3 V row, used at 5.5 V. At rest 40 µA. Read in the automotive version's sheet | [datasheet][lvc06] p. 5-6 |
 | IIS2MDC | 1.71-3.6 V | 1.13 mA typical | | [datasheet][iis2mdc] p. 10 |
 | LSM6DSO32 | 1.71-3.6 V | 0.55 mA typical | | [datasheet][lsm6dso32] p. 28 |
 | LPS25HB | 1.7-3.6 V | 0.625 mA typical, worked out | 25 µA at 1 reading a second x 25, its fastest | [datasheet][lps25hb] p. 10 |
 | VEML7700 | 2.5-3.6 V | 0.045 mA typical | | [datasheet][veml7700] p. 2 |
 | TMP108 | 1.4-3.6 V | 0.082 mA typical | At the fastest bus clock | [datasheet][tmp108] p. 4 |
-| TPS62A06 | 2.5-5.5 V | set by its load | Efficiency 0.83 for outputs of 1.8 V or more: the lowest point from 1 mA to 6 A at 1.8 V out, for 2.5 to 5 V in. The loss hardly grows with the output voltage, so a higher one does better. Lower outputs reach 67%, and the A version is worse at a light load, so neither uses it | [datasheet][tps62a06] p. 4, 12 |
+| TPS62A06 | 2.5-5.5 V | set by its load | Efficiency 0.83 for outputs of 1.8 V or more: the lowest point from 1 mA to 6 A at 1.8 V out, for 2.5 to 5 V in. At 3.3 V out the current passes the 15 mΩ switch longer and the 10 mΩ one shorter, so that loss grows by less than 1.5 times while the output power grows 1.8 times. Lower outputs reach 67%, and the A version is worse at a light load, so neither uses it | [datasheet][tps62a06] p. 4, 12 |
 | RP2040 | 1.62-3.63 V | not given | | [datasheet][rp2040] p. 599 |
 | ATmega328P | up to 5.5 V | at most 200 mA | | [datasheet][m328] p. 2 |
 | MCP73833/4 | 3.75-6 V | 1000 V / R | R 1-20 kΩ, input 1 µF, output 1 µF up to 250 mA, 4.7 µF above | [datasheet][mcp73833] p. 4, 11, 17 |
 | MCP73831/2 | 3.75-6 V | 1000 V / R | R 2-67 kΩ, 4.7 µF on both sides | [datasheet][mcp73831] p. 3, 11, 15 |
-| TPS7A20 | 1.6-6 V | 300 mA out | 0.145 V dropout, 1 µF on both sides | [datasheet][tps7a20] |
-| LM1117 | up to 15 V | 800 mA out | 1.2 V dropout, 10 µF at the output | [datasheet][lm1117] |
-| AP2112 | 2.5-6 V | 600 mA out | 0.4 V dropout, 1 µF on both sides | [datasheet][ap2112] |
+| TPS7A20 | 1.6-6 V | 300 mA out | 0.145 V dropout, 1 µF on both sides; at the output at most 200 µF and at most 0.1 Ω in series | [datasheet][tps7a20] p. 5 |
+| LM1117 | up to 15 V | 800 mA out | 1.2 V dropout, 10 µF at the output, tantalum, with 0.3 to 22 Ω in series, which ceramic capacitors do not have | [datasheet][lm1117] p. 15 |
+| AP2112 | 2.5-6 V | 600 mA out | 0.4 V dropout, 1 µF on both sides: its example circuit and "Stable with 1.0 µF", no minimum, so it only asks you to look | [datasheet][ap2112] |
+| XC6206 | 1.8-6 V | not used | 1 µF at the output, from the example circuit ([sheet of the XC6206P332MR][xc6206p], p. 2), so it only asks you to look | [Torex datasheet][xc6206] p. 4 |
+| NCP718 | 2.5-24 V | not used | 1 µF or more at the output, needed for stability | [datasheet][ncp718] p. 2, 3, 6 |
+| TLV1117LV | 2-5.5 V | not used | 1 µF at the output, required for stability, ceramic; p. 14: no electrolytic one | [datasheet][tlv1117lv] p. 4, 13, 14 |
+| TPS7B69 | 4-40 V | not used | 2.2 µF at the output, counted as what is left under voltage; at most 100 µF and at most 2 Ω in series | [datasheet][tps7b69] p. 4, 10 |
+| DRV8874 | 4.5-37 V | not used | 0.1 µF, ceramic, from VM to ground, besides the large one | [datasheet][drv8874] p. 4, 10 |
 
 Example: a MCP73833 with 12.7 kΩ charges at 1000 / 12.7 = 79 mA.
 
-- **What a connector can pass at most.** A connector's real current depends on what is plugged in. If the switch before it has a current limit, that limit counts, and otherwise the rating of its contacts. A layout that carries it is safe.
+- **The least and the most a supply gives.** The most adds up every figure, each chip once; a pass needs the most within the limit. The least adds up only known currents of parts whose supplies all lie behind this one, and nothing if there is a second way in: another regulator, battery or power output, a connector whose current is not typed in, or a chip or module that is not in the library and has no current typed in, on the supply itself or behind a part in series (also a relay, an open jumper or less than 10 Ω). A connector on the very net that a regulator makes is taken for an outlet unless its name, pin or net says that it is an input, and a failure then names it. A supply under 0.863 of the voltage (`parts.WEAKER`) behind a diode or another part in series is none, nor is a test point, a pin whose whole name is that of a sense, feedback, enable or power-good pin, or a net with nothing but one chip, its capacitors, resistors to ground and test points. In doubt it is one. A resistor of 10 Ω or more to another net brings in at most the voltage difference over it, with the highest voltage on the board where that net's is unknown; it counts only if taking it off brings the least within the limit. Nothing is sure either behind a regulator whose own input does not lead back to a connector, battery or power output, such as one behind an open jumper. Through a converter it is scaled by the voltages, if both are known, without the loss. A load fails a regulator only if the least is over its limit. Between the two it is open.
+- **What a connector can pass at most.** A connector's real current depends on what is plugged in. If a switch with a current limit makes that supply, the limit counts, plus the highest supply voltage over each resistor from there to anything but ground. Capacitors, clamp diodes and resistors to ground, test points and pins that take current by the datasheet add nothing. Any other part might feed it too: then the larger of the limit and 500 mA is only an estimate, and nothing passes on it. Without a switch it is the rating of its contacts, times the number of contacts on that supply. A layout that carries it is safe.
 
 | Connector | Limit | Source |
 |---|---|---|
-| JST SH | 1000 mA per contact, AWG 28 | [JST SH][jst-sh] p. 1 |
+| JST SH | 1000 mA per contact, with AWG 28 wire | [JST SH][jst-sh] p. 1 |
+
+| Transistor | Kind | Gate to source, at most | Pads known | Source |
+|---|---|---|---|---|
+| AO4407A | P-channel | 25 V | S 1-3, G 4, D 5-8 | [datasheet][ao4407a] p. 1 |
+| AO4407C | P-channel | 25 V | S 1-3, G 4, D 5-8 | Datasheet Rev 1.0, linked on [this page][ao4407c], p. 1 |
+| AO3400A | N-channel | 12 V | G 1, S 2, D 3 | [datasheet][ao3400a] p. 1 |
+| AO3401A | P-channel | 12 V | G 1, S 2, D 3 | [datasheet][ao3401a] p. 1 |
+| AGM60P85AP | P-channel | 20 V | | Datasheet VER2.65, linked on [this page][agm60p85ap], Table 1, p. 1 |
+| DMP4015SK3 | P-channel | 25 V | | [datasheet][dmp4015] p. 1-2 |
+
+| Zener diode | Highest voltage | Source |
+|---|---|---|
+| BZX84C12 | 12.7 V | [datasheet][bzx84] p. 2 |
+| BZT585B13T | 13.26 V | [datasheet][bzt585] p. 2 |
+| MM1Z12 | 12.7 V | [datasheet][mm1z] p. 2 |
+
+- **Transistor against a reversed supply.** Published: [TI SLVA139][slva139] p. 2: its body diode points the way the current normally flows. P-channel in the supply: drain at the input. N-channel in the ground wire: drain at the connector. It passes or fails only if one side reaches a recognised input (a jack, USB, battery or power connector, or a connector on a net named as an input) and nothing on the other side, up to the first converter or regulator, could bring power in: no connector of any kind, battery, test point, hole, pad or jumper, fitted or not. A name can make a side a possible input, but never rules one out. It fails only if the pad numbers are in the table, and nothing in series may already block. A link around the transistor, or a diode that conducts the wrong way, means that it does not protect. A gate that a chip, transistor or connector drives makes it a load switch, which this rule does not cover. A symbol that calls the pads otherwise than the datasheet is a fault by itself.
+- **Gate voltage of that transistor.** Published: [onsemi AND90146][and90146] p. 2: a Zener diode clamps the gate if the voltage is too high for it. Formula: input × R(gate to source) / (R(gate to source) + R(gate to ground)). 36 V over 1 MΩ and 100 kΩ: 32.7 V. A Zener diode counts with its highest voltage, and only with a resistor in the gate's path. A voltage in a net's name is not the highest one, so it can fail a gate but not pass it.
+- **Capacitance at a regulator's output.** Published in each datasheet above. The sum of all fitted capacitors on the net and behind resistors too small to matter. A figure from an example circuit never fails a board. Electrolytic and tantalum capacitors are told by footprint and value; if neither says, a capacitor counts as ceramic and the result says so.
 
 - **USB-C, 5.1 kΩ ±20% from each CC pin to ground.** Published: [ST AN5225][an5225] p. 10, 19. 4.08 to 6.12 kΩ passes.
 
@@ -229,6 +260,8 @@ Example: a MCP73833 with 12.7 kΩ charges at 1000 / 12.7 = 79 mA.
 
 Limits in `makers.py` were read from each manufacturer's own page on the date noted there. A page can change, so compare before ordering.
 
+[usb20]: https://www.pjrc.com/tmp/usb20.pdf
+[usb-vbus]: https://xdevs.com/doc/Standards/USB%203.1/usb_31_030215/ECNs/USB%203.1%20ECN%20VBUS%20Max%20Limit.pdf
 [ug483]: https://www.xilinx.com/support/documentation/user_guides/ug483_7Series_PCB.pdf
 [ug863]: https://docs.amd.com/r/en-US/ug863-versal-pcb-design/Target-Impedance
 [an750]: https://www.intel.com/content/www/us/en/docs/programmable/683155/current/calculating-ztarget.html
@@ -297,3 +330,21 @@ Limits in `makers.py` were read from each manufacturer's own page on the date no
 [de104]: https://www.isola-group.com/wp-content/uploads/data-sheets/de104.pdf
 [ipc-range]: https://circuitcalculator.com/wordpress/2006/01/31/pcb-trace-width-calculator/
 [hyper-k]: https://hyperphysics.gsu.edu/hbase/Tables/thrcn.html
+[slva959]: https://www.ti.com/lit/pdf/slva959
+[slva139]: https://www.ti.com/lit/pdf/slva139
+[and90146]: https://www.onsemi.com/pub/collateral/and90146-d.pdf
+[xc6206]: https://www.mikrocontroller.net/attachment/361364/XC6206.pdf
+[xc6206p]: https://www.lcsc.com/product-detail/C5148692.html
+[ncp718]: https://www.onsemi.com/download/data-sheet/pdf/ncp718-d.pdf
+[tlv1117lv]: https://www.ti.com/lit/ds/symlink/tlv1117lv.pdf
+[tps7b69]: https://www.ti.com/lit/ds/symlink/tps7b69-q1.pdf
+[drv8874]: https://www.ti.com/lit/ds/symlink/drv8874.pdf
+[ao4407a]: https://www.aosmd.com/sites/default/files/res/datasheets/AO4407A.pdf
+[ao4407c]: https://jlcpcb.com/partdetail/C469397
+[ao3400a]: https://www.aosmd.com/sites/default/files/res/datasheets/AO3400A.pdf
+[ao3401a]: https://www.aosmd.com/sites/default/files/res/datasheets/AO3401A.pdf
+[agm60p85ap]: https://jlcpcb.com/partdetail/C17701049
+[dmp4015]: https://www.diodes.com/assets/Datasheets/DMP4015SK3.pdf
+[bzx84]: https://www.diodes.com/assets/Datasheets/ds18001.pdf
+[bzt585]: https://www.diodes.com/assets/Datasheets/BZT585BxVxT.pdf
+[mm1z]: https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/6778/5399_MM1Z18%20SOD-123.PDF

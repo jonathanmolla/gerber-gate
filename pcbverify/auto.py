@@ -150,6 +150,15 @@ class Facts:
                 b.parts[r] = row
         found = {r: parts.number_of(b.info[r], self.bom.get(r, {}), self.labels.get(r)) for r in b.info}
         self.name, self.name_from = {r: x[0] for r, x in found.items()}, {r: x[1] for r, x in found.items()}
+        self.odd_pads = {}
+        for r, i in b.info.items():                        # a transistor's datasheet knows its pads better than the names on the board, which may be missing or wrong
+            pads = (parts.library(self.name[r], parts.FETS)[1] or {}).get("pads", {})
+            if pads and pads.keys() <= i["pins"].keys():
+                wrong = {n: name for n, (_, name) in i["pins"].items() if n in pads and re.fullmatch(r"(g|d|s|gate|drain|source)\d*", name, re.I) and name[0].upper() != pads[n]}
+                if wrong:
+                    self.odd_pads[r] = wrong
+                else:
+                    i["pins"] = {n: (net, pads.get(n, name)) for n, (net, name) in i["pins"].items()}
         self.by_net = {}
         for p in b.pads:
             self.by_net.setdefault(p.net, []).append(p)
@@ -305,7 +314,7 @@ class Facts:
             for p in self.by_net[n]:
                 r = p.ref
                 if r != (rail["source"] or "").rsplit(".", 1)[0] and r[:1] in "JPX" and self.fitted(r) and re.search(r"usb", self.b.info[r]["lib"] + self.b.parts.get(r, "") + self.name[r], re.I) and (rail["volts"] or 5) == 5:
-                    rail["loads"].setdefault(r, {"pads": [], **self._socket(r, *(parts.outlet(self, r, rail["reg"]) or (500, ASSUMED, "a USB port, which may deliver 500 mA")))})["pads"].append(p.name)
+                    rail["loads"].setdefault(r, {"pads": [], **self._socket(r, *(parts.outlet(self, r, rail["reg"], n) or (500, ASSUMED, "a USB port, which may deliver 500 mA")))})["pads"].append(p.name)
                     continue
                 if r[:1] in "CRLJFTXYKBS" and not re.match(r"^(IC|U)", r) or not self.fitted(r) or r == (rail["source"] or "").rsplit(".", 1)[0] or r == rail["reg"] or re.match(r"^(D|TP|H|MH|FB|JP|P|CN|Q|LOGO)\d*", r):
                     continue
@@ -314,21 +323,46 @@ class Facts:
                 f = self.family(r)
                 if not f and (not re.match(r"^(U|IC|M|MOD|MODULE|A|N)\d", r, re.I) or re.search(r"connector|header|socket|terminal|jst|mount", self.b.info[r]["lib"], re.I) or len(self.pins(r)) < 3):
                     continue
-                side = {net for net, name in self.pins(r).values() if re.search(r"vbat|out|vref|vrtc", name, re.I)}      # backup and reference pins, and supplies the part itself makes
-                rails_of = {net for net, _ in self.pins(r).values() if net in self.rails} - side
+                on = {}
+                for net, name in self.pins(r).values():
+                    on.setdefault(net, []).append(name)
+                on.setdefault(n, [""])                   # two pads of one number may lie on two nets
+                has_side = {net for net, names in on.items() if any(re.search(parts.SIDE_PIN, x, re.I) for x in names)}
+                side = {net for net, names in on.items() if all(re.search(parts.SIDE_PIN, x, re.I) for x in names)}      # nothing but side pins on it
+                rails_of = {net for net in on if net in self.rails} - side
                 k = len(self.pins(r))
                 own, typed = parts.library(self.name[r])[1] or {}, self.labels.get(r, {}).get("ma")
-                sheet = parts.draws(own, [name for net, name in self.pins(r).values() if net == n])
+                sheet = parts.draws(own, on[n])
+                if n in side:                             # only the figures for these very pins hold, and a pin without one may take more
+                    fig = [x for x in on[n] if parts.figured(own, x)]
+                    sheet = parts.draws(own, fig) if fig else None
+                    if sheet and len(fig) < len(on[n]) and sheet[0] < 1:
+                        sheet = None
+                chip = typed is not None or not sheet or sheet[3] == parts.whole(own)      # an amount for the chip as a whole, not for this supply alone
+                main = lambda net: any(parts.main_pin(own, x) for x in on[net])
                 ma, grade, why = ((typed, KNOWN, "typed in") if typed is not None else sheet[:3] if sheet else
                                   (f[0], ASSUMED, "a rough estimate for this family") if f and self.name[r] else (5 if k <= 10 else 20 if k <= 32 else 50, UNKNOWN, "not known; a placeholder" + ("" if self.name[r] else ", because the part is not identified")))
-                if sheet and sheet[3] and typed is None:
-                    pass                                      # its datasheet gives a figure for this supply alone
-                elif n in side:
+                mains = [x for x in rails_of if main(x)] or list(rails_of)      # where no pin's name says which is a supply, any may be
+                counted = [x for x in mains if typed is not None or not (y := parts.draws(own, on[x])) or y[3] == parts.whole(own)]
+                more = {}
+                if not chip:                                  # its datasheet gives a figure for this supply alone
+                    more = {"every": {n}}
+                    if sheet[3]:
+                        more["chips"] = {r: (sheet[3] / 1000, parts.whole(own) / 1000)}
+                elif n in side and not (sheet and typed is None):
                     ma, grade, why = 1, UNKNOWN, "not known; a placeholder"
-                elif len(rails_of) > 1:                       # share by the number of supply pins
-                    count = lambda net: sum(1 for x, _ in self.pins(r).values() if x == net)
-                    ma *= count(n) / sum(map(count, rails_of))
-                rail["loads"].setdefault(r, {"pads": [], "amps": ma / 1000, "grade": grade, "why": why})["pads"].append(p.name)
+                elif n in counted:                            # all of it may come in through any one of its supplies
+                    part = (sheet[3] if sheet and typed is None else ma) / 1000
+                    more = {"own": grade, "chips": {r: (part, part)}, "every": {x for x in (rails_of if own else on) if x in self.rails and not all(re.fullmatch(supplies.SENSE_PIN, y, re.I) for y in on[x])}}      # every: all supplies it may come from
+                    if len(counted) > 1:                      # an upper limit then, so nothing fails on it
+                        grade, why = TYPICAL if typed is not None or sheet else grade, why + ", counted on each of its supplies"
+                else:                                         # no supply pin of it is here: share by the number of pins
+                    over = (rails_of - has_side) | {n}
+                    if len(over) > 1:
+                        ma *= len(on[n]) / sum(len(on[x]) for x in over)
+                        if typed is not None or sheet:
+                            grade, why = ASSUMED, "a share of the chip's current by its number of pins; no supply pin of it is here"
+                rail["loads"].setdefault(r, {"pads": [], "amps": ma / 1000, "grade": grade, "why": why, **more})["pads"].append(p.name)
             self._sockets(n, rail)
         done = {}
         def total(n):                                      # regulators draw what their own output needs, and parts in series what is drawn behind them
@@ -364,13 +398,17 @@ class Facts:
                         on[k] = max(on.get(k, l), l, key=lambda l: l["amps"])
                 if on:
                     old = rail["loads"].get(ref, {"pads": [p.name for p in self.by_net[n] if p.ref == ref], "amps": 0, "grade": KNOWN, "why": ""})
-                    amps = sum(l["amps"] for l in on.values())
+                    amps = parts.once(on.values())[0]
                     worst = min((old["grade"], *(l["grade"] for l in on.values())), key=[UNKNOWN, ASSUMED, TYPICAL, KNOWN].index)
-                    rail["loads"][ref] = {**old, "amps": old["amps"] + amps, "passed": amps, "grade": worst, "why": f"{old['why']}; passes it on to {', '.join(nets)}".lstrip("; ")}
-            done[n] = sum(l["amps"] for l in rail["loads"].values())
+                    all_, chips = parts.once([old, *on.values()])
+                    rail["loads"][ref] = {**old, "amps": all_, "chips": chips, "passed": amps, "grade": worst, "why": f"{old['why']}; passes it on to {', '.join(nets)}".lstrip("; ")}
+            done[n] = parts.once(rail["loads"].values())[0]
             return done[n]
         for n in self.rails:
             self.rails[n]["amps"] = total(n)
+        links = supplies.links(self)
+        for n, r in self.rails.items():                    # amps is the most a supply gives, least what is sure; a loop is cut short in amps
+            r["least"] = min(parts.least(self, n, links), r["amps"])
 
     def _sockets(self, n, rail):
         """Connectors that may take current from a supply. A chip beside them is surer, so then only connectors with nothing but supplies on them count, and where power comes in none, unless their current is typed in."""
@@ -388,7 +426,7 @@ class Facts:
             power = lambda r: all(net in self.rails or net in self.back for net, _ in self.pins(r).values() if net and not net.startswith("unconnected-"))
             refs = {r: x for r, x in refs.items() if r in typed or power(r)}
         for r, pads in refs.items():
-            rail["loads"][r] = {"pads": pads, **self._socket(r, *(parts.outlet(self, r, rail["reg"]) or (100 / max(1, len(refs.keys() - typed)), UNKNOWN, "leaves through this connector; not known, a placeholder")))}
+            rail["loads"][r] = {"pads": pads, **self._socket(r, *(parts.outlet(self, r, rail["reg"], n) or (100 / max(1, len(refs.keys() - typed)), UNKNOWN, "leaves through this connector; not known, a placeholder")))}
 
     def _socket(self, ref, ma, grade, why):
         typed = self.labels.get(ref, {}).get("ma")
@@ -410,11 +448,13 @@ class Facts:
                 src = [p for p in self.by_net[n] if p.ref == r["through"]] if r["through"] not in self.regs and n not in self.drivers else src
             if not src:
                 continue
+            # A chip's current counted on two supplies reaches the solver twice where their copper is shared, here and in the ground. That only adds drop and heat,
+            # so it can make a result look worse, never better. analyse turns a FAIL with a figure into INCONCLUSIVE; a FAIL without one is a break, whatever the current.
             rows = []
             for ref, l in sorted(loads.items(), key=lambda x: -x[1]["amps"])[:12]:
                 ps = [p for name in dict.fromkeys(l["pads"]) for p in find(name, n)]
                 if ps and not {p.name for p in ps} & {p.name for p in src}:
-                    rows.append({"name": ref, "at": ps, "amps": l["amps"], "ground": gnd(ref), "max_drop_mv": 1000 * 0.03 * (r["volts"] or 3.3)})
+                    rows.append({"name": ref, "at": ps, "amps": l["amps"], "ground": gnd(ref), "max_drop_mv": 1000 * 0.03 * (r["volts"] or 3.3), "chips": l.get("chips", {})})
             root = r
             while root["up"] in self.rails:                # the return current goes back to where the supply started
                 root = self.rails[root["up"]]
@@ -428,14 +468,19 @@ class Facts:
                 out["part"].append({"ref": ref, "watts": x["watts"]})
         out["unheated"] = sorted({ref for r in self.rails.values() for ref, l in r["loads"].items() if used(l) and (not r["volts"] and used(l) >= 0.01 or l["grade"] == UNKNOWN)
                                   and ref[:1] not in "JPX" and not self.plug_in(ref)} | set(parts.missing(self)))
+        whole = {}                                        # a chip's current as a whole heats it once, on however many supplies it is counted
         for n, r in self.rails.items():
             for ref, l in r["loads"].items():
                 if ref not in self.regs and ref[:1] not in "JPX" and not self.plug_in(ref) and l["grade"] != UNKNOWN and (r["volts"] or 0) * used(l) > 0.05:
+                    watts = r["volts"] * used(l)
+                    part, most = l.get("chips", {}).get(ref, (0, 1))
+                    if part == most:
+                        watts, whole[ref] = max(0, watts - whole.get(ref, 0)), max(watts, whole.get(ref, 0))
                     old = next((p for p in out["part"] if p["ref"] == ref), None)
                     if old:
-                        old["watts"] += r["volts"] * used(l)
+                        old["watts"] += watts
                     else:
-                        out["part"].append({"ref": ref, "watts": r["volts"] * used(l)})
+                        out["part"].append({"ref": ref, "watts": watts})
         return out
 
     # ------------------------------------------------------------ clocks and radios
