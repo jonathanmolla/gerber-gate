@@ -15,6 +15,7 @@ from .thermal import Plate, ipc_area, ipc_rise
 PASS, FAIL, INCONCLUSIVE, NOT_CHECKED = "PASS", "FAIL", "INCONCLUSIVE", "NOT CHECKED"
 IPC_SPREAD = 0.30            # combined copper tolerance and scatter of the IPC-2221 fit
 MODEL = 0.20                 # scatter of the heat model against published measurements (references/README.md)
+BOARD_LIMIT = 85.0           # copper temperature that a drop is shown at when the real one is not known; it decides nothing
 COARSE = 1.4                 # second grid, to measure the pour solver's own error
 
 
@@ -335,9 +336,22 @@ def verify_physics(board, setup, workers=None):
 
     good = [n for n in jobs if "error" not in res[n, 1.0] and "error" not in res[n, COARSE]]
     heat = [((x, y), w, l) for n in good for x, y, l, w in res[n, 1.0]["heat"]]
-    copper_c, factor, warm = _temperatures(board, setup, thick, heat, out, maps)
-    hottest = copper_c, factor
-    piece = {n: np.array([max(warm(*p) for p in ps) for ps in res[n, 1.0]["spots"]]) for n in good if "spots" in res[n, 1.0]} if warm else {}
+    cold = [n for n in jobs if n not in good or res[n, 1.0]["broken"]] + setup.get("cold", [])       # supplies whose current heats nothing in the model
+    # A supply cannot lose more in its copper than all its power. With that power at each of its pads, the temperature is an upper limit: a pass may rest on it, a fail may not.
+    bound = {n: w for n, w in setup.get("bound", {}).items() if n in cold}
+    extra = [(p.at, w / min(1, 1 + TCR * ((b.get("ambient_c") or 0) - 20)), p.layers[0]) for n, w in bound.items() for p in board.pads if p.net == n]
+    mine, upper, top = [], [], None
+    if extra:
+        top = _temperatures(board, setup, thick, heat + extra, [n for n in cold if n not in bound], upper, {})
+        if top[2] is None:                                   # no upper limit either
+            top = None
+    *hottest, warm, why = _temperatures(board, setup, thick, heat, [n for n in cold if not (top and n in bound)], mine, maps)
+    if top:
+        said = " Not solved, so all their power was put at each of their pads: " + ", ".join(f"{n} ({w:.2g} W)" for n, w in bound.items()) + "."
+        mine = [replace(y, verdict=INCONCLUSIVE if y.verdict == FAIL else y.verdict, note=y.note + said) if y.value is not None and x.verdict != FAIL else x for x, y in zip(mine, upper)]
+    out += mine
+    table = lambda warm: {n: np.array([max(warm(*p) for p in ps) for ps in res[n, 1.0]["spots"]]) for n in good if "spots" in res[n, 1.0]} if warm else {}
+    piece, over = table(warm), table(top and top[2])
 
     # Voltage drop, supply plus return
     for r in setup["rail"]:
@@ -356,7 +370,15 @@ def verify_physics(board, setup, workers=None):
                 out.append(Check("power", title, FAIL if err[0][0] == "open" else INCONCLUSIVE,
                                  limit=limit, unit="mV", note=err[0][1] + "."))
                 continue
-            copper_c, factor = _local(res[net, 1.0], l["name"], piece[net]) if net in piece and l["name"] in res[net, 1.0]["local"] else hottest
+            way = lambda piece, whole: _local(res[net, 1.0], l["name"], piece[net]) if net in piece and l["name"] in res[net, 1.0]["local"] else whole
+            copper_c, factor = way(piece, hottest)
+            low, ground = factor, hottest[1]
+            if top:
+                copper_c, factor = way(over, top[:2])
+                ground = top[1]
+            if why:                                          # shown with hot copper; any assumed temperature can be too low, so this never passes
+                copper_c = max(BOARD_LIMIT, hottest[0], copper_c)
+                factor = ground = 1 + TCR * (copper_c - 20)
             keys = [l["name"], net + "|" + l["name"]]
             broken = {k: v for n in nets for k, v in res[n, 1.0]["broken"].items()}
             mine = [broken[k] for k in keys if k in broken]
@@ -379,7 +401,7 @@ def verify_physics(board, setup, workers=None):
                     there = [v[k] for k in key(l["ground"]) if v.get(k) is not None]
                     here = [v[k] for k in key(r["ground"]) if v.get(k) is not None]
                     ret = max(there) - np.mean(here) if there and here else math.nan      # not reached: undecided, never a pass
-                parts.append((fwd * factor * 1e3, float(ret) * hottest[1] * 1e3))        # ground is shared by every load: its hottest copper counts
+                parts.append((fwd * factor * 1e3, float(ret) * ground * 1e3))        # ground is shared by every load: its hottest copper counts
             total = sum(parts[0])
             u = tol * total + abs(total - sum(parts[1]))
             note = f"Supply path {parts[0][0]:.1f} mV" + (
@@ -388,6 +410,14 @@ def verify_physics(board, setup, workers=None):
             c = Check("power", title, judge(total, u, limit), total, limit, u, "mV", note=note)
             if c.verdict != PASS:
                 _explain_drop(c, res[net, 1.0], l["name"], factor, tol, abs(total - sum(parts[1])), parts[0][1], net)
+            if top:
+                c.note += said
+            if why:
+                c.note += (f" This holds only if the copper stays under {copper_c:.0f} °C." if c.verdict == PASS else "") + f" The copper temperature could not be worked out: {why}"
+            if why or top:
+                f, g = zip(*parts)
+                least = [x * low / factor + y * hottest[1] / ground for x, y in zip(f, g)]
+                c.verdict = FAIL if judge(least[0], tol * least[0] + abs(least[0] - least[1]), limit) == FAIL else PASS if c.verdict == PASS and not why else INCONCLUSIVE
             out.append(c)
 
     # Current and self-heating of each track run and via
@@ -451,21 +481,25 @@ def _local(r, load, a):
     return 20 + (f - 1) / TCR, f
 
 
-def _temperatures(board, setup, thick, heat, out, maps):
-    """Board and junction temperature. Returns (hottest copper temperature, its resistance factor, and the factor at (x, y, layer) or None)."""
+def _temperatures(board, setup, thick, heat, cold, out, maps):
+    """Board and junction temperature. cold: supplies whose heat is not in `heat`.
+
+    Returns (hottest copper temperature, its resistance factor, the factor at (x, y, layer), why the copper may be hotter than that). Without a temperature: the air's, its factor, None, the reason."""
     b, alpha = setup["board"], lambda t: 1 + TCR * (t - 20)
     amb = b.get("ambient_c")
     hot = [p for p in setup["part"] if p["watts"] > 0]
-    fallback = (amb if amb is not None else 25) + 20
+    bare = [p["ref"] for p in hot if not any(q.ref == p["ref"] for q in board.pads)]       # no pad to put its heat into
+    hot = [p for p in hot if p["ref"] not in bare]
     why = ("No ambient_c set." if amb is None else
-           "No part power listed. Add [[part]] entries for regulators, power switches and other hot parts." if not hot and not (heat and setup.get("cells")) else
+           "No part power listed. Add [[part]] entries for regulators, power switches and other hot parts." if not hot and not bare and not (heat and setup.get("cells")) else
            f"The board outline (Edge.Cuts) has a shape that cannot be read: {', '.join(sorted(set(board.unread)))}." if board.unread else
            "The board outline (Edge.Cuts) is missing." if not board.outline else "")
 
     def unknown(why, xy=None):
         out.append(Check("thermal", "Board temperature", NOT_CHECKED, xy=xy, where="" if xy is None else f"({xy[0]:.2f}, {xy[1]:.2f})",
-                         note=why + f" Copper is assumed to be at {fallback:.0f} °C."))
-        return fallback, alpha(fallback), None
+                         note=why))
+        air = 25 if amb is None else amb
+        return air, alpha(air), None, why
 
     if why:
         return unknown(why)
@@ -503,10 +537,15 @@ def _temperatures(board, setup, thick, heat, out, maps):
     if core:
         out.append(Check("thermal", "Metal-core board", INCONCLUSIVE, note="The heat model does not include the metal core, so real temperatures will be lower than shown."))
     v = judge(peak, u, lim) if lim is not None else NOT_CHECKED
-    missing = setup.get("unheated") or []
-    if v == PASS and setup.get("cells") and (missing or not hot):
-        v = INCONCLUSIVE                                     # heat that is not in the model cannot be shown to be harmless
-        note += (f" Left out, because their power is not known: {', '.join(missing[:8])}{' and more' if len(missing) > 8 else ''}." if missing else " No part that makes heat was recognised.")
+    few = lambda xs: ", ".join(xs[:8]) + (" and more" if len(xs) > 8 else "")
+    missing = (setup.get("unheated") or []) if setup.get("cells") else []
+    lost = ([f"The heat of these parts has no place, because they have no connected pad: {few(bare)}."] if bare else [])
+    lost = " ".join(lost + ([f"The copper heat of these supplies is missing, because they could not be solved: {few(cold)}."] if cold else []))
+    left = " ".join(([f"Left out, because their power is not known: {few(missing)}."] if missing else []) + ([lost] if lost else [])) or ("No part that makes heat was recognised." if setup.get("cells") and not hot else "")
+    unsure = lambda v: INCONCLUSIVE if v == PASS and left else v       # missing heat only makes it hotter, so a fail stands
+    if unsure(v) != v or lost:
+        note += " " + left
+    v = unsure(v)
     out.append(Check("thermal", "Hottest point on the board", v,
                      peak, lim, u, "°C", f"({xy[0]:.1f}, {xy[1]:.1f})",
                      note + ("" if lim is not None else " No max_board_c set."), xy=xy,
@@ -520,10 +559,10 @@ def _temperatures(board, setup, thick, heat, out, maps):
             out.append(Check("thermal", name, NOT_CHECKED, note="Needs theta_jb and max_tj_c from its datasheet."))
             continue
         tj, uj = amb + at(runs[0]) + w * x["theta_jb"], spread(at) + 0.1 * w * x["theta_jb"]
-        v = judge(tj, uj, x["max_tj_c"])
+        v = unsure(judge(tj, uj, x["max_tj_c"]))
         q = next(q for q in board.pads if q.ref == x["ref"])
         out.append(Check("thermal", name, v, tj, x["max_tj_c"], uj, "°C", x["ref"],
-                         f"Board under it {amb + at(runs[0]):.0f} °C, plus {w:g} W through {x['theta_jb']:g} °C/W.", xy=q.at,
+                         f"Board under it {amb + at(runs[0]):.0f} °C, plus {w:g} W through {x['theta_jb']:g} °C/W." + (" " + left if left else ""), xy=q.at,
                          fix="" if v == PASS else "Add copper and thermal vias under the part, lower its power, or use a package that sheds heat better."))
     maps["plate"] = (p, base + amb)
     maps["faces"] = {k: runs[0][k] + amb for k in ("top", "bottom")}
@@ -535,7 +574,7 @@ def _temperatures(board, setup, thick, heat, out, maps):
     def warm(x, y, l):
         c = p.place(x, y)
         return alpha(amb + float(near[(level[l], *c)])) if c else alpha(peak)
-    return peak, alpha(peak), warm
+    return peak, alpha(peak), warm, lost
 
 
 def _explain_drop(c, r, load, factor, tol, mesh, ret, net):

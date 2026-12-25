@@ -194,6 +194,7 @@ def _edge(g):
 def _join(pieces):
     """Chains outline pieces end to end, as KiCad does: the nearest end within CHAIN comes next. (edges, ends that meet nothing)"""
     edges, loose = [], []
+    pieces = list({min(tuple(q), tuple(q[::-1])): q for q in pieces}.values())        # drawn twice on top of itself is still one edge
     ends = np.array([(q[0], q[-1]) for q in pieces], float).reshape(-1, 2)
     left = np.repeat([q[0] != q[-1] for q in pieces], 2)     # a closed piece is a chain of its own
     done = set()

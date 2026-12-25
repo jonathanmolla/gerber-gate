@@ -40,6 +40,11 @@ def power(f, ambient=25.0, workers=None):
     s["rail"] = s["rail"][:MOST_RAILS]
     for r in s["rail"]:
         f.rails[r["net"]]["solved"] = sum(l["amps"] for l in r["load"])
+    there = {r["net"] for r in s["rail"]}
+    fed = lambda n: len({p.ref for p in f.by_net[n] if f.fitted(p.ref) and not p.ref.startswith("C")}) > 1       # one part alone on a net, with capacitors, takes no current from it
+    s["cold"] = [n for n, r in f.rails.items() if n not in there and "sits on the pad" not in s["left"].get(n, "") and any(l["amps"] >= 0.001 for l in r["loads"].values()) and fed(n)]
+    s["bound"] = {n: r["volts"] * sum(l["amps"] for l in r["loads"].values()) for n, r in f.rails.items() if r["volts"] and r["loads"]
+                  and all(g in (KNOWN, TYPICAL) for g in (r["grade"], *(l["grade"] for l in r["loads"].values()))) and not any("typical in" in l["why"] for l in r["loads"].values())}
     out, maps = verify_physics(b, s, workers=workers)
     firm = {}
     for r in s["rail"]:

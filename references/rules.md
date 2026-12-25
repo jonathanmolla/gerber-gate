@@ -41,6 +41,7 @@ Checked on 2026-12-22. `tests/test_rules.py` fails when a limit in the code is m
 | `layers.STEP` | `0.3` | Internal | Distance between looks along a track | |
 | `checks.IPC_SPREAD` | `0.3` | Estimate | Spread of the IPC-2221 fit. The formula: I = k ΔT^0.44 A^0.725, k = 0.048 outside, 0.024 inside, A in square mils ([DigiKey][digikey-ipc]) | 1 mm × 35 µm outside, 20 °C: A = 54.3 mil², I = 0.048 × 3.74 × 18.1 = 3.2 A |
 | `checks.MODEL` | `0.2` | Estimate | Our own error against 19 measured boards, see [README](README.md) | |
+| `checks.BOARD_LIMIT` | `85.0` | Design goal | As `analyse.BOARD_LIMIT`. Only shown, never decides: when the copper temperature is not known, a voltage drop is given for copper this hot. It then never passes, because real copper can be hotter, and fails only if it breaks with copper as cold as it can be | 85 °C: 26% more resistance than at 20 °C |
 | `checks.COARSE` | `1.4` | Internal | Second grid, used to measure the solver's own error | |
 | `copper.RHO_20C` | `1.724e-05` | Published | Annealed copper in Ω·mm, 1.724 × 10⁻⁸ Ω·m, as listed by [HyperPhysics][hyper] | 100 mm × 1 mm × 35 µm: 49 mΩ |
 | `copper.TCR` | `0.00393` | Published | Annealed copper, CRC Handbook as listed by [HyperPhysics][hyper] | 60 °C above 20 °C: 24% more resistance |
@@ -159,6 +160,7 @@ All of these only ask you to look.
 - **Input capacitor of a switching regulator as close as possible.** Published: [TI SLYT614][slyt614], [TI SNVA021][snva021]. Neither gives a distance, so the app shows the loop and does not judge it.
 - **Track and pour heating, voltage drop.** Formula: Ohm's law with copper at 1.724 × 10⁻⁸ Ωm ([HyperPhysics][hyper]). 100 mm × 1 mm × 35 µm: 49 mΩ, so 1 A drops 49 mV.
 - **Heating and voltage drop at the copper's own temperature.** Formula: R = R₂₀ (1 + 0.00393 (T - 20)), with T where the copper is, on its layer. The heat uses the model's own figure; the drop uses the top of its range, plus the most that uneven heat can add by moving current: s² / (1 - s) √(P R). 20 °C to 60 °C over a net: s = 0.07, so 0.6% at most for a net with one load. Ground, which all loads share, uses the hottest copper on the board.
+- **Heat of a supply that was not solved.** Formula: it cannot lose more in its copper than voltage × the highest current, all the power it carries. If both are known or the most a datasheet allows, that power goes in at each of its pads, too much on purpose. The temperature is then an upper limit: a pass may rest on it, a fail may not. 3.3 V × 4 mA = 13 mW at each pad. Without those figures, neither temperature nor voltage drop passes.
 - **Heat that falls off the board.** More than 1 part in 100,000, which is what the heat solver itself rounds off, means that the outline is wrong or incomplete, and no temperature is judged.
 - **Heat into still air.** Formula: Nu = 0.54 Ra^¼ and 0.15 Ra^⅓ for the upper face, 0.27 Ra^¼ for the lower ([overview][nusselt]). [TI AN-2020][an2020] p. 9-11 describes the same balance for boards.
 

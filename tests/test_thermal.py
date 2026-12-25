@@ -239,6 +239,89 @@ class Outline(unittest.TestCase):
         self.assertEqual(r.result["lost"], 0)
 
 
+class Unknown(unittest.TestCase):
+    """What is judged when the temperature is not known, or lacks heat."""
+    BODY = ends() + seg(10, 15, 50, 15, 1)
+
+    def drop(self, limit, edge=EDGE, amps=2, **board):
+        b = build(self.BODY, (1.53,), edge)
+        rail = {"net": "P", "source": checks.pads(b, "J1.1"), "ground": [], "load": [{"name": "J2.1", "at": checks.pads(b, "J2.1"), "amps": amps, "ground": [], "max_drop_mv": limit}]}
+        out = checks.verify_physics(b, {"board": {"ambient_c": 25, **board}, "rail": [rail], "part": [], "cells": 5000}, workers=1)[0]
+        return next(c for c in out if " drop at " in c.name)
+
+    def test_drop_without_a_temperature_never_passes_and_fails_only_when_cold(self):
+        cold = 2 * RHO_20C * 38 / 0.035 * 1e3 * (1 + checks.TCR * 5)         # mV with copper at 25 °C
+        hot = lambda t: cold * (1 + checks.TCR * (t - 20)) / (1 + checks.TCR * 5)
+        gap = line((0, 0), (60, 0)) + line((60, 0), (60, 30)) + line((60, 30), (0, 30)) + line((0, 30), (0, 0.05))
+        part = ring((0, 0), (20, 0), (20, 30), (0, 30))      # some of the heat falls off the board
+        for edge in (gap, part, ""):
+            for limit, more, want in ((10 * hot(85), {}, checks.INCONCLUSIVE), (1.15 * hot(85), {}, checks.INCONCLUSIVE), (1.06 * hot(85), {}, checks.INCONCLUSIVE), (1.15 * hot(45), {}, checks.INCONCLUSIVE), (0.93 * cold, {}, checks.INCONCLUSIVE),
+                                      (0.85 * cold, {}, checks.FAIL), (1.15 * hot(85), {"max_board_c": 125}, checks.INCONCLUSIVE)):
+                with self.subTest(edge=edge[:60], limit=limit / cold, **more):
+                    c = self.drop(limit, edge, **more)
+                    self.assertEqual(c.verdict, want)
+                    self.assertAlmostEqual(c.value / hot(85), 1, delta=0.03)
+                    self.assertEqual("holds only if the copper stays under 85 °C" in c.note, limit > 1.1 * hot(85))
+                    self.assertRegex(c.note, "temperature could not be worked out.*(does not close|falls outside|is missing)")
+
+    def test_drop_when_the_temperature_did_not_settle(self):
+        real = Plate.settle
+        with mock.patch.object(Plate, "settle", lambda *a: {**real(*a), "settled": False}):
+            c = self.drop(1.15 * 2 * RHO_20C * 38 / 0.035 * 1e3 * (1 + checks.TCR * 25))
+        self.assertEqual(c.verdict, checks.INCONCLUSIVE)
+        self.assertIn("did not settle", c.note)
+
+    def test_open_outline_never_passes_where_the_copper_is_hotter_than_the_limit(self):
+        """Four amps take this track far past 85 °C: a limit that holds at 85 °C does not hold at the real temperature."""
+        gap = line((0, 0), (60, 0)) + line((60, 0), (60, 30)) + line((60, 30), (0, 30)) + line((0, 30), (0, 0.05))
+        at85 = self.drop(1e6, gap, amps=4)
+        real = self.drop(1.12 * at85.value, amps=4)
+        self.assertGreater(real.value, 1.12 * at85.value)
+        self.assertNotEqual(real.verdict, checks.PASS)
+        self.assertEqual(self.drop(1.12 * at85.value, gap, amps=4).verdict, checks.INCONCLUSIVE)
+
+    def test_edge_drawn_twice_is_one_edge(self):
+        for again in (line((0, 0), (60, 0)), line((60, 0), (0, 0))):
+            b = build("", (1.53,), ring((0, 0), (60, 0), (60, 30), (0, 30)) + again)
+            self.assertEqual((len(b.outline), b.loose), (4, []))
+
+    def missing(self, part, limit, body="", theta=None, bound=None, drop=1000):
+        b = build(self.BODY + pad("J3", 10, 25, net="Q") + pad("J4", 50, 25, net="Q") + pad("U1", 30, 22, 4, 4, net="X") + body, (1.53,))
+        rail = lambda n, a, c: {"net": n, "source": checks.pads(b, a), "ground": [], "load": [{"name": c, "at": checks.pads(b, c), "amps": 1, "ground": [], "max_drop_mv": drop}]}
+        u1 = {"ref": "U1", "watts": part, **({"theta_jb": 1, "max_tj_c": 900} if theta else {})}
+        parts = [u1] + ([{"ref": "U9", "watts": 1.0}] if body else [])
+        return checks.verify_physics(b, {"board": {"ambient_c": 25, "max_board_c": limit}, "rail": [rail("P", "J1.1", "J2.1")] + ([] if body else [rail("Q", "J3.1", "J4.1")]), "part": parts, "bound": bound or {}}, workers=1)[0]
+
+    def test_missing_heat_cannot_pass_but_can_fail(self):
+        lone = '(footprint "t:t" (layer "F.Cu") (at 40 25) (property "Reference" "U9") (property "Value" "v") (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu")))\n'
+        for name, body in (("Q", ""), ("U9", lone)):         # a supply without copper to its load, and a part without a connected pad
+            for watts, limit, want in ((0.05, 120, checks.INCONCLUSIVE), (3.0, 40, checks.FAIL)):
+                with self.subTest(name, limit=limit):
+                    c = next(c for c in self.missing(watts, limit, body) if c.name == "Hottest point on the board")
+                    self.assertEqual(c.verdict, want)
+                    self.assertRegex(c.note, rf"(is missing|has no place).*: {name}\.")
+        c = next(c for c in self.missing(0.05, 120, theta=True) if "junction" in c.name)
+        self.assertEqual(c.verdict, checks.INCONCLUSIVE)
+
+
+    def test_unsolved_supply_counts_with_all_its_power(self):
+        """Q has no copper to its load. P's drop is about 20 mV."""
+        def verdicts(watts, limit=60, part=0.05, drop=1000):
+            out = self.missing(part, limit, bound=None if watts is None else {"Q": watts}, drop=drop)
+            return [next(c for c in out if c.name == n) for n in ("Hottest point on the board", "P drop at J2.1")]
+        for watts, want in ((0.01, checks.PASS), (3.0, checks.INCONCLUSIVE), (None, checks.INCONCLUSIVE)):      # small, large, not known
+            with self.subTest(watts=watts):
+                t, d = verdicts(watts)
+                self.assertEqual((t.verdict, d.verdict), (want, checks.PASS if watts else want))
+                self.assertRegex(t.note, r"Q \(0\.01 W\)|Q \(3 W\)|is missing.*: Q\.")
+        cold = verdicts(0.01)[1].value
+        t, d = verdicts(30.0, drop=1.2 * cold)               # far over both limits, but only through the added heat
+        self.assertEqual((t.verdict, d.verdict), (checks.INCONCLUSIVE, checks.INCONCLUSIVE))
+        self.assertGreater(d.value, 1.4 * cold)
+        t, d = verdicts(0.01, limit=40, part=3.0, drop=0.5 * cold)       # over both limits without it
+        self.assertEqual((t.verdict, d.verdict), (checks.FAIL, checks.FAIL))
+
+
 class Vias(unittest.TestCase):
     GAPS = (0.4, 0.8, 0.4)
 
