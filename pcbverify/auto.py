@@ -150,6 +150,10 @@ class Facts:
                 b.parts[r] = row
         found = {r: parts.number_of(b.info[r], self.bom.get(r, {}), self.labels.get(r)) for r in b.info}
         self.name, self.name_from = {r: x[0] for r, x in found.items()}, {r: x[1] for r, x in found.items()}
+        for r, i in b.info.items():                        # a transistor's datasheet knows its pads better than the names on the board, which may be missing or wrong
+            pads = (parts.library(self.name[r], parts.FETS)[1] or {}).get("pads", {})
+            if pads and pads.keys() <= i["pins"].keys():
+                i["pins"] = {n: (net, pads.get(n, name)) for n, (net, name) in i["pins"].items()}
         self.by_net = {}
         for p in b.pads:
             self.by_net.setdefault(p.net, []).append(p)

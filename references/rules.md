@@ -30,6 +30,9 @@ Checked on 2026-12-22. `tests/test_rules.py` fails when a limit in the code is m
 | `supplies.SURE` | `4.0` | Internal | Our choice: from here the app says "sure" instead of "likely" | Output of a regulator (3) with capacitors (1) |
 | `parts.WEAKER` | `0.863` | Formula | 0.95 / 1.10 = 4.75 V / 5.50 V, rounded down: a supply under this share of another one's voltage, both nominal and known, stays below it even if it is 10% high and the other 5% low, so it is no second way into it. A diode between them only makes it harder | USB 2.0 allowed 5 V ± 5%, 4.75 to 5.25 V at a high-powered port ([USB 2.0][usb20] 7.2.2, p. 175). The change for USB-C made it 5 V -5% +10%, 4.75 to 5.50 V ([USB 3.1 change notice][usb-vbus] p. 1-2). Other supplies are taken to be no worse |
 | `parts.OPEN_FEED` | `10.0` | Estimate | Our choice: a smaller resistor beside a port may join it to another supply, so the limit of its switch is not used as a limit, and a regulator behind which it sits does not fail | 5 V over 10 Ω is 0.5 A, as much as a USB port takes |
+| `parts.BYPASS` | `5.0` | Published | mm between a motor driver's supply pin and its small capacitor. [TI SLVA959B][slva959] p. 20: less than 0.5 cm, on the same side, with no via between. Measured from pad centre to pad centre. It is advice, so distance alone never fails | 100 nF at 2 mm passes, at 9 mm it asks you to look |
+| `parts.DERATED` | `0.5` | Published | The share of its value that a ceramic capacitor may have left under voltage and heat: [TPS7A20 datasheet][tps7a20] p. 27 says to expect a loss of up to 50% as a rule of thumb. Used only where a regulator's datasheet states what must be left | 4.7 µF may have 2.35 µF left, enough for 2.2 µF |
+| `protect.USB_MOST` | `5.5` | Published | V, the most on VBUS without a chip that asks for more: 5 V +10% ([USB 3.1 change notice][usb-vbus] p. 1-2) | A 12 V gate behind a USB port passes |
 | `supplies.SENSE` | `0.5` | Estimate | Our choice: a larger resistor is not taken for a part that measures or joins a supply | At 1 A, 0.5 Ω already loses 0.5 V |
 | `supplies.LEAST_COIL` | `1e-07` | Estimate | Our choice: coils of converters are larger than this, coils of radio matching smaller | 0.47 µH in a 2 MHz converter, 10 nH at an antenna |
 | `analyse.MOST_RAILS` | `16` | Internal | Our choice, to keep a run short. The others are listed as not judged | |
@@ -211,7 +214,12 @@ All of these only ask you to look.
 | MCP73831/2 | 3.75-6 V | 1000 V / R | R 2-67 kΩ, 4.7 µF on both sides | [datasheet][mcp73831] p. 3, 11, 15 |
 | TPS7A20 | 1.6-6 V | 300 mA out | 0.145 V dropout, 1 µF on both sides | [datasheet][tps7a20] |
 | LM1117 | up to 15 V | 800 mA out | 1.2 V dropout, 10 µF at the output | [datasheet][lm1117] |
-| AP2112 | 2.5-6 V | 600 mA out | 0.4 V dropout, 1 µF on both sides | [datasheet][ap2112] |
+| AP2112 | 2.5-6 V | 600 mA out | 0.4 V dropout, 1 µF on both sides, from its example circuit, so at the output it only asks you to look | [datasheet][ap2112] |
+| XC6206 | 1.8-6 V | not used | 1 µF at the output, from the example circuit ([sheet of the XC6206P332MR][xc6206p], p. 2), so it only asks you to look | [Torex datasheet][xc6206] p. 4 |
+| NCP718 | 2.5-24 V | not used | 1 µF or more at the output, needed for stability | [datasheet][ncp718] p. 2, 3, 6 |
+| TLV1117LV | 2-5.5 V | not used | 1 µF at the output, required for stability | [datasheet][tlv1117lv] p. 4, 13 |
+| TPS7B69 | 4-40 V | not used | 2.2 µF at the output, counted as what is left under voltage | [datasheet][tps7b69] p. 4, 10 |
+| DRV8874 | 4.5-37 V | not used | 0.1 µF, ceramic, from VM to ground, besides the large one | [datasheet][drv8874] p. 4, 10 |
 
 Example: a MCP73833 with 12.7 kΩ charges at 1000 / 12.7 = 79 mA.
 
@@ -221,6 +229,25 @@ Example: a MCP73833 with 12.7 kΩ charges at 1000 / 12.7 = 79 mA.
 | Connector | Limit | Source |
 |---|---|---|
 | JST SH | 1000 mA per contact, with AWG 28 wire | [JST SH][jst-sh] p. 1 |
+
+| Transistor | Kind | Gate to source, at most | Pads known | Source |
+|---|---|---|---|---|
+| AO4407A | P-channel | 25 V | S 1-3, G 4, D 5-8 | [datasheet][ao4407a] p. 1 |
+| AO4407C | P-channel | 25 V | S 1-3, G 4, D 5-8 | Datasheet Rev 1.0, linked on [this page][ao4407c], p. 1 |
+| AO3400A | N-channel | 12 V | | [datasheet][ao3400a] p. 1 |
+| AO3401A | P-channel | 12 V | | [datasheet][ao3401a] p. 1 |
+| AGM60P85AP | P-channel | 20 V | | Datasheet VER2.65, linked on [this page][agm60p85ap], Table 1, p. 1 |
+| DMP4015SK3 | P-channel | 25 V | | [datasheet][dmp4015] p. 1-2 |
+
+| Zener diode | Highest voltage | Source |
+|---|---|---|
+| BZX84C12 | 12.7 V | [datasheet][bzx84] p. 2 |
+| BZT585B13T | 13.26 V | [datasheet][bzt585] p. 2 |
+| MM1Z12 | 12.7 V | [datasheet][mm1z] p. 2 |
+
+- **Transistor against a reversed supply.** Published: [TI SLVA139][slva139] p. 2: its body diode points the way the current normally flows. P-channel in the supply: drain at the input. N-channel in the ground wire: drain at the connector. It fails only if the input, the part, its pads and what holds the gate are all known, and nothing else in series may already block. A gate that a chip, transistor or connector drives makes it a load switch, which this rule does not cover.
+- **Gate voltage of that transistor.** Published: [onsemi AND90146][and90146] p. 2: a Zener diode clamps the gate if the voltage is too high for it. Formula: input × R(gate to source) / (R(gate to source) + R(gate to ground)). 36 V over 1 MΩ and 100 kΩ: 32.7 V. A Zener diode counts with its highest voltage, and only with a resistor in the gate's path. A voltage in a net's name is not the highest one, so it can fail a gate but not pass it.
+- **Capacitance at a regulator's output.** Published in each datasheet above. The sum of all fitted capacitors on the net and behind resistors too small to matter. A figure from an example circuit never fails a board.
 
 - **USB-C, 5.1 kΩ ±20% from each CC pin to ground.** Published: [ST AN5225][an5225] p. 10, 19. 4.08 to 6.12 kΩ passes.
 
@@ -297,3 +324,21 @@ Limits in `makers.py` were read from each manufacturer's own page on the date no
 [de104]: https://www.isola-group.com/wp-content/uploads/data-sheets/de104.pdf
 [ipc-range]: https://circuitcalculator.com/wordpress/2006/01/31/pcb-trace-width-calculator/
 [hyper-k]: https://hyperphysics.gsu.edu/hbase/Tables/thrcn.html
+[slva959]: https://www.ti.com/lit/pdf/slva959
+[slva139]: https://www.ti.com/lit/pdf/slva139
+[and90146]: https://www.onsemi.com/pub/collateral/and90146-d.pdf
+[xc6206]: https://www.mikrocontroller.net/attachment/361364/XC6206.pdf
+[xc6206p]: https://www.lcsc.com/product-detail/C5148692.html
+[ncp718]: https://www.onsemi.com/download/data-sheet/pdf/ncp718-d.pdf
+[tlv1117lv]: https://www.ti.com/lit/ds/symlink/tlv1117lv.pdf
+[tps7b69]: https://www.ti.com/lit/ds/symlink/tps7b69-q1.pdf
+[drv8874]: https://www.ti.com/lit/ds/symlink/drv8874.pdf
+[ao4407a]: https://www.aosmd.com/sites/default/files/res/datasheets/AO4407A.pdf
+[ao4407c]: https://jlcpcb.com/partdetail/C469397
+[ao3400a]: https://www.aosmd.com/sites/default/files/res/datasheets/AO3400A.pdf
+[ao3401a]: https://www.aosmd.com/sites/default/files/res/datasheets/AO3401A.pdf
+[agm60p85ap]: https://jlcpcb.com/partdetail/C17701049
+[dmp4015]: https://www.diodes.com/assets/Datasheets/DMP4015SK3.pdf
+[bzx84]: https://www.diodes.com/assets/Datasheets/ds18001.pdf
+[bzt585]: https://www.diodes.com/assets/Datasheets/BZT585BxVxT.pdf
+[mm1z]: https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/6778/5399_MM1Z18%20SOD-123.PDF

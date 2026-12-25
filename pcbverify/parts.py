@@ -17,6 +17,7 @@ KNOWN, TYPICAL, ASSUMED, UNKNOWN = "known", "typical", "assumed", "unknown"
 
 # volts: operating range of the supply pins named in 'pins'. ma: peak supply current. most: absolute limit of the current into the supply pins, so the real
 # current is below it. needs: what the supply must be able to deliver. decouple: the maker asks for 100 nF at each supply pin.
+# cin and cout: farads its maker asks for; example: they are only from a typical circuit; effective: what must be left under voltage. vm: the small capacitor at a motor driver's supply pin.
 # each: (supply pin, mA, how sure) for parts whose supply pins have their own figures. inside: which of those pins the figure for the whole chip covers. typ: a typical figure, where the maker gives no maximum. eff: the lowest
 # efficiency on the maker's curves, and the output voltage from which it holds. limit: the pin whose resistor sets the current limit, volts per ohm of that resistor, its
 # range in kohm, and how far the real limit may lie above that (share, or at least so many mA).
@@ -61,7 +62,31 @@ LIBRARY = [
     ("MCP73831/2", r"MCP7383[12]", {"pins": r"^vdd\w*$", "volts": (3.75, 6.0), "charge": (2.0, 67.0), "cin": 4.7e-6, "cout": lambda ma: 4.7e-6, "trickle": 0.64}),
     ("TPS7A20", r"TPS7A20", {"pins": r"^(v?in)$", "volts": (1.6, 6.0), "out_ma": 300, "drop": 0.145, "cin": 1e-6, "cout": lambda ma: 1e-6, "vout": r"TPS7A20(\d)(\d)"}),
     ("LM1117", r"LM1117", {"pins": r"^(v?in|vi)$", "volts": (None, 15.0), "out_ma": 800, "drop": 1.2, "cout": lambda ma: 10e-6}),
-    ("AP2112", r"AP2112", {"pins": r"^(v?in|vi)$", "volts": (2.5, 6.0), "out_ma": 600, "drop": 0.4, "cin": 1e-6, "cout": lambda ma: 1e-6}),
+    ("AP2112", r"AP2112", {"pins": r"^(v?in|vi)$", "volts": (2.5, 6.0), "out_ma": 600, "drop": 0.4, "cin": 1e-6, "cout": lambda ma: 1e-6, "example": True}),
+    ("XC6206", r"XC6206", {"pins": r"^(v?in|vi)$", "volts": (1.8, 6.0), "cout": lambda ma: 1e-6, "example": True}),
+    ("NCP718", r"NCP718", {"pins": r"^(v?in|vi)$", "volts": (2.5, 24.0), "cout": lambda ma: 1e-6}),
+    ("TLV1117LV", r"TLV1117LV", {"pins": r"^(v?in|vi)$", "volts": (2.0, 5.5), "cout": lambda ma: 1e-6}),
+    ("TPS7B69", r"TPS7B69", {"pins": r"^(v?in|vi)$", "volts": (4.0, 40.0), "cout": lambda ma: 2.2e-6, "effective": True}),
+    ("DRV8874", r"DRV8874", {"pins": r"^vm$", "volts": (4.5, 37.0), "vm": 0.1e-6}),
+]
+BYPASS = 5.0              # mm: how close to a motor driver's supply pin its small capacitor should be
+DERATED = 0.5             # the share of its value that a ceramic capacitor may have left under voltage
+
+# Transistors: P- or N-channel, the highest voltage between gate and source, and the pads where the datasheet shows them.
+SO8 = {**dict.fromkeys("123", "S"), "4": "G", **dict.fromkeys("5678", "D")}
+FETS = [
+    ("AO4407A", r"AO4407A", {"type": "P", "vgs": 25, "pads": SO8}),
+    ("AO4407C", r"AO4407C", {"type": "P", "vgs": 25, "pads": SO8}),
+    ("AO3400A", r"AO3400A", {"type": "N", "vgs": 12}),
+    ("AO3401A", r"AO3401A", {"type": "P", "vgs": 12}),
+    ("AGM60P85AP", r"AGM60P85AP", {"type": "P", "vgs": 20}),
+    ("DMP4015SK3", r"DMP4015SK3", {"type": "P", "vgs": 25}),
+]
+# Zener diodes: the highest voltage at which they conduct.
+ZENERS = [
+    ("BZX84C12", r"BZX84C12(?!\d)", {"most": 12.7}),
+    ("BZT585B13T", r"BZT585B13T", {"most": 13.26}),
+    ("MM1Z12", r"MM1Z12(?![\dA-Z])", {"most": 12.7}),
 ]
 
 # Connectors: the current one contact is rated for, mA. It carries less in any proper use.
@@ -160,8 +185,8 @@ def active(ref, info):
     return bool(p) and n > 1 and p not in NOT_ACTIVE and (p != "D" or n > 2)
 
 
-def library(text):
-    return next(((name, d) for name, pat, d in LIBRARY if re.search(r"(?<![A-Z0-9])" + pat, text, re.I)), (None, None))
+def library(text, rows=LIBRARY):
+    return next(((name, d) for name, pat, d in rows if re.search(r"(?<![A-Z0-9])" + pat, text, re.I)), (None, None))
 
 
 # ------------------------------------------------------------ labels typed in the app
@@ -505,7 +530,12 @@ def circuit(f):
                     continue
                 cs = _caps(f, net)
                 have = sum(c[1] for c in cs)
+                if key == "cout":
+                    out.append(output_caps(f, ref, d, net, need, at))
+                    continue
                 add(f"{ref}: {side} capacitance", PASS if have >= 0.99 * need else FAIL, value=have * 1e6, unit="µF", xy=at, where=", ".join(c[0] for c in cs[:6]), note=f"Its datasheet asks for at least {need * 1e6:g} µF.", fix="" if have >= 0.99 * need else f"Fit at least {need * 1e6:g} µF next to it.")
+        if "vm" in d:
+            out += motor_caps(f, ref, d, at)
         # linear regulator: load and headroom
         if reg and "out_ma" in d:
             rail = f.rails.get(reg["out"], {})
@@ -543,7 +573,54 @@ def circuit(f):
                 m = re.search(r"(?<![\d.])(\d+(?:\.\d+)?)\s?V(?![A-Za-z0-9])", text)
                 if m and float(m[1]) < r["volts"]:
                     add(f"{c}: voltage rating", FAIL, value=r["volts"], limit=float(m[1]), unit="V", xy=tuple(f.b.info[c]["at"]), where=short(net), note="The supply is above the voltage this capacitor is rated for.", fix="Choose a higher rating.")
-    out += usb_c(f)
+    for ref in dict.fromkeys(chip for _, chip, _ in f.drivers.values()):
+        if "vm" not in (library(f.name[ref])[1] or {}):
+            add(f"{ref}: motor supply capacitor", NOT_CHECKED, xy=tuple(f.b.info[ref]["at"]), where=ref, note=f"{f.name[ref] or f.b.parts.get(ref) or 'This part, which has no part number,'} is not in the library. Needed from its datasheet: the small capacitor at its motor supply pin.", fix="Compare with its datasheet. Most ask for a ceramic capacitor right at that pin, besides the large one.")
+    for ref, x in f.regs.items():
+        ends = [(f.rails.get(x[k]) or {}).get("volts") for k in ("in", "out")]
+        switch = ends[0] and ends[0] == ends[1]            # what comes out is what went in
+        if switch or x["kind"] not in ("linear", "switching") or not re.match(r"(U|IC|VR|REG)\d", ref) or "cout" in (library(f.name[ref])[1] or {}):
+            continue
+        add(f"{ref}: output capacitance", NOT_CHECKED, value=1e6 * sum(c[1] for c in _caps(f, x["out"])), unit="µF", xy=tuple(f.b.info[ref]["at"]), where=short(x["out"]), note=f"{f.name[ref] or f.b.parts.get(ref) or 'This part, which has no part number,'} has no figure in the library. Needed from its datasheet: the least capacitance at its output{', or the formula for it' if x['kind'] == 'switching' else '. If it is only a switch, this does not apply' if not x['volts'] else ''}.", fix="Compare the sum shown here with its datasheet.")
+    from . import protect
+    return out + protect.review(f) + usb_c(f)
+
+
+def output_caps(f, ref, d, net, need, at):
+    """The capacitors on a regulator's output, with those behind a resistor so small that it does not matter, against what its datasheet asks for."""
+    from . import supplies
+    group, onward, loose = [net], supplies.links(f), []
+    for n in group:
+        for r, m, _ in onward.get(n, []):
+            if m not in group and supplies.small(f, r):
+                group.append(m)
+            elif m not in group and supplies.caps(f, m):
+                loose.append(r)
+    cs = [c for n in group for c in _caps(f, n)]
+    have, seen = sum(c[1] for c in cs), {c[0] for c in cs}
+    loose += sorted({c for n in group for c in supplies.caps(f, n)} - seen, key=natural)      # their value or their way to ground is not certain
+    left = DERATED if d.get("effective") else 1
+    v = PASS if have * left >= 0.99 * need else INCONCLUSIVE if have >= 0.99 * need or d.get("example") or loose else FAIL
+    note = f"The circuit in its datasheet has {need * 1e6:g} µF; it states no minimum." if d.get("example") else f"Its datasheet asks for at least {need * 1e6:g} µF" + (", counted as what is left under voltage, which may be half of the value printed on a ceramic capacitor." if d.get("effective") else ".")
+    if v != PASS:
+        note += " With less its output may ring or swing." + (f" {', '.join(dict.fromkeys(loose))} may add some, which is not counted." if loose else "")
+    return Check("circuit", f"{ref}: output capacitance", v, value=have * 1e6, unit="µF", xy=at, where=", ".join(c[0] for c in cs[:6]) or net.rsplit("/", 1)[-1], note=note, fix="" if v == PASS else f"Fit another {max(need / left - have, 0) * 1e6:.2g} µF or more next to it, from {net.rsplit('/', 1)[-1]} to ground.")
+
+
+def motor_caps(f, ref, d, at):
+    """The small ceramic capacitor right at a motor driver's supply pin."""
+    from . import pdn, supplies
+    out = []
+    for p in {p.net: p for p in f.b.pads if p.ref == ref and p.net not in f.ground and re.search(d["pins"], f.pins(ref).get(p.number, ("", ""))[1], re.I)}.values():
+        cs, name = _caps(f, p.net), p.net.rsplit("/", 1)[-1]
+        good = [(math.dist(c[2].at, p.at), c) for c in cs if c[1] >= 0.99 * d["vm"] and not pdn.bulk(f, c[0], c[1])]
+        gap, c = min(good, key=lambda x: x[0], default=(None, None))
+        near = gap is not None and gap <= BYPASS and bool(set(c[2].layers) & set(p.layers))
+        vague = sorted(supplies.caps(f, p.net) - {c[0] for c in cs}, key=natural)
+        need = f"Its datasheet asks for {d['vm'] * 1e6:g} µF, ceramic, from this pin to ground, besides the large one."
+        out.append(Check("circuit", f"{ref}: motor supply capacitor", PASS if near else INCONCLUSIVE if good or vague else FAIL, value=gap, limit=BYPASS if good else None, unit="mm" if good else "", xy=p.at, where=f"{p.name} on {name}" + (f", nearest {c[0]}" if c else ""),
+                         note=need + ("" if near else f" The nearest ceramic one is {c[0]}, {gap:.1f} mm away{'' if set(c[2].layers) & set(p.layers) else ' and on the other side'}; TI advises less than {BYPASS:g} mm on the same side." if good else f" The value of {', '.join(vague)} or its way to ground is not certain." if vague else " There is none.") + ("" if near else " Without it every switching edge puts voltage spikes on this pin, which disturb the chip and can go over its limit."),
+                         fix="" if near else f"Fit {d['vm'] * 1e6:g} µF, ceramic and rated for the supply, right between {p.name} and ground."))
     return out
 
 
