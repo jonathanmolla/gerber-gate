@@ -9,6 +9,12 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+try:
+    from scipy.sparse import csc_matrix
+    from scipy.sparse.linalg import splu
+except ImportError:            # optional: without it the same networks are solved step by step, which takes several times longer
+    splu = None
+
 RHO_20C = 1.724e-5        # ohm mm, annealed copper (IACS)
 TCR = 0.00393
 MAX_CELLS = 700_000
@@ -543,6 +549,32 @@ class _Multigrid:
         return x
 
 
+def _factors(a, c, g, m):
+    """A function that solves the network of m free nodes for any currents, or None if it cannot. Slot m is the 0 V node.
+
+    It splits the matrix into two triangles once; every further load then costs almost nothing."""
+    diag = np.bincount(a, g, m + 1)[:m] + np.bincount(c, g, m + 1)[:m]
+    diag[diag <= 0] = 1.0
+    both, i = (a < m) & (c < m), np.arange(m)
+    a, c, g = a[both], c[both], g[both]
+    M = csc_matrix((np.concatenate([diag, -g, -g]), (np.concatenate([i, a, c]), np.concatenate([i, c, a]))), (m, m))
+    try:
+        lu = splu(M, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+    except (RuntimeError, MemoryError):
+        return None
+
+    def solve(b, tol):
+        """The answer, or None if it does not meet the tolerance."""
+        x = lu.solve(b)
+        for _ in range(3):
+            left = b - M @ x
+            if np.linalg.norm(left) <= tol * np.linalg.norm(b):
+                return x
+            x += lu.solve(left)
+        return None
+    return solve
+
+
 def _cg(A, B, G, b, free, n, keys=None, tol=1e-9, max_iter=20000):
     """Conjugate gradients on the free nodes; the rest stay at 0 V.
 
@@ -558,6 +590,9 @@ def _cg(A, B, G, b, free, n, keys=None, tol=1e-9, max_iter=20000):
         return x
     a, c, g = ids[A[keep]], ids[B[keep]], G[keep]
     a, c = np.where(a < 0, m, a), np.where(c < 0, m, c)       # slot m is the 0 V node
+    if splu and keys is not None and (solve := _factors(a, c, g, m)) and (y := solve(rhs[:m], tol)) is not None:
+        x[free] = y
+        return x
     diag = np.bincount(a, g, m + 1) + np.bincount(c, g, m + 1)
     diag[diag <= 0] = 1.0
     diag[m] = 1.0
