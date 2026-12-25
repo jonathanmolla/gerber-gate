@@ -46,7 +46,8 @@ def copy_project(pcb, dest):
 
 def run(cli, args, report):
     p = subprocess.run([cli, *args, "-o", str(report)], capture_output=True, text=True,
-                       encoding="utf-8", errors="replace", timeout=600)
+                       encoding="utf-8", errors="replace", timeout=600,
+                       creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))     # KiCad uses every core; the simulations beside it take longest, so they go first
     if not report.exists():
         raise RuntimeError((p.stderr or p.stdout).strip()[-300:] or f"kicad-cli stopped with code {p.returncode}")
     return json.loads(report.read_text(encoding="utf-8"))
