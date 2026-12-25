@@ -29,9 +29,17 @@ def caps(f, net):
     return out
 
 
+def kind(f, ref):
+    """"bulk" for an electrolytic, polymer or tantalum capacitor and "ceramic" for a ceramic one, by footprint and value, or None if they do not say."""
+    text = f'{f.b.info[ref]["lib"]} {f.b.parts.get(ref, "")}'
+    if re.search(r"cp_|capae|c_?radial|elec|elko|elco|tant|polar|polymer|alum|eia-?\d{4}", text, re.I):
+        return "bulk"
+    return "ceramic" if re.search(r"(?<!\d)(0201|0402|0603|0805|1206|1210|1812|2220|1005|1608|2012|3216|3225)(?!\d)|mlcc|ceram|capc\d|c_disc|x[5-8][rst](?![a-z])|c0g|np0", text, re.I) else None
+
+
 def bulk(f, ref, v):
-    """Whether a capacitor of v farads is an electrolytic or tantalum one, by its footprint or size."""
-    return bool(re.search(r"cp_|elec|tant|polar", f.b.info[ref]["lib"], re.I)) or v > 1e-4
+    """Whether a capacitor of v farads counts as a large, slow one: by its kind, or by its size if that is unknown."""
+    return kind(f, ref) == "bulk" or not kind(f, ref) and v > 1e-4
 
 
 def _height(f, net):

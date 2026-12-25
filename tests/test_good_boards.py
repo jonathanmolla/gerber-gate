@@ -21,11 +21,13 @@ def said(checks, name):
     return [c for c in checks if name in c.name]
 
 
-def fet(ref, value, g, d, s, names="G D S", y=20):
-    return part(ref, value, *(f"{k} {net} {name}".strip() for k, net, name in zip((1, 2, 3), (g, d, s), (names.split() + [""] * 3))), y=y)
+def fet(ref, value, g, d, s, y=20):
+    """With the pads that its datasheet shows: SO-8 for the AO4407A, else SOT-23."""
+    pads = (f"{g} G", *[f"{s} S"] * 3, *[f"{d} D"] * 4) if value == FET else (f"{g} G", f"{s} S", f"{d} D")
+    return part(ref, value, *(f"{n} {p}" for n, p in zip((4, 1, 2, 3, 5, 6, 7, 8) if value == FET else (1, 2, 3), pads)), y=y)
 
 
-def entry(q, vin="VBAT", load_="VM_IN", socket="Screw_Terminal", lib="t:t", more=""):
+def entry(q, vin="VBAT", load_="VM_IN", socket="Barrel_Jack", lib="t:t", more=""):
     """A connector, what stands behind it, and a chip with its capacitor that takes its power there."""
     return circuit(part("J1", socket, f"1 {vin}", "2 GND", lib=lib), q, two("C1", "10uF", load_, "GND", y=26), part("U1", "AP2112K-3.3", f"1 {load_} VIN", "2 GND GND", "5 +3V3 VOUT", y=28), two("C2", "10uF", "+3V3", "GND", y=32), more)
 
@@ -83,6 +85,45 @@ class Turned(unittest.TestCase):
     def test_the_input_must_be_certain(self):
         self.one(entry(fet("Q1", FET, "GND", "VM_IN", "VBAT"), more=part("J2", "Screw_Terminal", "1 VM_IN", "2 GND", y=36)), INCONCLUSIVE)
 
+    def test_only_a_recognised_input_on_one_side_decides(self):
+        jack, header = dict(value="Barrel_Jack"), lambda net: part("J2", "Conn_01x02", f"1 {net}", "2 GND", y=36)
+        for right in (True, False):
+            q = lambda a, b: fet("Q1", FET, "GND", *((a, b) if right else (b, a)))
+            sure = PASS if right else FAIL
+            self.one(entry(q("+12V", "VCC"), "+12V", "VCC"), sure)
+            self.one(entry(q("+12V", "VCC"), "+12V", "VCC", more=part("TP1", "TestPoint", "1 VCC", y=36)), sure)      # beside a jack a test point is no input
+            for checks in (entry(q("+12V", "VCC"), "+12V", "VCC", more=header("VCC")),                # a connector on both sides
+                           entry(q("+12V", "VCC"), "+12V", "VCC", socket="Screw_Terminal"),            # nothing says that this one is the input
+                           entry(q("+12V", "VIN"), "+12V", "VIN", socket="Screw_Terminal", more=header("VIN")),
+                           entry(q("+12V", "VCC"), "+12V", "VCC", more=two("JP1", "Jumper_Open", "VCC", "V2", y=34) + header("V2"))):
+                c = self.one(checks, INCONCLUSIVE)
+                self.assertNotIn("Swap", c.fix)
+                self.assertNotIn("swap", c.fix)
+
+    def test_an_input_that_is_only_pads_is_not_certain(self):
+        for pad in ("TP1", "H1", "PWR1"):
+            got = said(circuit(part(pad, "Pad", "1 +12V"), fet("Q1", FET, "GND", "VIN", "+12V"), two("C1", "10uF", "+12V", "GND", y=14), part("J2", "Conn_01x02", "1 VIN", "2 GND", y=36), two("C3", "10uF", "VIN", "GND", y=26),
+                               part("U1", "AP2112K-3.3", "1 VIN VIN", "2 GND GND", "5 +3V3 VOUT", y=28)), TURN)
+            self.assertEqual({c.verdict for c in got} - {INCONCLUSIVE}, set(), pad)
+
+    def test_a_symbol_that_calls_the_pads_otherwise(self):
+        q = lambda lib: circuit(part("J1", "Barrel_Jack", "1 +5V", "2 GND"), part("Q1", "AO3401A", "1 GND G", "2 +5V D", "3 VCC S", lib=lib), two("C1", "10uF", "VCC", "GND", y=26))
+        for lib, v in (("Package_TO_SOT_SMD:SOT-23", FAIL), ("mine:SOT-23", INCONCLUSIVE)):
+            got = said(q(lib), "Q1")
+            self.assertEqual([(c.name, c.verdict) for c in got], [("Q1: pads of the transistor", v)], got)
+            self.assertIn("pad 2 is S", got[0].note)
+
+    def test_unknown_pad_numbers_never_fail(self):
+        q = lambda d, s: entry(part("Q1", "DMP4015SK3", "1 GND G", f"2 {d} D", f"3 {s} S"))
+        self.one(q("VBAT", "VM_IN"), PASS)
+        self.one(q("VM_IN", "VBAT"), INCONCLUSIVE)
+
+    def test_a_link_around_it(self):
+        for d, s in (("VBAT", "VM_IN"), ("VM_IN", "VBAT")):
+            self.assertIn("bypassed: R7", self.one(entry(fet("Q1", FET, "GND", d, s), more=two("R7", "0R", "VBAT", "VM_IN")), INCONCLUSIVE).note)
+        self.one(entry(fet("Q1", FET, "GND", "VBAT", "VM_IN"), more=part("D9", "SS34", "1 VM_IN K", "2 VBAT A")), PASS)              # this diode conducts the same way as the transistor's own
+        self.one(entry(fet("Q1", FET, "GND", "VBAT", "VM_IN"), more=part("D9", "SS34", "1 VBAT K", "2 VM_IN A")), INCONCLUSIVE)
+
     def test_an_unknown_transistor_is_named(self):
         c = self.one(entry(fet("Q1", "XYZ1234P", "GND", "VM_IN", "VBAT")), NOT_CHECKED)
         self.assertIn("XYZ1234P", c.note)
@@ -110,7 +151,7 @@ class Gate(unittest.TestCase):
     """onsemi AND90146 p. 2: a Zener diode protects the gate when the voltage is too high for it."""
     one = Turned.one
 
-    def gate(self, vin, more="", g="G1", socket="Screw_Terminal", lib="t:t", value=FET):
+    def gate(self, vin, more="", g="G1", socket="Barrel_Jack", lib="t:t", value=FET):
         return entry(fet("Q1", value, g, vin, "VM_IN") + more, vin, socket=socket, lib=lib)
 
     zener = staticmethod(lambda value, a="G1", k="VM_IN": part("D1", value, f"1 {k} K", f"2 {a} A", y=22))
@@ -130,6 +171,17 @@ class Gate(unittest.TestCase):
         self.one(self.gate("+36V", self.PULL + self.zener("BZX84C12-7-F"), value="AO3401A"), FAIL, GATE)                  # 12.7 V at a 12 V gate
         self.one(self.gate("+36V", self.PULL + self.zener("BZX84C12-7-F", "VM_IN", "G1")), INCONCLUSIVE, GATE)       # turned round it conducts at 0.7 V
         self.assertIn("ZX99", self.one(self.gate("+36V", self.PULL + self.zener("ZX99-12")), NOT_CHECKED, GATE).note)
+
+    def test_a_zener_with_an_unconnected_pad(self):
+        d = part("D1", "BZX84C12-7-F", "1 G1 A", "2 unconnected-(D1-NC-Pad2) NC", "3 VM_IN K", y=22)
+        self.one(self.gate("+36V", self.PULL + d), PASS, GATE)
+
+    def test_a_chip_may_ask_usb_for_more(self):
+        def usb(ohm):
+            q = fet("Q1", "AO3401A", "GND", "VBUS", "VCC") + part("J1", "USB_C_Receptacle", "1 VBUS VBUS", "2 GND GND", "3 CC1 CC1", lib="Connector_USB:USB_C") + two("C1", "10uF", "VCC", "GND", y=26)
+            return circuit(q, two("R1", ohm, "CC1", "PCC1" if ohm == "22R" else "GND"), part("U4", "CH224K", "7 PCC1 CC1", "11 GND GND", y=30))
+        self.one(usb("5k1"), PASS, GATE)
+        self.one(usb("22R"), NOT_CHECKED, GATE)
 
     def test_a_divider_counts_by_its_sum(self):
         self.one(self.gate("+36V", self.PULL + two("R2", "100k", "G1", "VM_IN")), NOT_CHECKED, GATE)                 # 18 V, and the highest input is not known
@@ -172,6 +224,43 @@ class Capacitors(unittest.TestCase):
         c = self.driver(("220uF", 22, "t:CP_Elec"), value="DRV9999X")
         self.assertEqual(c.verdict, NOT_CHECKED)
         self.assertIn("DRV9999X", c.note)
+
+    def test_only_a_ceramic_one_counts_there(self):
+        for lib in ("PCM:CAPAE1030X1050N", "Capacitor_THT:C_Radial_D5.0mm_H11.0mm_P2.00mm", "Capacitor_Tantalum_SMD:CP_EIA-3528-21"):
+            self.assertEqual(self.driver(("47uF", 22, lib)).verdict, FAIL, lib)
+        self.assertEqual(self.driver(("150uF", 22, "t:C_1210")).verdict, PASS)
+        c = self.driver(("100nF", 22, "t:C"))
+        self.assertEqual(c.verdict, PASS)
+        self.assertIn("counted as ceramic", c.note)
+
+    def test_across_a_link_it_is_the_same_net(self):
+        got = said(circuit(part("U1", "DRV8874PWPR", "11 VM_F VM", "8 OUTA OUT1", "10 OUTB OUT2", "15 GND GND", y=20), part("J1", "Screw_Terminal", "1 VM_IN", "2 GND"), part("J2", "Motor", "1 OUTA", "2 OUTB", y=14),
+                           two("R1", "0R", "VM_IN", "VM_F", y=24), two("C1", "100nF", "VM_IN", "GND", y=22, lib="t:C_0402")), "motor supply capacitor")
+        self.assertEqual([c.verdict for c in got], [PASS], got)
+
+    def kinds(self, value, *caps):
+        """caps: (value, footprint)."""
+        return self.regulator(value, more="".join(two(f"C{k}", v, "+3V3", "GND", y=40 + k, lib=lib) for k, (v, lib) in enumerate(caps, 1)))
+
+    def test_the_kind_and_the_most_that_a_regulator_allows(self):
+        elco, mlcc = "t:CP_Elec_8x10", "t:C_0805"
+        self.assertEqual(self.kinds("TLV1117LV33DCYR", ("100uF", elco)).verdict, FAIL)
+        self.assertEqual(self.kinds("TLV1117LV33DCYR", ("100uF", elco), ("1uF", mlcc)).verdict, PASS)
+        self.assertEqual([self.kinds("TPS7B6933QDCYRQ1", ("220uF", k)).verdict for k in (elco, mlcc)], [INCONCLUSIVE] * 2)
+        self.assertIn("at most 100 µF", self.kinds("TPS7B6933QDCYRQ1", ("220uF", mlcc)).note)
+        self.assertEqual(self.kinds("NCP718BSN330T1G", ("10uF", elco)).verdict, PASS)
+        self.assertEqual([self.kinds("LM1117MP-3.3", ("22uF", k)).verdict for k in (elco, mlcc)], [PASS, INCONCLUSIVE])       # it needs some resistance
+
+    def test_values_that_cannot_be_read_are_not_zero(self):
+        for value, v in (("NCP718BSN330T1G", INCONCLUSIVE), ("LDO9876X-3.3", NOT_CHECKED)):
+            c = self.regulator(value, "see BOM", "see BOM")
+            self.assertEqual((c.verdict, c.value), (v, None), value)
+            self.assertIn("C1, C2", c.note)
+        self.assertAlmostEqual(self.regulator("NCP718BSN330T1G", "CC0402_100NF_16V_10%_X7R", "CC0402_4.7UF_6.3V_20%_X5R").value, 4.8)
+
+    def test_an_example_circuit_only_warns_at_the_input_too(self):
+        got = said(circuit(part("U1", "AP2112K-3.3", "1 +5V VIN", "2 GND GND", "5 +3V3 VOUT", y=20), part("J1", "Screw_Terminal", "1 +5V", "2 GND"), two("C1", "100nF", "+5V", "GND"), two("C2", "1uF", "+3V3", "GND", y=24)), "input capacitance")
+        self.assertEqual([c.verdict for c in got], [INCONCLUSIVE], got)
 
     def regulator(self, value, *caps, more=""):
         body = part("U1", value, "1 +5V VIN", "2 GND GND", "3 +3V3 VOUT", y=20) + part("J1", "Screw_Terminal", "1 +5V", "2 GND") + two("C9", "10uF", "+5V", "GND")

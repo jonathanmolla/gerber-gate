@@ -68,9 +68,15 @@ class Rules(unittest.TestCase):
             for c in (d.get("cout") and d["cout"](100), d.get("vm")):
                 if c:
                     self.assertIn(f"{c * 1e6:g} µF", r[3], name)
+            if "top" in d:
+                self.assertIn(f"at most {d['top'] * 1e6:g} µF", r[3], name)
+            if "esr" in d:
+                lo, hi = d["esr"]
+                self.assertIn(f"{lo:g} to {hi:g} Ω" if lo else f"at most {hi:g} Ω", r[3], name)
+            self.assertEqual(bool(d.get("ceramic")), "no electrolytic" in r[3], name)
         for name, _, t in parts.FETS:
             self.assertEqual(rows[name][1:3], [f"{t['type']}-channel", f"{t['vgs']} V"], name)
-            self.assertEqual(rows[name][3], "S 1-3, G 4, D 5-8" if "pads" in t else "", name)
+            self.assertEqual(rows[name][3], {8: "S 1-3, G 4, D 5-8", 3: "G 1, S 2, D 3", 0: ""}[len(t.get("pads", {}))], name)
             self.assertRegex(rows[name][4], r"\]\[", name)
         for name, _, z in parts.ZENERS:
             self.assertRegex(TEXT, rf"\| {name} \| {z['most']} V \| \[[^\]]+\]\[")

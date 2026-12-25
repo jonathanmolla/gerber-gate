@@ -212,13 +212,13 @@ All of these only ask you to look.
 | ATmega328P | up to 5.5 V | at most 200 mA | | [datasheet][m328] p. 2 |
 | MCP73833/4 | 3.75-6 V | 1000 V / R | R 1-20 kΩ, input 1 µF, output 1 µF up to 250 mA, 4.7 µF above | [datasheet][mcp73833] p. 4, 11, 17 |
 | MCP73831/2 | 3.75-6 V | 1000 V / R | R 2-67 kΩ, 4.7 µF on both sides | [datasheet][mcp73831] p. 3, 11, 15 |
-| TPS7A20 | 1.6-6 V | 300 mA out | 0.145 V dropout, 1 µF on both sides | [datasheet][tps7a20] |
-| LM1117 | up to 15 V | 800 mA out | 1.2 V dropout, 10 µF at the output | [datasheet][lm1117] |
-| AP2112 | 2.5-6 V | 600 mA out | 0.4 V dropout, 1 µF on both sides, from its example circuit, so at the output it only asks you to look | [datasheet][ap2112] |
+| TPS7A20 | 1.6-6 V | 300 mA out | 0.145 V dropout, 1 µF on both sides; at the output at most 200 µF and at most 0.1 Ω in series | [datasheet][tps7a20] p. 5 |
+| LM1117 | up to 15 V | 800 mA out | 1.2 V dropout, 10 µF at the output, tantalum, with 0.3 to 22 Ω in series, which ceramic capacitors do not have | [datasheet][lm1117] p. 15 |
+| AP2112 | 2.5-6 V | 600 mA out | 0.4 V dropout, 1 µF on both sides: its example circuit and "Stable with 1.0 µF", no minimum, so it only asks you to look | [datasheet][ap2112] |
 | XC6206 | 1.8-6 V | not used | 1 µF at the output, from the example circuit ([sheet of the XC6206P332MR][xc6206p], p. 2), so it only asks you to look | [Torex datasheet][xc6206] p. 4 |
 | NCP718 | 2.5-24 V | not used | 1 µF or more at the output, needed for stability | [datasheet][ncp718] p. 2, 3, 6 |
-| TLV1117LV | 2-5.5 V | not used | 1 µF at the output, required for stability | [datasheet][tlv1117lv] p. 4, 13 |
-| TPS7B69 | 4-40 V | not used | 2.2 µF at the output, counted as what is left under voltage | [datasheet][tps7b69] p. 4, 10 |
+| TLV1117LV | 2-5.5 V | not used | 1 µF at the output, required for stability, ceramic; p. 14: no electrolytic one | [datasheet][tlv1117lv] p. 4, 13, 14 |
+| TPS7B69 | 4-40 V | not used | 2.2 µF at the output, counted as what is left under voltage; at most 100 µF and at most 2 Ω in series | [datasheet][tps7b69] p. 4, 10 |
 | DRV8874 | 4.5-37 V | not used | 0.1 µF, ceramic, from VM to ground, besides the large one | [datasheet][drv8874] p. 4, 10 |
 
 Example: a MCP73833 with 12.7 kΩ charges at 1000 / 12.7 = 79 mA.
@@ -234,8 +234,8 @@ Example: a MCP73833 with 12.7 kΩ charges at 1000 / 12.7 = 79 mA.
 |---|---|---|---|---|
 | AO4407A | P-channel | 25 V | S 1-3, G 4, D 5-8 | [datasheet][ao4407a] p. 1 |
 | AO4407C | P-channel | 25 V | S 1-3, G 4, D 5-8 | Datasheet Rev 1.0, linked on [this page][ao4407c], p. 1 |
-| AO3400A | N-channel | 12 V | | [datasheet][ao3400a] p. 1 |
-| AO3401A | P-channel | 12 V | | [datasheet][ao3401a] p. 1 |
+| AO3400A | N-channel | 12 V | G 1, S 2, D 3 | [datasheet][ao3400a] p. 1 |
+| AO3401A | P-channel | 12 V | G 1, S 2, D 3 | [datasheet][ao3401a] p. 1 |
 | AGM60P85AP | P-channel | 20 V | | Datasheet VER2.65, linked on [this page][agm60p85ap], Table 1, p. 1 |
 | DMP4015SK3 | P-channel | 25 V | | [datasheet][dmp4015] p. 1-2 |
 
@@ -245,9 +245,9 @@ Example: a MCP73833 with 12.7 kΩ charges at 1000 / 12.7 = 79 mA.
 | BZT585B13T | 13.26 V | [datasheet][bzt585] p. 2 |
 | MM1Z12 | 12.7 V | [datasheet][mm1z] p. 2 |
 
-- **Transistor against a reversed supply.** Published: [TI SLVA139][slva139] p. 2: its body diode points the way the current normally flows. P-channel in the supply: drain at the input. N-channel in the ground wire: drain at the connector. It fails only if the input, the part, its pads and what holds the gate are all known, and nothing else in series may already block. A gate that a chip, transistor or connector drives makes it a load switch, which this rule does not cover.
+- **Transistor against a reversed supply.** Published: [TI SLVA139][slva139] p. 2: its body diode points the way the current normally flows. P-channel in the supply: drain at the input. N-channel in the ground wire: drain at the connector. It passes or fails only if one side reaches a recognised input (a jack, USB, battery or power connector, or a net named as an input) and the other side reaches no connector, hole or pad through which power could come in. It fails only if the pad numbers are in the table, and nothing in series may already block. A link around the transistor, or a diode that conducts the wrong way, means that it does not protect. A gate that a chip, transistor or connector drives makes it a load switch, which this rule does not cover. A symbol that calls the pads otherwise than the datasheet is a fault by itself.
 - **Gate voltage of that transistor.** Published: [onsemi AND90146][and90146] p. 2: a Zener diode clamps the gate if the voltage is too high for it. Formula: input × R(gate to source) / (R(gate to source) + R(gate to ground)). 36 V over 1 MΩ and 100 kΩ: 32.7 V. A Zener diode counts with its highest voltage, and only with a resistor in the gate's path. A voltage in a net's name is not the highest one, so it can fail a gate but not pass it.
-- **Capacitance at a regulator's output.** Published in each datasheet above. The sum of all fitted capacitors on the net and behind resistors too small to matter. A figure from an example circuit never fails a board.
+- **Capacitance at a regulator's output.** Published in each datasheet above. The sum of all fitted capacitors on the net and behind resistors too small to matter. A figure from an example circuit never fails a board. Electrolytic and tantalum capacitors are told by footprint and value; if neither says, a capacitor counts as ceramic and the result says so.
 
 - **USB-C, 5.1 kΩ ±20% from each CC pin to ground.** Published: [ST AN5225][an5225] p. 10, 19. 4.08 to 6.12 kΩ passes.
 
