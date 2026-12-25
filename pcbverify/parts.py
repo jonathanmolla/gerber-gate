@@ -533,12 +533,12 @@ def circuit(f):
                 cs = _caps(f, net)
                 have = sum(c[1] for c in cs)
                 if key == "cout":
-                    out.append(output_caps(f, ref, d, net, need, at))
+                    out += alone(f"{ref}: output capacitance", output_caps, f, ref, d, net, need, at)
                     continue
                 low = INCONCLUSIVE if d.get("example") or supplies.caps(f, net) - {c[0] for c in cs} else FAIL
                 add(f"{ref}: {side} capacitance", PASS if have >= 0.99 * need else low, value=have * 1e6, unit="µF", xy=at, where=", ".join(c[0] for c in cs[:6]), note=asks(d, need) + unread(f, [net], cs), fix="" if have >= 0.99 * need else f"Fit at least {need * 1e6:g} µF next to it.")
         if "vm" in d:
-            out += motor_caps(f, ref, d, at)
+            out += alone(f"{ref}: motor supply capacitor", motor_caps, f, ref, d, at)
         # linear regulator: load and headroom
         if reg and "out_ma" in d:
             rail = f.rails.get(reg["out"], {})
@@ -576,6 +576,21 @@ def circuit(f):
                 m = re.search(r"(?<![\d.])(\d+(?:\.\d+)?)\s?V(?![A-Za-z0-9])", text)
                 if m and float(m[1]) < r["volts"]:
                     add(f"{c}: voltage rating", FAIL, value=r["volts"], limit=float(m[1]), unit="V", xy=tuple(f.b.info[c]["at"]), where=short(net), note="The supply is above the voltage this capacitor is rated for.", fix="Choose a higher rating.")
+    from . import protect
+    return out + alone("Drivers and regulators that are not in the library", strangers, f) + alone("Transistors against a reversed supply", protect.review, f) + usb_c(f)
+
+
+def alone(name, check, *a):
+    """The results of one check. If it breaks, that is its only result, and the others go on."""
+    from .analyse import _guard
+    return _guard("circuit", name, lambda: (check(*a),))[0]
+
+
+def strangers(f):
+    """Motor drivers and regulators whose capacitors cannot be judged, because the library has no figure for them."""
+    out = []
+    add = lambda name, v, **k: out.append(Check("circuit", name, v, **k))
+    short = lambda n: n.rsplit("/", 1)[-1]
     for ref in dict.fromkeys(chip for _, chip, _ in f.drivers.values()):
         if "vm" not in (library(f.name[ref])[1] or {}):
             add(f"{ref}: motor supply capacitor", NOT_CHECKED, xy=tuple(f.b.info[ref]["at"]), where=ref, note=f"{f.name[ref] or f.b.parts.get(ref) or 'This part, which has no part number,'} is not in the library. Needed from its datasheet: the small capacitor at its motor supply pin.", fix="Compare with its datasheet. Most ask for a ceramic capacitor right at that pin, besides the large one.")
@@ -587,8 +602,7 @@ def circuit(f):
         cs = _caps(f, x["out"])
         blank = unread(f, [x["out"]], cs)
         add(f"{ref}: output capacitance", NOT_CHECKED, value=1e6 * sum(c[1] for c in cs) if cs or not blank else None, unit="µF", xy=tuple(f.b.info[ref]["at"]), where=short(x["out"]), note=f"{f.name[ref] or f.b.parts.get(ref) or 'This part, which has no part number,'} has no figure in the library. Needed from its datasheet: the least capacitance at its output{', or the formula for it' if x['kind'] == 'switching' else '. If it is only a switch, this does not apply' if not x['volts'] else ''}." + blank, fix="Compare the sum shown here with its datasheet.")
-    from . import protect
-    return out + protect.review(f) + usb_c(f)
+    return out
 
 
 def asks(d, need):
@@ -638,7 +652,7 @@ def output_caps(f, ref, d, net, need, at):
     else:
         v, fix = PASS, ""
         note += " The kind of some of them is not in the design; they are counted as ceramic." if (hi or d.get("ceramic")) and not lo and None in kinds.values() else ""
-    return Check("circuit", f"{ref}: output capacitance", v, value=have * 1e6 if cs or not blank else None, unit="µF", xy=at, where=", ".join(c[0] for c in cs[:6]) or name, note=note + blank, fix=fix)
+    return [Check("circuit", f"{ref}: output capacitance", v, value=have * 1e6 if cs or not blank else None, unit="µF", xy=at, where=", ".join(c[0] for c in cs[:6]) or name, note=note + blank, fix=fix)]
 
 
 def motor_caps(f, ref, d, at):

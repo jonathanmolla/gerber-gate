@@ -7,7 +7,7 @@ from .checks import FAIL, INCONCLUSIVE, NOT_CHECKED, PASS, Check
 from .parts import KNOWN
 
 JACK = r"jack|barrel|usb|batt|battery|xt\d\d|power_?in|dc_?in"      # connectors that bring power in, by their name or footprint
-KNOWN_KIND = "C|R|RN|RV|RT|D|CR|LED|L|FB|F|FL|Q|T|M|U|IC|VR|REG|Y|X|SW|S|K|NT|TP|FID"      # letters of parts through which nothing enters the board
+KNOWN_KIND = "C|R|RN|RV|RT|D|CR|LED|L|FB|F|FL|Q|U|IC|VR|REG|Y|X|SW|S|K|NT|FID"      # letters of parts through which nothing enters the board
 USB_MOST = 5.5            # V: the most a USB port may give without a chip that asks it for more
 
 
@@ -41,37 +41,39 @@ def reach(f, net, ref):
 
 
 def entries(f, nets, ref):
-    """Where power may come in on some nets: {"sure": by what it is, "named": by the name of its net, "maybe": other connectors, holes and pads, "point": test points}."""
-    out = {"sure": [], "named": [], "maybe": [], "point": []}
-    out["sure"] += [r for r, x in f.regs.items() if x["out"] in nets]
-    for r in dict.fromkeys(p.ref for n in nets for p in f.by_net.get(n, []) if p.ref != ref and f.fitted(p.ref)):
-        on = [n for n, _ in f.pins(r).values() if n in nets]
-        if supplies.connector(f, r):
-            kind = "sure" if supplies.is_("BT|BAT", r) or re.search(JACK, f'{f.b.info[r]["lib"]} {f.b.parts.get(r, "")}', re.I) else "named" if any(re.search(supplies.INPUT, n, re.I) for n in on) else "" if all(re.search(supplies.OUTPUT, n, re.I) for n in on) else "maybe"
-        else:
-            kind = "point" if supplies.is_("TP", r) else "" if supplies.is_(KNOWN_KIND, r) or supplies.is_("JP", r) and len(supplies.nets_of(f, r) - f.back) > 1 else "maybe"
-        if kind and r not in out[kind]:
-            out[kind].append(r)
-    return out
+    """What could bring power in on some nets: (sources known by what they are or by the name of their net, everything else that could: other connectors, test points, holes, pads and jumpers).
+
+    A name can make something a source, but never rules it out: MOTOR may be the motor's output or the motor's supply. Pads of parts that are not fitted count too, because a wire can go there."""
+    sure, maybe = [r for r, x in f.regs.items() if x["out"] in nets], []
+    for r in dict.fromkeys(p.ref for n in nets for p in f.by_net.get(n, []) if p.ref != ref):
+        if supplies.is_(KNOWN_KIND, r) and not supplies.connector(f, r) or supplies.channel(f, r) is not None:
+            if f.fitted(r) and r not in sure and any(net in nets and supplies.role(f, r, n) == "power_out" for n, (net, _) in f.pins(r).items()):
+                maybe.append(r)
+        elif supplies.connector(f, r) and (supplies.is_("BT|BAT", r) or re.search(JACK, f'{f.b.info[r]["lib"]} {f.b.parts.get(r, "")}', re.I) or any(re.search(supplies.INPUT, n, re.I) for n, _ in f.pins(r).values() if n in nets)):
+            sure.append(r)
+        elif not (supplies.is_("JP", r) and supplies.nets_of(f, r) == supplies.channel(f, ref)):      # a jumper across the transistor is a bypass
+            maybe.append(r)
+    return sure, maybe
 
 
-def direction(f, ref, before, after, supply):
-    """(before, after, why it is not certain that power enters there). One side must reach a recognised input, and the other nothing through which power could come in."""
+def direction(f, ref, before, after, supply, drain):
+    """(before, after, the doubt that is left, whether anything was found). It is certain only if one side reaches a recognised source and nothing at all on the other side, up to the first converter, could bring power in."""
     high = before == supply
     a, b = (entries(f, reach(f, n, ref), ref) for n in ((before, after) if high else (supply, after)))
     if not high:                                           # what hangs on both wires of the input lies on the input's side
-        held, rest = supplies.nets_of, [r for x in a.values() for r in x]
-        b = {k: [r for r in v if r not in f.regs and before not in held(f, r)] for k, v in a.items()}
-        b["point"] = []
-        b["maybe"] += sorted({j for n in f.rails if (j := socket(f, n)) and j not in rest})
-        a = {k: [r for r in v if before in held(f, r)] for k, v in a.items()}
-    clear = lambda x, y: (x["sure"] or x["named"]) and not (y["sure"] or y["named"] or y["maybe"] or y["point"] and not x["sure"])
-    if clear(a, b):
-        return before, after, ""
-    if high and clear(b, a):
-        return after, before, ""
-    said, short = lambda x: ", ".join(dict.fromkeys(r for k in ("sure", "named", "maybe", "point") for r in x[k])), lambda n: n.rsplit("/", 1)[-1]
-    return before, after, f"Power could come in on both sides of it: {said(a)} on the side of {short(before)}, {said(b)} on the side of {short(after)}." if said(a) and said(b) else f"Nothing on either side of it is recognised as the input{f', only {said(a) or said(b)} is there' if said(a) or said(b) else ''}."
+        on = lambda r: before in supplies.nets_of(f, r)
+        others = sorted({j for n in f.rails if (j := socket(f, n)) and j not in a[0] + a[1]})
+        a, b = [[r for r in v if on(r)] for v in a], [[r for r in a[0] if r not in f.regs and not on(r)], [r for r in a[1] if not on(r)] + others]
+    if a[0] and not b[0] + b[1]:
+        return before, after, "", True
+    if high and b[0] and not a[0] + a[1]:
+        return after, before, "", True
+    say = lambda v: " or ".join(sorted(v, key=parts.natural)[:4]) + (f" or {len(v) - 4} more" if len(v) > 4 else "")
+    a, b, turned = a[0] + a[1], b[0] + b[1], drain != before
+    word = lambda right: f"{ref} is right" if right else f"{ref} is backwards"
+    if a and b:
+        return before, after, f"Power could come in on both sides of it. If it enters at {say(a)}, {word(not turned)}; if it enters at {say(b)}, {word(turned)}.", True
+    return before, after, f"Nothing in the design says whether power comes in at {say(a or b)} or leaves there. If it enters there, {word(turned == bool(b))}.", bool(a or b)
 
 
 def bypass(f, ref, before, after, forward):
@@ -104,6 +106,18 @@ def way(f, ref):
             if len(held) == len(nets - held) == 1 and nets - held <= f.ground:
                 return *held, *(nets - held), n
     return None
+
+
+def lone(f, ref, t, e):
+    """The same as way() for a transistor that is always on in a supply whose input was not recognised. None for all others, and behind a regulator, where nothing can be reversed."""
+    nets = supplies.channel(f, ref) or set()
+    if not t or not e or t["type"] != "P" or len(nets) != 2 or nets & f.back or not nets & set(f.rails):
+        return None
+    g = drive(f, ref, e, f.back)
+    if g["signal"] or g["odd"] or not g["pull"] or any(r in f.regs for n in nets for r in entries(f, reach(f, n, ref), ref)[0]):
+        return None
+    before, after = sorted(nets, key=lambda n: (f.rails.get(n, {}).get("through") == ref, n))
+    return before, after, before
 
 
 def drive(f, ref, e, far):
@@ -148,40 +162,55 @@ def blockers(f, ref, net):
 
 
 def review(f):
+    """Every transistor by itself, so that one that breaks hides no other."""
+    return [c for ref in sorted(f.b.info, key=parts.natural) for c in parts.alone(f"{ref}: transistor in the supply", one, f, ref)]
+
+
+def one(f, ref):
+    from .analyse import ERRORS
     out = []
-    for ref, wrong in f.odd_pads.items():
-        if f.fitted(ref):
-            pads, usual = parts.library(f.name[ref], parts.FETS)[1]["pads"], f.b.info[ref]["lib"].startswith("Package_")
-            out.append(Check("circuit", f"{ref}: pads of the transistor", FAIL if usual else INCONCLUSIVE, xy=tuple(f.b.info[ref]["at"]), where=f"{ref} ({f.name[ref]})",
-                             note=f"Its symbol calls {', '.join(f'pad {n} {name}' for n, name in wrong.items())}, but by its datasheet {', '.join(f'pad {n} is {pads[n]}' for n in wrong)}, so it is not connected as drawn." + ("" if usual else " That holds unless its footprint numbers the pads in its own way."),
-                             fix="Use a symbol whose pad numbers match the datasheet, then update the board and its tracks."))
-    for ref in sorted(f.b.info, key=parts.natural):
-        names = {name.lower() for _, name in f.pins(ref).values()}
-        if not f.fitted(ref) or ref in f.odd_pads or supplies.channel(f, ref) is None or names & {"b", "base", "e", "emitter", "k", "a"} or not (w := way(f, ref)):
-            continue
-        t, e, mpn, at = parts.library(f.name[ref], parts.FETS)[1], ends(f, ref), f.name[ref] or "a transistor without a part number", tuple(f.b.info[ref]["at"])
-        before, after, supply = w
-        high, short = before == supply, lambda n: n.rsplit("/", 1)[-1]
-        before, after, doubt = direction(f, ref, before, after, supply)
-        supply = before if high else supply
-        g = drive(f, ref, e, f.back if high else set(f.rails) - set(e.values())) if e else None
-        if g and g["signal"]:                              # a load switch, or a controller that acts as a diode: made to be the other way round, or judged by its controller
-            continue
-        where = f"{ref} ({mpn}), from {short(before)} to {short(after)}"
-        add = lambda name, v, note, fix="", **k: out.append(Check("circuit", f"{ref}: {name}", v, xy=at, where=where, note=note, fix=fix, **k))
-        TURN, GATE = "protection against a reversed supply", "gate voltage"
-        if not t or not e:
-            what = "whether it is P- or N-channel, which pads are gate, drain and source, and its highest gate-to-source voltage" if not t else "which pads are gate, drain and source"
-            add(TURN, NOT_CHECKED, f"{mpn} passes on the whole input, but {'it is not in the library' if not t else 'its pads have no clear names'}. Needed from its datasheet: {what}.", f"Compare with its datasheet: its body diode must conduct from {short(before)} to {short(after)}." if high else f"Compare with its datasheet: its body diode must conduct from {short(after)} to {short(before)}.")
-            continue
-        pads = lambda k: ", ".join(n for n, (net, name) in f.pins(ref).items() if net == e[k] and re.fullmatch(rf"{k}\w*", name, re.I))
-        on, off = "ground" if high else short(supply), "the supply" if high else "ground"
-        if (t["type"] == "P") != high or g["odd"] or not g["pull"]:
-            why = f"A {t['type']}-channel transistor is unusual in the {'supply' if high else 'ground wire'}" if (t["type"] == "P") != high else f"What drives its gate is not clear{' (' + ', '.join(g['odd']) + ')' if g['odd'] else ''}"
-            add(TURN, INCONCLUSIVE, f"{why}, so whether it guards against a reversed supply or switches a load cannot be told.", f"If it is meant as protection, connect its gate to {on} through a resistor, and its drain to {short(before)}.")
-            continue
-        # which way round
-        others, sure = blockers(f, ref, supply), "pads" in t
+    if f.fitted(ref) and (wrong := f.odd_pads.get(ref)):
+        pads, usual = parts.library(f.name[ref], parts.FETS)[1]["pads"], f.b.info[ref]["lib"].startswith("Package_")
+        out.append(Check("circuit", f"{ref}: pads of the transistor", FAIL if usual else INCONCLUSIVE, xy=tuple(f.b.info[ref]["at"]), where=f"{ref} ({f.name[ref]})",
+                         note=f"Its symbol calls {', '.join(f'pad {n} {name}' for n, name in wrong.items())}, but by its datasheet {', '.join(f'pad {n} is {pads[n]}' for n in wrong)}, so it is not connected as drawn." + ("" if usual else " That holds unless its footprint numbers the pads in its own way."),
+                         fix="Use a symbol whose pad numbers match the datasheet, then update the board and its tracks."))
+        return out
+    names = {name.lower() for _, name in f.pins(ref).values()}
+    if not f.fitted(ref) or supplies.channel(f, ref) is None or names & {"b", "base", "e", "emitter", "k", "a"}:
+        return out
+    t, e, mpn, at = parts.library(f.name[ref], parts.FETS)[1], ends(f, ref), f.name[ref] or "a transistor without a part number", tuple(f.b.info[ref]["at"])
+    if not (w := way(f, ref) or lone(f, ref, t, e)):
+        return out
+    before, after, supply = w
+    high, short = before == supply, lambda n: n.rsplit("/", 1)[-1]
+    broken = None
+    try:
+        before, after, doubt, found = direction(f, ref, before, after, supply, e["d"] if e else None)
+    except ERRORS as x:                                    # the gate can still be judged
+        broken, doubt, found = x, "On which side power comes in could not be worked out.", True
+    supply = before if high else supply
+    g = drive(f, ref, e, f.back if high else set(f.rails) - set(e.values())) if e else None
+    if g and g["signal"]:                              # a load switch, or a controller that acts as a diode: made to be the other way round, or judged by its controller
+        return out
+    where = f"{ref} ({mpn}), from {short(before)} to {short(after)}"
+    add = lambda name, v, note, fix="", **k: out.append(Check("circuit", f"{ref}: {name}", v, xy=at, where=where, note=note, fix=fix, **k))
+    TURN, GATE = "protection against a reversed supply", "gate voltage"
+    if not t or not e:
+        what = "whether it is P- or N-channel, which pads are gate, drain and source, and its highest gate-to-source voltage" if not t else "which pads are gate, drain and source"
+        add(TURN, NOT_CHECKED, f"{mpn} passes on the whole input, but {'it is not in the library' if not t else 'its pads have no clear names'}. Needed from its datasheet: {what}.", f"Compare with its datasheet: its body diode must conduct from {short(before)} to {short(after)}." if high else f"Compare with its datasheet: its body diode must conduct from {short(after)} to {short(before)}.")
+        return out
+    pads = lambda k: ", ".join(n for n, (net, name) in f.pins(ref).items() if net == e[k] and re.fullmatch(rf"{k}\w*", name, re.I))
+    on, off = "ground" if high else short(supply), "the supply" if high else "ground"
+    if (t["type"] == "P") != high or g["odd"] or not g["pull"]:
+        why = f"A {t['type']}-channel transistor is unusual in the {'supply' if high else 'ground wire'}" if (t["type"] == "P") != high else f"What drives its gate is not clear{' (' + ', '.join(g['odd']) + ')' if g['odd'] else ''}"
+        add(TURN, INCONCLUSIVE, f"{why}, so whether it guards against a reversed supply or switches a load cannot be told.", f"If it is meant as protection, connect its gate to {on} through a resistor, and its drain to {short(before)}.")
+        return out
+    sure = "pads" in t
+
+    def way_round():
+        if broken:
+            raise broken
+        others = blockers(f, ref, supply)
         flow = f"Its body diode conducts from {'drain to source' if t['type'] == 'P' else 'source to drain'}"
         wrong = f"{flow}, here from {short(e['d'] if high else e['s'])} to {short(e['s'] if high else e['d'])}, against the normal current. With the supply connected backwards that diode conducts, so the board gets the reversed voltage"
         swap = f"Swap drain and source: drain (pad {pads('d')}) to {short(before)}, source (pad {pads('s')}) to {short(after)}."
@@ -189,7 +218,10 @@ def review(f):
         if around:
             add(TURN, INCONCLUSIVE, f"It is bypassed: {', '.join(around)} leads around it, so a reversed supply gets past it whichever way round it sits.", f"Leave out {around[0]} if {ref} should protect the board.")
         elif doubt:
-            add(TURN, INCONCLUSIVE, f"{doubt} So whether it is the right way round cannot be told.", f"Compare with the schematic: its drain (pad {pads('d')}, on {short(e['d'])}) belongs on the side where power comes in.")
+            if not found:
+                add(TURN, NOT_CHECKED, "No input found: nothing on either side of it, no connector, battery, test point or hole, could bring power in.", f"Look up where power enters. Its drain (pad {pads('d')}, on {short(e['d'])}) belongs on that side.")
+                return []
+            add(TURN, INCONCLUSIVE, doubt, "Look at what is connected there on the real board.")
         elif e["d"] == before:
             add(TURN, PASS, f"{flow}, the way the current normally flows, so a reversed supply is kept out.")
         elif others:
@@ -200,34 +232,39 @@ def review(f):
             add(TURN, INCONCLUSIVE, f"By the names of its pads it is the wrong way round. {wrong}. But the pad numbers of {mpn} are not in the library.", f"Compare the pads with its datasheet. If the names are right: {swap[0].lower() + swap[1:]}")
         else:
             add(TURN, FAIL, f"It is the wrong way round and protects nothing. {wrong}.", swap)
-        # the gate
-        rail, top, j = f.rails[supply], t["vgs"], socket(f, supply)
+        return []
+
+    def at_gate():
+        rail, top, j = f.rails.get(supply, {"volts": None, "grade": ""}), t["vgs"], socket(f, supply)
         par = lambda xs: 1 / sum(1 / x for x in xs) if all(xs) else 0.0
         pull = par(g["pull"])
         share = par(g["hold"]) / (par(g["hold"]) + pull) if g["hold"] and pull else 1.0
         volts = rail["volts"] * share if rail["volts"] and rail["grade"] == KNOWN else None
-        cc = {net for net, name in f.pins(j).values() if net and re.fullmatch(r"CC[12]?", name, re.I)}
+        cc = {net for net, name in (f.pins(j).values() if j else ()) if net and re.fullmatch(r"CC[12]?", name, re.I)}
         cc |= {n for c in cc for p in f.by_net[c] if supplies.is_("R", p.ref) for n in supplies.nets_of(f, p.ref) - f.back}      # a chip behind small resistors asks just as well
-        usb = rail["volts"] == 5 and rail["grade"] == KNOWN and re.search(r"usb", f.b.info[j]["lib"] + f.name[j] + f.b.parts.get(j, ""), re.I) and not any(re.match(r"(U|IC)\d", p.ref) for n in cc for p in f.by_net[n])
+        usb = j and rail["volts"] == 5 and rail["grade"] == KNOWN and re.search(r"usb", f.b.info[j]["lib"] + f.name[j] + f.b.parts.get(j, ""), re.I) and not any(re.match(r"(U|IC)\d", p.ref) for n in cc for p in f.by_net[n])
         clamps = [(r, right, parts.library(f.name[r], parts.ZENERS)[1]) for r, right in g["clamps"]] if pull else []
-        plain, unsure = add, doubt or ("" if sure else f"The pad numbers of {mpn} are not in the library.")
+        unsure = doubt or ("" if sure else f"The pad numbers of {mpn} are not in the library.")
 
-        def add(name, v, note, fix="", plain=plain, unsure=unsure, doubt=doubt, **k):      # the same certainty as above: about the side, and to fail also about the pads
+        def put(name, v, note, fix="", **k):      # the same certainty as above: about the side, and to fail also about the pads
             held = doubt if v == PASS else unsure if v == FAIL else ""
-            plain(name, INCONCLUSIVE if held else v, f"{note} {held}".strip(), fix or ("Find out where power comes in." if held else ""), **k)
+            add(name, INCONCLUSIVE if held else v, f"{note} {held}".strip(), fix or ("Find out where power comes in." if held else ""), **k)
 
         limit = f"{mpn} takes at most {top:g} V between gate and source"
         cure = f"Fit a Zener diode for less than {top:g} V between gate and source, cathode on the side of {off if high else 'the gate'}" + ("" if pull else f", and a resistor between gate and {on}") + "."
         if best := min((z["most"] for _, right, z in clamps if right and z and z["most"] <= top), default=None):
-            add(GATE, PASS, f"{limit}, and {', '.join(r for r, *_ in clamps)} holds it at {best:g} V or less, whatever the input.", value=best, limit=top, unit="V")
+            put(GATE, PASS, f"{limit}, and {', '.join(r for r, *_ in clamps)} holds it at {best:g} V or less, whatever the input.", value=best, limit=top, unit="V")
         elif bad := [r for r, right, _ in clamps if not right]:
-            add(GATE, INCONCLUSIVE, f"{limit}. {', '.join(bad)} between them does not clearly have its cathode on the positive side; turned round it conducts at under 1 V and the transistor stays off.", f"Turn {bad[0]} so that its cathode is on the side of {off if high else 'the gate'}.", limit=top, unit="V")
+            put(GATE, INCONCLUSIVE, f"{limit}. {', '.join(bad)} between them does not clearly have its cathode on the positive side; turned round it conducts at under 1 V and the transistor stays off.", f"Turn {bad[0]} so that its cathode is on the side of {off if high else 'the gate'}.", limit=top, unit="V")
         elif blank := [r for r, _, z in clamps if not z]:
-            add(GATE, NOT_CHECKED, f"{limit}. {', '.join(f'{r} ({f.name[r] or f.b.parts.get(r, chr(63))})' for r in blank)} may limit it, but is not in the library. Needed from its datasheet: its highest Zener voltage.", f"Compare that with {top:g} V.", limit=top, unit="V")
+            put(GATE, NOT_CHECKED, f"{limit}. {', '.join(f'{r} ({f.name[r] or f.b.parts.get(r, chr(63))})' for r in blank)} may limit it, but is not in the library. Needed from its datasheet: its highest Zener voltage.", f"Compare that with {top:g} V.", limit=top, unit="V")
         elif volts and volts > top:
-            add(GATE, FAIL, f"{limit}, but gets {volts:.3g} V from {short(supply)}{', after the divider at its gate' if share < 1 else ''}. That destroys its gate, and then it no longer protects or no longer conducts.", cure, value=volts, limit=top, unit="V")
+            put(GATE, FAIL, f"{limit}, but gets {volts:.3g} V from {short(supply)}{', after the divider at its gate' if share < 1 else ''}. That destroys its gate, and then it no longer protects or no longer conducts.", cure, value=volts, limit=top, unit="V")
         elif usb and USB_MOST * share <= top:
-            add(GATE, PASS, f"{limit}, and a USB port gives at most {USB_MOST:g} V.", value=USB_MOST * share, limit=top, unit="V")
+            put(GATE, PASS, f"{limit}, and a USB port gives at most {USB_MOST:g} V.", value=USB_MOST * share, limit=top, unit="V")
         else:
-            add(GATE, INCONCLUSIVE if clamps else NOT_CHECKED, f"{limit}" + (f", and {clamps[0][0]} may let through {clamps[0][2]['most']:g} V" if clamps else "") + (f". {short(supply)} has {rail['volts']:g} V by its name" if volts else "") + f". The highest voltage that {short(supply)} can get is not in the design. It must stay below {math.floor(10 * top / share) / 10:g} V, also for a moment.", f"Compare the highest input voltage with that. If it can be higher: {cure[0].lower() + cure[1:]}", value=volts, limit=top, unit="V")
-    return out
+            put(GATE, INCONCLUSIVE if clamps else NOT_CHECKED, f"{limit}" + (f", and {clamps[0][0]} may let through {clamps[0][2]['most']:g} V" if clamps else "") + (f". {short(supply)} has {rail['volts']:g} V by its name" if volts else "") + f". The highest voltage that {short(supply)} can get is not in the design{'' if j else ', because no connector or battery was recognised as its input'}. It must stay below {math.floor(10 * top / share) / 10:g} V, also for a moment.", f"Compare the highest input voltage with that. If it can be higher: {cure[0].lower() + cure[1:]}", value=volts, limit=top, unit="V")
+        return []
+
+    out += parts.alone(f"{ref}: {TURN}", way_round)
+    return out + parts.alone(f"{ref}: {GATE}", at_gate) if found else out

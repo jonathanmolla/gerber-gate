@@ -2,9 +2,10 @@
 
 For each check a board that has it right, one that has it wrong, and those where it cannot be decided."""
 import unittest
+from unittest import mock
 
 from boards import board
-from pcbverify import auto, parts
+from pcbverify import auto, parts, protect
 from pcbverify.checks import FAIL, INCONCLUSIVE, NOT_CHECKED, PASS
 from test_analyse import load
 from test_supplies import GND, part, two
@@ -35,10 +36,10 @@ def entry(q, vin="VBAT", load_="VM_IN", socket="Barrel_Jack", lib="t:t", more=""
 class Turned(unittest.TestCase):
     """TI SLVA139 p. 2: the body diode points the way the current normally flows."""
 
-    def one(self, checks, verdict, name=TURN):
+    def one(self, checks, verdict, name=TURN, full=True):
         got = said(checks, name)
         self.assertEqual([c.verdict for c in got], [verdict], got)
-        self.assertTrue(got[0].xy and got[0].where and got[0].note and (got[0].fix or verdict == PASS), got)
+        self.assertTrue(not full or got[0].xy and got[0].where and got[0].note and (got[0].fix or verdict == PASS), got)
         return got[0]
 
     def test_drain_at_the_input_is_right(self):
@@ -91,7 +92,6 @@ class Turned(unittest.TestCase):
             q = lambda a, b: fet("Q1", FET, "GND", *((a, b) if right else (b, a)))
             sure = PASS if right else FAIL
             self.one(entry(q("+12V", "VCC"), "+12V", "VCC"), sure)
-            self.one(entry(q("+12V", "VCC"), "+12V", "VCC", more=part("TP1", "TestPoint", "1 VCC", y=36)), sure)      # beside a jack a test point is no input
             for checks in (entry(q("+12V", "VCC"), "+12V", "VCC", more=header("VCC")),                # a connector on both sides
                            entry(q("+12V", "VCC"), "+12V", "VCC", socket="Screw_Terminal"),            # nothing says that this one is the input
                            entry(q("+12V", "VIN"), "+12V", "VIN", socket="Screw_Terminal", more=header("VIN")),
@@ -99,6 +99,53 @@ class Turned(unittest.TestCase):
                 c = self.one(checks, INCONCLUSIVE)
                 self.assertNotIn("Swap", c.fix)
                 self.assertNotIn("swap", c.fix)
+
+    def test_a_name_never_rules_an_input_out(self):
+        for name in ("VMOT", "+24V_MOTOR", "MOTOR_PWR", "VLED", "V_LOAD"):
+            for d, s, first, then in ((name, "VIN", "right", "backwards"), ("VIN", name, "backwards", "right")):
+                c = self.one(entry(fet("Q1", FET, "GND", d, s), name, "VIN", socket="Screw_Terminal", more=part("J2", "Conn_01x02", "1 VIN", "2 GND", y=36)), INCONCLUSIVE)
+                self.assertRegex(c.note, f"at J1, Q1 is {first}")
+                self.assertIn(f"at J2, Q1 is {then}", c.note)
+
+    def test_a_pad_leaves_a_doubt_beside_a_sure_input(self):
+        dnp = part("J2", "Conn_01x02", "1 VCC", "2 GND", y=36).replace('(property "Value"', '(attr dnp) (property "Value"')
+        for pad in [part(r, "Pad", "1 VCC", y=36) for r in ("TP1", "H1", "PWR1", "JP1", "BT1")] + [dnp]:
+            for d, s in (("VBUS", "VCC"), ("VCC", "VBUS")):
+                c = self.one(entry(fet("Q1", FET, "GND", d, s), "VBUS", "VCC", socket="USB_A", more=pad), INCONCLUSIVE)
+                self.assertNotIn("Swap", c.fix)
+
+    def wires(self, wire, d, s):
+        return circuit(part(wire, "BAT+", f"1 {d}"), part("TP2", "BAT-", "1 GND", y=11), fet("Q1", "AO3401A", "GND", d, s), two("C1", "10uF", d, "GND", y=26), two("C2", "1uF", s, "GND", y=22), part("U1", "NCP718BSN330T1G", f"1 {s} VIN", "2 GND GND", "5 +3V3 VOUT", y=28), two("C3", "100nF", "+3V3", "GND", y=32))
+
+    def test_an_input_without_a_connector(self):
+        for wire in ("TP1", "H1"):
+            for d, s in (("VBAT", "VSYS"), ("VDC", "VSYS")):
+                checks = self.wires(wire, d, s)
+                self.one(checks, INCONCLUSIVE)
+                self.assertIn("no connector", self.one(checks, NOT_CHECKED, GATE).note)
+                self.assertEqual([c.verdict for c in said(checks, "U1: output capacitance")], [FAIL])
+
+    def test_a_check_that_breaks_hides_no_other(self):
+        for where, broken, left in ((protect, "review", "U1: output capacitance"), (parts, "output_caps", TURN), (parts, "strangers", "U1: output capacitance")):
+            with mock.patch.object(where, broken, side_effect=KeyError("x")):
+                checks = self.wires("TP1", "VBAT", "VSYS")
+            self.assertEqual(len([c for c in checks if c.verdict == INCONCLUSIVE and "could not run" in c.note]), 1, broken)
+            self.assertTrue([c for c in said(checks, left) if "could not run" not in c.note], broken)
+
+    def test_direction_and_gate_do_not_hide_each_other(self):
+        class Broken:
+            def __getattr__(self, name):
+                raise KeyError("x")
+        for name, new, lost, left, v in (("bypass", mock.Mock(side_effect=KeyError("x")), TURN, GATE, NOT_CHECKED), ("direction", mock.Mock(side_effect=KeyError("x")), TURN, GATE, NOT_CHECKED), ("math", Broken(), GATE, TURN, FAIL)):
+            with mock.patch.object(protect, name, new):
+                checks = entry(fet("Q1", FET, "GND", "VM_IN", "VBAT"))
+            self.assertIn("could not run", self.one([c for c in checks if lost in c.name], INCONCLUSIVE, lost, False).note)
+            self.one(checks, v, left)
+
+    def test_no_input_at_all_is_said(self):
+        q = lambda g: circuit(fet("Q1", FET, g, "VBUS", "VSUP"), two("C1", "10uF", "VSUP", "GND", y=26), two("R1", "100k", "G1", "VBUS"), part("U5", "STM32F103C8", "1 G1 PA1", "2 GND VSS", y=24), part("U1", "AP2112K-3.3", "1 VSUP VIN", "2 GND GND", "5 +3V3 VOUT", y=28))
+        self.assertIn("No input found", self.one(q("GND"), NOT_CHECKED).note)
+        self.assertEqual(said(q("G1"), "Q1"), [])
 
     def test_an_input_that_is_only_pads_is_not_certain(self):
         for pad in ("TP1", "H1", "PWR1"):
