@@ -15,6 +15,7 @@ from .thermal import Plate, ipc_area, ipc_rise
 PASS, FAIL, INCONCLUSIVE, NOT_CHECKED = "PASS", "FAIL", "INCONCLUSIVE", "NOT CHECKED"
 IPC_SPREAD = 0.30            # combined copper tolerance and scatter of the IPC-2221 fit
 MODEL = 0.20                 # scatter of the heat model against published measurements (references/README.md)
+BOARD_LIMIT = 85.0           # copper temperature that a drop is shown at when the real one is not known; it decides nothing
 COARSE = 1.4                 # second grid, to measure the pour solver's own error
 
 
@@ -151,11 +152,14 @@ def _job(args):
     watt = (m._x[A] - m._x[B]) ** 2 * G
     xyz = np.array(m.u.xyz)
     heat = {}
+    spots, group = [], [np.arange(n)]                # where each piece of copper lies, and the piece that every edge of the network belongs to
     for e, w in zip(m.el, watt[:n]):
         x, y = ((e.p[0] + e.q[0]) / 2, (e.p[1] + e.q[1]) / 2)
         ls = e.layer.split("-")                        # a via piece is named after the two layers it joins
         for l in ls:
             heat[round(x), round(y), l] = heat.get((round(x), round(y), l), 0.0) + float(w) / len(ls)
+        k = math.ceil(math.dist(e.p, e.q)) + 1       # every millimetre along a track
+        spots.append([(e.p[0] + (e.q[0] - e.p[0]) * (i + .5) / k, e.p[1] + (e.q[1] - e.p[1]) * (i + .5) / k, l) for i in range(k) for l in ls])
     at, dense = n, (0.0, None, "")
     flow = {}                                      # layer -> {mm cell: [jx sum, count, jy sum, count]}, A/mm2
     ends = [p.at for p in get(source)] + [p.at for k, _ in loads.values() for p in get(k)]
@@ -164,6 +168,10 @@ def _job(args):
         q = np.rint(xyz[i, :2]).astype(int)
         for (x, y), v in zip(*_sum_by(q, w)):
             heat[int(x), int(y), layer] = heat.get((int(x), int(y), layer), 0.0) + float(v)
+        if want:
+            own, inv = np.unique(q, axis=0, return_inverse=True)
+            group.append(len(spots) + inv.ravel())
+            spots += [[(int(x), int(y), layer)] for x, y in own]
         face = g * m.rho / thickness[layer]
         amps = np.abs(m._x[A[at:at + len(i)]] - m._x[B[at:at + len(i)]]) * g
         h = m.grids[layer].h
@@ -193,11 +201,14 @@ def _job(args):
     out["flow"] = {l: [(x, y, e[0] / max(1, e[1]), e[2] / max(1, e[3])) for (x, y), e in c.items()] for l, c in flow.items()}
     out["runs"] = _runs(m, r)
     if want:
-        out["shares"] = {}
+        out["shares"], out["local"], out["spots"] = {}, {}, spots
+        group = np.concatenate(group)
         for name in want:
             if name in r.broken:
                 continue
-            el, pours = m.shares(name)
+            v, ohms = m.losses(name)
+            el, pours = m.shares(name, v)
+            out["local"][name] = (np.bincount(group, v, len(spots)), ohms)       # volts of this load's drop lost in every piece
             out["shares"][name] = ([sum(el[k] for k in run["els"]) for run in out["runs"]],
                                    sum(v for k, v in el.items() if m.el[k].kind == "via"), pours)
     return out
@@ -268,6 +279,12 @@ def verify_physics(board, setup, workers=None):
                          note=f"The board file gives no thickness for {', '.join(missing)}. "
                               "Set it in KiCad's board stackup, or as copper_um in the setup file."))
         return out, maps
+    absent = [l for l in board.copper if l not in board.z]
+    if absent:
+        out.append(Check("power", "Copper thickness", INCONCLUSIVE, where=", ".join(absent),
+                         note=f"The board's stackup does not list {', '.join(absent)}: it gives no thickness for it and not how deep it lies, so voltage drop and temperature were not worked out.",
+                         fix="Open Board Setup > Physical Stackup in KiCad, check the layers and save the board."))
+        return out, maps
 
     key = lambda ps: [(p.name, p.uuid, p.at) for p in ps]
     lean = replace(board, text="", outline=[])
@@ -318,8 +335,10 @@ def verify_physics(board, setup, workers=None):
         res = {t: _job(a) for t, a in zip(todo, args)}
 
     good = [n for n in jobs if "error" not in res[n, 1.0] and "error" not in res[n, COARSE]]
-    heat = [([(x, y)], w, l) for n in good for x, y, l, w in res[n, 1.0]["heat"]]
-    copper_c, factor = _temperatures(board, setup, thick, heat, out, maps)
+    heat = [((x, y), w, l) for n in good for x, y, l, w in res[n, 1.0]["heat"]]
+    cold = [n for n in jobs if n not in good or res[n, 1.0]["broken"]] + setup.get("cold", [])       # supplies whose current heats nothing in the model
+    *hottest, warm, why = _temperatures(board, setup, thick, heat, cold, out, maps)
+    piece = {n: np.array([max(warm(*p) for p in ps) for ps in res[n, 1.0]["spots"]]) for n in good if "spots" in res[n, 1.0]} if warm else {}
 
     # Voltage drop, supply plus return
     for r in setup["rail"]:
@@ -338,6 +357,11 @@ def verify_physics(board, setup, workers=None):
                 out.append(Check("power", title, FAIL if err[0][0] == "open" else INCONCLUSIVE,
                                  limit=limit, unit="mV", note=err[0][1] + "."))
                 continue
+            copper_c, factor = _local(res[net, 1.0], l["name"], piece[net]) if net in piece and l["name"] in res[net, 1.0]["local"] else hottest
+            low, ground = factor, hottest[1]
+            if why:                                          # shown with hot copper; any assumed temperature can be too low, so this never passes
+                copper_c = max(BOARD_LIMIT, hottest[0], copper_c)
+                factor = ground = 1 + TCR * (copper_c - 20)
             keys = [l["name"], net + "|" + l["name"]]
             broken = {k: v for n in nets for k, v in res[n, 1.0]["broken"].items()}
             mine = [broken[k] for k in keys if k in broken]
@@ -360,7 +384,7 @@ def verify_physics(board, setup, workers=None):
                     there = [v[k] for k in key(l["ground"]) if v.get(k) is not None]
                     here = [v[k] for k in key(r["ground"]) if v.get(k) is not None]
                     ret = max(there) - np.mean(here) if there and here else math.nan      # not reached: undecided, never a pass
-                parts.append((fwd * factor * 1e3, float(ret) * factor * 1e3))
+                parts.append((fwd * factor * 1e3, float(ret) * ground * 1e3))        # ground is shared by every load: its hottest copper counts
             total = sum(parts[0])
             u = tol * total + abs(total - sum(parts[1]))
             note = f"Supply path {parts[0][0]:.1f} mV" + (
@@ -369,6 +393,11 @@ def verify_physics(board, setup, workers=None):
             c = Check("power", title, judge(total, u, limit), total, limit, u, "mV", note=note)
             if c.verdict != PASS:
                 _explain_drop(c, res[net, 1.0], l["name"], factor, tol, abs(total - sum(parts[1])), parts[0][1], net)
+            if why:
+                c.note += (f" This holds only if the copper stays under {copper_c:.0f} °C." if c.verdict == PASS else "") + f" The copper temperature could not be worked out: {why}"
+                f, g = zip(*parts)
+                least = [x * low / factor + y * hottest[1] / ground for x, y in zip(f, g)]
+                c.verdict = FAIL if judge(least[0], tol * least[0] + abs(least[0] - least[1]), limit) == FAIL else INCONCLUSIVE
             out.append(c)
 
     # Current and self-heating of each track run and via
@@ -417,21 +446,48 @@ def verify_physics(board, setup, workers=None):
     return out, maps
 
 
-def _temperatures(board, setup, thick, heat, out, maps):
-    """Board and junction temperature. Returns (copper temperature, resistance factor)."""
+def _local(r, load, a):
+    """Mean temperature of the copper on the way to a load, by the voltage lost in it, and its resistance factor. a: the factor of every piece.
+
+    Uneven heat also moves current to colder copper. The last term is the most that this can add to the drop:
+    s^2 / (1 - s) sqrt(P R), for a resistance that varies by up to a share s around its middle, P watts in the net and R ohms to the load."""
+    volts, ohms = r["local"][load]
+    drop = float(volts.sum())
+    if drop <= 0:                                            # no copper between them, so there is nothing to scale
+        return 20.0, 1.0
+    lo, hi = float(a.min()), float(a.max())
+    s = (hi - lo) / (hi + lo)
+    f = float(volts @ a) / drop + (hi + lo) / 2 * s * s / (1 - s) * math.sqrt(sum(h[3] for h in r["heat"]) * ohms) / drop
+    return 20 + (f - 1) / TCR, f
+
+
+def _temperatures(board, setup, thick, heat, cold, out, maps):
+    """Board and junction temperature. cold: supplies whose heat is not in `heat`.
+
+    Returns (hottest copper temperature, its resistance factor, the factor at (x, y, layer), why the copper may be hotter than that). Without a temperature: the air's, its factor, None, the reason."""
     b, alpha = setup["board"], lambda t: 1 + TCR * (t - 20)
     amb = b.get("ambient_c")
     hot = [p for p in setup["part"] if p["watts"] > 0]
-    fallback = (amb if amb is not None else 25) + 20
+    bare = [p["ref"] for p in hot if not any(q.ref == p["ref"] for q in board.pads)]       # no pad to put its heat into
+    hot = [p for p in hot if p["ref"] not in bare]
     why = ("No ambient_c set." if amb is None else
-           "No part power listed. Add [[part]] entries for regulators, power switches and other hot parts." if not hot and not (heat and setup.get("cells")) else
+           "No part power listed. Add [[part]] entries for regulators, power switches and other hot parts." if not hot and not bare and not (heat and setup.get("cells")) else
+           f"The board outline (Edge.Cuts) has a shape that cannot be read: {', '.join(sorted(set(board.unread)))}." if board.unread else
            "The board outline (Edge.Cuts) is missing." if not board.outline else "")
+
+    def unknown(why, xy=None):
+        out.append(Check("thermal", "Board temperature", NOT_CHECKED, xy=xy, where="" if xy is None else f"({xy[0]:.2f}, {xy[1]:.2f})",
+                         note=why))
+        air = 25 if amb is None else amb
+        return air, alpha(air), None, why
+
     if why:
-        out.append(Check("thermal", "Board temperature", NOT_CHECKED,
-                         note=why + f" Copper is assumed to be at {fallback:.0f} °C."))
-        return fallback, alpha(fallback)
+        return unknown(why)
+    if board.loose:
+        d, a, e = min((math.dist(p, q), p, q) for i, p in enumerate(board.loose) for q in board.loose[:i])
+        return unknown(f"The board outline (Edge.Cuts) does not close: the ends at ({a[0]:.2f}, {a[1]:.2f}) and ({e[0]:.2f}, {e[1]:.2f}) are {d:.3g} mm apart. Join them in KiCad.", a)
     p = Plate(board, thick, cells=5000)
-    joule = [([p.cell(*c) for c in cells], w, l) for cells, w, l in heat]
+    joule = [([c] if (c := p.place(*at)) else [], w, l) for at, w, l in heat]
     pads = [[q for q in board.pads if q.ref == x["ref"]] for x in hot]
     parts = [(q, x["watts"]) for q, x in zip(pads, hot)]
     film = b.get("film_w_m2k")                               # without it, cooling follows from the temperature
@@ -440,26 +496,36 @@ def _temperatures(board, setup, thick, heat, out, maps):
         r = p.settle(board, parts, joule, amb, k, alpha, film)
         r["any"] = r["layers"].max(0)                        # an inner layer can be the hottest
         runs.append(r)
+    gone, every = runs[0]["lost"], sum(w for _, w in parts) + sum(w for _, w, _ in joule)
+    if gone > 1e-5 * every:                                  # the solver's own tolerance: anything above it is heat, not rounding
+        w, at, what = max([(w, at, f"copper on {l}") for (at, w, l), (c, _, _) in zip(heat, joule) if not c] + [(w, q[0].at, q[0].ref) for q, w in parts if not p.part_cells(q)])
+        return unknown(f"{1e3 * gone:.3g} mW of {1e3 * every:.3g} mW of heat falls outside the board outline, most of it from {what} at ({at[0]:.2f}, {at[1]:.2f}), so the outline is wrong or incomplete.", at)
+    if not all(r["settled"] for r in runs):
+        return unknown("The temperature did not settle.")
     base = runs[0]["any"]
     peak = amb + float(base.max())
     spread = lambda f: max(abs(f(r) - f(runs[0])) for r in runs[1:]) + MODEL * f(runs[0])
     i, j = np.unravel_index(int(base.argmax()), base.shape)
     xy = (p.x0 + (i + .5) * p.h, p.y0 + (j + .5) * p.h)
-    total = sum(w for _, w in parts) + sum(w for _, w, _ in joule) * alpha(peak)
-    note = (f"{total:.2f} W in total, {sum(w for _, w, _ in joule) * alpha(peak) * 1e3:.0f} mW of it in copper. "
+    copper = sum(w * alpha(amb + float(runs[0]["layers"][(runs[0]["level"][l], *c[0])])) for c, w, l in joule if c)
+    total = sum(w for _, w in parts) + copper
+    note = (f"{total:.2f} W in total, {copper * 1e3:.0f} mW of it in copper. "
             f"Estimate for still air at {amb:g} °C; the range covers airflow and the model's own error against measured boards.")
-    if p.open_outline:
-        note += " The outline does not close, so its bounding box was used."
     lim = b.get("max_board_c")
     u = spread(lambda r: float(r["any"].max()))
     core = re.search(r'\(material "[^"]*(alumin|metal|copper core|IMS)[^"]*"', board.text, re.I)
     if core:
         out.append(Check("thermal", "Metal-core board", INCONCLUSIVE, note="The heat model does not include the metal core, so real temperatures will be lower than shown."))
     v = judge(peak, u, lim) if lim is not None else NOT_CHECKED
-    missing = setup.get("unheated") or []
-    if v == PASS and setup.get("cells") and (missing or not hot):
-        v = INCONCLUSIVE                                     # heat that is not in the model cannot be shown to be harmless
-        note += (f" Left out, because their power is not known: {', '.join(missing[:8])}{' and more' if len(missing) > 8 else ''}." if missing else " No part that makes heat was recognised.")
+    few = lambda xs: ", ".join(xs[:8]) + (" and more" if len(xs) > 8 else "")
+    missing = (setup.get("unheated") or []) if setup.get("cells") else []
+    lost = ([f"The heat of these parts has no place, because they have no connected pad: {few(bare)}."] if bare else [])
+    lost = " ".join(lost + ([f"The copper heat of these supplies is missing, because they could not be solved: {few(cold)}."] if cold else []))
+    left = " ".join(([f"Left out, because their power is not known: {few(missing)}."] if missing else []) + ([lost] if lost else [])) or ("No part that makes heat was recognised." if setup.get("cells") and not hot else "")
+    unsure = lambda v: INCONCLUSIVE if v == PASS and left else v       # missing heat only makes it hotter, so a fail stands
+    if unsure(v) != v or lost:
+        note += " " + left
+    v = unsure(v)
     out.append(Check("thermal", "Hottest point on the board", v,
                      peak, lim, u, "°C", f"({xy[0]:.1f}, {xy[1]:.1f})",
                      note + ("" if lim is not None else " No max_board_c set."), xy=xy,
@@ -473,15 +539,22 @@ def _temperatures(board, setup, thick, heat, out, maps):
             out.append(Check("thermal", name, NOT_CHECKED, note="Needs theta_jb and max_tj_c from its datasheet."))
             continue
         tj, uj = amb + at(runs[0]) + w * x["theta_jb"], spread(at) + 0.1 * w * x["theta_jb"]
-        v = judge(tj, uj, x["max_tj_c"])
+        v = unsure(judge(tj, uj, x["max_tj_c"]))
         q = next(q for q in board.pads if q.ref == x["ref"])
         out.append(Check("thermal", name, v, tj, x["max_tj_c"], uj, "°C", x["ref"],
-                         f"Board under it {amb + at(runs[0]):.0f} °C, plus {w:g} W through {x['theta_jb']:g} °C/W.", xy=q.at,
+                         f"Board under it {amb + at(runs[0]):.0f} °C, plus {w:g} W through {x['theta_jb']:g} °C/W." + (" " + left if left else ""), xy=q.at,
                          fix="" if v == PASS else "Add copper and thermal vias under the part, lower its power, or use a package that sheds heat better."))
     maps["plate"] = (p, base + amb)
     maps["faces"] = {k: runs[0][k] + amb for k in ("top", "bottom")}
     maps["hot"] = {x["ref"]: amb + float(t) for x, t in zip(hot, runs[0]["parts"])}
-    return peak, alpha(peak)
+    near = np.pad(np.max([r["layers"] for r in runs], 0) + MODEL * runs[0]["layers"], ((0, 0), (1, 1), (1, 1)))     # the top of the range: a drop has no other margin for temperature
+    near = np.max([near[:, 1 + i:p.nx + 1 + i, 1 + j:p.ny + 1 + j] for i in (-1, 0, 1) for j in (-1, 0, 1)], 0)       # the hottest of the cells around it: positions are rounded to 1 mm
+    level = runs[0]["level"]
+
+    def warm(x, y, l):
+        c = p.place(x, y)
+        return alpha(amb + float(near[(level[l], *c)])) if c else alpha(peak)
+    return peak, alpha(peak), warm, lost
 
 
 def _explain_drop(c, r, load, factor, tol, mesh, ret, net):

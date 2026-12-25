@@ -464,13 +464,17 @@ class NetModel:
         r.current = (x[A] - x[B])[:len(self.el)] * G[:len(self.el)]
         return r
 
-    def shares(self, name):
-        """How many volts of this load's drop each element causes (exact, by reciprocity)."""
+    def losses(self, name):
+        """How many volts of this load's drop each edge of the network causes (exact, by reciprocity), and the resistance from the source to it."""
         A, B, G, free, n, pins, _ = self._net
         inj = np.zeros(n)
         inj[max(pins[name], key=lambda i: self._x[i])] = 1.0
         y = _cg(A, B, G, inj, free, n, self._blocks)
-        v = (self._x[A] - self._x[B]) * (y[A] - y[B]) * G
+        return (self._x[A] - self._x[B]) * (y[A] - y[B]) * G, float(y.max())
+
+    def shares(self, name, v=None):
+        """The same volts by element, and by pour layer."""
+        v = self.losses(name)[0] if v is None else v
         k = len(self.el)
         out = {i: float(v[i]) for i in range(k)}
         pours, at = {}, k
