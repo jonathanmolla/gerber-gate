@@ -8,7 +8,7 @@ from pcbverify import highspeed, parts
 
 TEXT = Path(__file__).parent.parent.joinpath("references", "rules.md").read_text(encoding="utf-8")
 ROWS = [[c.strip() for c in l.strip().strip("|").split("|")] for l in TEXT.splitlines() if l.startswith("|")]
-MODULES = ("pdn", "auto", "supplies", "analyse", "highspeed", "layers", "checks", "copper", "network", "radio", "parts")
+MODULES = ("pdn", "auto", "supplies", "analyse", "highspeed", "layers", "checks", "copper", "kicad", "network", "radio", "parts")
 PHYSICS = {"network.C0", "network.MU0", "network.SIGMA", "pdn.MU0", "highspeed.C0", "radio.C0"}
 
 

@@ -2,15 +2,25 @@
 import hashlib
 import math
 import re
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
+
+import numpy as np
 
 from .sexpr import parse
 
 
+CHAIN = 0.01              # mm between two outline ends that still count as joined: KiCad's own DEFAULT_CHAINING_EPSILON_MM
+
+
 class BoardError(ValueError):
     pass
+
+
+class Depths(dict):
+    """mm depth of each copper layer's middle. A layer that the stackup leaves out has none, and none is made up."""
+    def __missing__(self, layer):
+        raise BoardError(f"the board's stackup does not list {layer}, so how deep it lies is not known. Check it in KiCad under Board Setup > Physical Stackup, and save")
 
 
 @dataclass
@@ -74,7 +84,9 @@ class Board:
     fills: list = field(default_factory=list)
     unfilled: list = field(default_factory=list)
     parts: dict = field(default_factory=dict)      # refdes -> value
-    outline: list = field(default_factory=list)    # board edge pieces, unordered
+    outline: list = field(default_factory=list)    # board edge pieces, joined where their ends nearly meet
+    loose: list = field(default_factory=list)      # ends of the outline that meet nothing
+    unread: list = field(default_factory=list)     # shapes on Edge.Cuts that could not be read
     info: dict = field(default_factory=dict)       # refdes -> {lib, props, dnp, at, side, pins: {number: (net, pin name)}, roles: {number: KiCad pin type}}
     drawn: list = field(default_factory=list)      # (net, layer, points): copper drawn as graphics, often antennas
     keepouts: list = field(default_factory=list)   # (layers, points) where copper is not allowed
@@ -151,6 +163,65 @@ def _arc_points(a, m, b, max_step=math.radians(6)):
     return pts
 
 
+def _edge(g):
+    """The points along one shape on Edge.Cuts; the last is the first again if it is closed. None if its kind is unknown."""
+    kind = g.name[3:]
+    a, m, e = (tuple(g.floats(k))[:2] for k in ("start", "mid", "end"))
+    if kind == "line" and a and e:
+        return [a, e]
+    if kind == "arc" and a and m and e:
+        if a != e:
+            return _arc_points(a, m, e)
+        pts = _circle((a[0] + m[0]) / 2, (a[1] + m[1]) / 2, math.dist(a, m) / 2, 72)
+    elif kind == "rect" and a and e:
+        c, r = ((a[0] + e[0]) / 2, (a[1] + e[1]) / 2), float(g.value("radius", 0))
+        pts = [(c[0] + x, c[1] + y) for x, y in _round_rect(abs(e[0] - a[0]), abs(e[1] - a[1]), r, 15)]
+    elif kind == "circle" and e and g.get("center") is not None:
+        c = tuple(g.floats("center"))[:2]
+        pts = _circle(*c, math.dist(c, e), 72)
+    elif kind == "poly" and g.get("pts") is not None:
+        pts = []
+        for q in g.get("pts")[1:]:
+            pts += [tuple(map(float, q[1:3]))] if q.name == "xy" else _arc_points(*(tuple(q.floats(k))[:2] for k in ("start", "mid", "end")))
+    elif kind == "curve" and g.get("pts") is not None:
+        p = [tuple(map(float, q[1:3])) for q in g.get("pts").all("xy")]
+        return [tuple(sum(w * q[k] for w, q in zip(((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3), p)) for k in (0, 1)) for t in [i / 32 for i in range(33)]] if len(p) == 4 else None
+    else:
+        return None
+    return pts + pts[:1]
+
+
+def _join(pieces):
+    """Chains outline pieces end to end, as KiCad does: the nearest end within CHAIN comes next. (edges, ends that meet nothing)"""
+    edges, loose = [], []
+    ends = np.array([(q[0], q[-1]) for q in pieces], float).reshape(-1, 2)
+    left = np.repeat([q[0] != q[-1] for q in pieces], 2)     # a closed piece is a chain of its own
+    done = set()
+    for k in range(len(pieces)):
+        if k in done:
+            continue
+        done.add(k)
+        left[2 * k:2 * k + 2] = False
+        way = list(pieces[k])
+        for _ in (0, 1):                                    # from its end, then from its start
+            while way[0] != way[-1] or len(way) < 3:
+                d = np.where(left, np.hypot(*(ends - way[-1]).T), np.inf)
+                i = int(d.argmin())
+                if d[i] > CHAIN:
+                    break
+                done.add(i // 2)
+                left[i // 2 * 2:i // 2 * 2 + 2] = False
+                way += pieces[i // 2][::-1 if i % 2 else 1][1:]
+            if math.dist(way[0], way[-1]) <= CHAIN:
+                way[-1] = way[0]
+                break
+            way.reverse()
+        else:
+            loose += [way[0], way[-1]]
+        edges += zip(way, way[1:])
+    return edges, loose
+
+
 def _layers(node, copper):
     names = node.get("layers") or node.get("layer")
     out = []
@@ -192,7 +263,7 @@ def read_board(path):
     copper = [l[1] for l in root.get("layers")[1:]
               if len(l) > 1 and isinstance(l[1], str) and l[1].endswith(".Cu")]
     copper.sort(key=lambda n: (0 if n == "F.Cu" else 999 if n == "B.Cu" else int(n[2:-3])))
-    thickness, z, depth = {}, {}, 0.0
+    thickness, z, depth = {}, Depths(), 0.0
     setup = root.get("setup")
     stack = setup.get("stackup") if setup is not None else None
     for l in (stack.all("layer") if stack is not None else []):
@@ -203,7 +274,7 @@ def read_board(path):
         depth += t
     if not z:
         total = float(root.get("general").value("thickness", 1.6)) if root.get("general") else 1.6
-        z = {n: total * i / max(1, len(copper) - 1) for i, n in enumerate(copper)}
+        z = Depths({n: total * i / max(1, len(copper) - 1) for i, n in enumerate(copper)})
 
     ids = {n[1]: n[2] for n in root.all("net") if len(n) > 2}
 
@@ -212,6 +283,16 @@ def read_board(path):
         if n is None or len(n) < 2:
             return ""
         return n[2] if len(n) > 2 else ids.get(n[1], n[1] if not ids else "")
+
+    edges = []
+
+    def edge(g, place=lambda x, y: (x, y)):
+        if hasattr(g, "name") and g.name[:3] in ("gr_", "fp_") and g.value("layer") == "Edge.Cuts" and "text" not in g.name:
+            pts = _edge(g)
+            if pts is None:
+                b.unread.append(g.name)
+            else:
+                edges.append([place(*p) for p in pts])
 
     b = Board(path, hashlib.sha256(raw).hexdigest(), text, root.value("version"),
               root.value("generator_version", "?"), copper, thickness, z)
@@ -235,6 +316,11 @@ def read_board(path):
                 _keepout(b, zn)
         at = f.floats("at") + [0.0]
         fx, fy, fa = at[0], at[1], at[2]
+        def place(x, y):                                    # KiCad stores a footprint on the back already mirrored
+            x, y = rot(x, y, fa)
+            return fx + x, fy + y
+        for g in f:
+            edge(g, place)
         props = {p[1]: p[2] for p in f.all("property") if len(p) > 2 and isinstance(p[2], str)}
         for t in f.all("fp_text"):
             props.setdefault({"reference": "Reference", "value": "Value"}.get(t[1], t[1]), t[2])
@@ -269,25 +355,8 @@ def read_board(path):
             b.pads.append(Pad(ref, p[1], net(p), (cx, cy), ls, polys,
                               min(dr) if dr else 0.0, p.value("uuid", "")))
     for g in root:
-        if not hasattr(g, "name") or g.value("layer") != "Edge.Cuts" or not g.name.startswith("gr_"):
-            continue
-        a, m, e = (tuple(g.floats(k))[:2] for k in ("start", "mid", "end"))
-        if g.name == "gr_line":
-            pts = [a, e]
-        elif g.name == "gr_arc" and m:
-            pts = _arc_points(a, m, e)
-        elif g.name == "gr_rect":
-            pts = [a, (e[0], a[1]), e, (a[0], e[1]), a]
-        elif g.name == "gr_circle":
-            c = tuple(g.floats("center"))[:2]
-            pts = _circle(*c, math.dist(c, e), 72)
-            pts.append(pts[0])
-        elif g.name == "gr_poly":
-            pts = [tuple(map(float, q[1:3])) for q in g.get("pts").all("xy")]
-            pts.append(pts[0])
-        else:
-            continue
-        b.outline += list(zip(pts, pts[1:]))
+        edge(g)
+    b.outline, b.loose = _join(edges)
     for g in root:
         if hasattr(g, "name") and g.name in ("gr_poly", "gr_rect") and g.value("layer") in copper:
             if g.name == "gr_poly":

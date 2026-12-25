@@ -32,7 +32,7 @@ def power(f, ambient=25.0, workers=None):
     s["board"].update(max_board_c=BOARD_LIMIT, max_copper_rise_c=COPPER_RISE)
     s["cells"] = 150_000                             # the currents are estimates, so a finer grid would add time and no accuracy
     said = []
-    if any(not b.thickness.get(l) for l in b.copper):
+    if not any(b.thickness.get(l) for l in b.copper):    # a stackup that leaves out some layers is reported, not filled in
         s["board"]["copper_um"] = 35
         said.append(("Copper thickness", "35 µm (1 oz)", "the board file has no stackup", ASSUMED))
     s["rail"].sort(key=lambda r: -sum(l["amps"] for l in r["load"]))

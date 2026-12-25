@@ -45,6 +45,7 @@ Checked on 2026-12-22. `tests/test_rules.py` fails when a limit in the code is m
 | `copper.RHO_20C` | `1.724e-05` | Published | Annealed copper in Ω·mm, 1.724 × 10⁻⁸ Ω·m, as listed by [HyperPhysics][hyper] | 100 mm × 1 mm × 35 µm: 49 mΩ |
 | `copper.TCR` | `0.00393` | Published | Annealed copper, CRC Handbook as listed by [HyperPhysics][hyper] | 60 °C above 20 °C: 24% more resistance |
 | `copper.MAX_CELLS` | `700000` | Internal | Memory limit | |
+| `kicad.CHAIN` | `0.01` | Published | Two ends of a board outline at most this far apart (mm) are joined: KiCad's own [`DEFAULT_CHAINING_EPSILON_MM`][kicad-chain], "the max dist between 2 end points to see them connected". A wider gap leaves the outline open, and then no temperature is judged | Ends 0.009 mm apart are joined, 0.011 mm apart are not |
 | `network.ROUGH` | `1.3` | Estimate | Extra loss of rough foil at some GHz. Depends on the foil, which a board file does not state | |
 | `network.TAND` | `0.02` | Estimate | Ordinary FR-4, used only when the stackup gives no loss tangent | |
 
@@ -157,6 +158,8 @@ All of these only ask you to look.
 - **100 nF at each supply pin.** Published for ESP32, STM32 and RP2040 in their hardware guides. Only for these can a missing capacitor fail.
 - **Input capacitor of a switching regulator as close as possible.** Published: [TI SLYT614][slyt614], [TI SNVA021][snva021]. Neither gives a distance, so the app shows the loop and does not judge it.
 - **Track and pour heating, voltage drop.** Formula: Ohm's law with copper at 1.724 × 10⁻⁸ Ωm ([HyperPhysics][hyper]). 100 mm × 1 mm × 35 µm: 49 mΩ, so 1 A drops 49 mV.
+- **Heating and voltage drop at the copper's own temperature.** Formula: R = R₂₀ (1 + 0.00393 (T - 20)), with T where the copper is, on its layer. The heat uses the model's own figure; the drop uses the top of its range, plus the most that uneven heat can add by moving current: s² / (1 - s) √(P R). 20 °C to 60 °C over a net: s = 0.07, so 0.6% at most for a net with one load. Ground, which all loads share, uses the hottest copper on the board.
+- **Heat that falls off the board.** More than 1 part in 100,000, which is what the heat solver itself rounds off, means that the outline is wrong or incomplete, and no temperature is judged.
 - **Heat into still air.** Formula: Nu = 0.54 Ra^¼ and 0.15 Ra^⅓ for the upper face, 0.27 Ra^¼ for the lower ([overview][nusselt]). [TI AN-2020][an2020] p. 9-11 describes the same balance for boards.
 
 ## Radio
@@ -288,6 +291,7 @@ Limits in `makers.py` were read from each manufacturer's own page on the date no
 [tps7a20]: https://www.ti.com/lit/gpn/TPS7A20
 [lm1117]: https://www.ti.com/lit/gpn/lm1117
 [ap2112]: https://www.diodes.com/assets/Datasheets/AP2112.pdf
+[kicad-chain]: https://github.com/KiCad/kicad-source-mirror/blob/10.0/pcbnew/board.h
 [de104]: https://www.isola-group.com/wp-content/uploads/data-sheets/de104.pdf
 [ipc-range]: https://circuitcalculator.com/wordpress/2006/01/31/pcb-trace-width-calculator/
 [hyper-k]: https://hyperphysics.gsu.edu/hbase/Tables/thrcn.html
