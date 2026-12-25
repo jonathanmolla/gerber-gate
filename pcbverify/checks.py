@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from .copper import RHO_20C, TCR, NetModel, SolveError
+from .copper import RHO_20C, TCR, NetModel, SolveError, splu
 from .thermal import Plate, ipc_area, ipc_rise
 
 PASS, FAIL, INCONCLUSIVE, NOT_CHECKED = "PASS", "FAIL", "INCONCLUSIVE", "NOT CHECKED"
@@ -324,7 +324,8 @@ def verify_physics(board, setup, workers=None):
 
     todo = [(n, s) for n in jobs for s in (1.0, COARSE)]
     args = [(slim(n), n, thick, plating, s, setup.get("cells"), key(jobs[n][0]), *jobs[n][1:]) for n, s in todo]
-    if len(todo) > 2 and sum(len(f.pts) for f in board.fills) > 2000:
+    alone = 50_000 if splu else 2000                         # pour points up to which one process is faster: starting three more takes 2.6 s, and the direct solver leaves them less to do
+    if len(todo) > 2 and sum(len(f.pts) for f in board.fills) > alone:
         try:
             with ProcessPoolExecutor(workers or fitting(4, 1.2)) as ex:
                 res = dict(zip(todo, ex.map(_job, args)))
@@ -415,9 +416,9 @@ def verify_physics(board, setup, workers=None):
             row = (rise, run, area, outer)
             if limit is not None and judge(rise, IPC_SPREAD * rise, limit) != PASS:
                 worst.setdefault("bad", []).append(row)
-            if rise > worst.get(run["kind"], (-1,))[0]:
+            if rise > worst.get(run["kind"], (-1,))[0] * (1 + 1e-6) + 1e-12:         # of equals the first, whatever the last digits say
                 worst[run["kind"]] = row
-        rows = sorted(worst.get("bad", []), key=lambda t: -t[0])
+        rows = sorted(worst.get("bad", []), key=lambda t: -float(f"{t[0]:.6g}"))
         rows += [worst[k] for k in ("track", "via") if k in worst and not any(t[1]["kind"] == k for t in rows)]
         for rise, run, area, outer in rows:
             c = Check("current", f"{n} {run['kind']} heating", NOT_CHECKED, rise, limit, IPC_SPREAD * rise, "°C",

@@ -1,10 +1,13 @@
 """The copper solver against closed-form resistance."""
 import math
+import random
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from boards import board, pad, seg, spin, via, zone
+from pcbverify import copper
 from pcbverify.copper import RHO_20C as RHO, NetModel, SolveError
 from pcbverify.kicad import read_board
 
@@ -171,6 +174,48 @@ class Closed(unittest.TestCase):
             solve(pad("A", 0, 0) + pad("B", 30, 0) + seg(0, 0, 30, 0) +
                   zone([(0, -1), (40, -1), (40, 1)], filled=False))
         self.assertEqual(e.exception.status, "out_of_domain")
+
+
+
+class Direct(unittest.TestCase):
+    """The direct solver and the shortcuts may only save time."""
+    BODY = (pad("A", 1, 1) + pad("B", 39, 19, layers='"B.Cu"') + pad("C", 60, 0) + zone([(0, 0), (22, 0), (22, 9), (19, 9), (19, 20), (0, 20)]) +
+            zone([(17, 0), (40, 0), (40, 20), (17, 20)], layer="B.Cu") + via(20, 4) + via(18, 15, 0.8, 0.4) + seg(5, 19.5, 30, 24, 0.3) + seg(30, 24, 39, 19, 0.3, "B.Cu"))
+
+    @unittest.skipUnless(copper.splu, "SciPy is not there")
+    def test_same_answer_as_step_by_step(self):
+        fast, m = solve(self.BODY)
+        volts, ohms = m.losses("L")
+        self.assertTrue(m._ready["direct"])
+        with mock.patch.object(copper, "splu", None):
+            slow, k = solve(self.BODY)
+            volts2, ohms2 = k.losses("L")
+        self.assertGreater(fast.nodes, 1000)
+        self.assertEqual(fast.nodes, slow.nodes)
+        self.assertAlmostEqual(fast.drop["L"] / slow.drop["L"], 1, 8)
+        self.assertAlmostEqual(ohms / ohms2, 1, 8)
+        self.assertLess(abs(volts - volts2).max(), 1e-8 * fast.drop["L"])
+
+    @unittest.skipUnless(copper.splu, "SciPy is not there")
+    def test_both_find_the_same_break(self):
+        for off in (copper.splu, None):
+            with mock.patch.object(copper, "splu", off):
+                self.assertIn("not connected", solve(self.BODY, dst="C")[0].broken["L"])
+
+    def test_a_failed_direct_solve_falls_back(self):
+        want = solve(self.BODY)[0].drop["L"]
+        with mock.patch.object(copper, "_factors", lambda *a: lambda b, tol: None):
+            self.assertAlmostEqual(solve(self.BODY)[0].drop["L"] / want, 1, 8)
+
+    def test_the_nearest_edge_is_never_left_out(self):
+        rnd = random.Random(1)
+        for _ in range(300):
+            pts = [(rnd.uniform(0, 9), rnd.uniform(0, 9)) for _ in range(rnd.randint(3, 12))]
+            at, r = (rnd.uniform(-3, 12), rnd.uniform(-3, 12)), rnd.uniform(0, 3)
+            far = {(a, b): copper._project(at, a, b)[1] for a, b in zip(pts, pts[1:] + pts[:1])}
+            close = copper._near(pts, at, r, {})
+            if min(far.values()) <= r:
+                self.assertIn(min(far, key=far.get), close)
 
 
 if __name__ == "__main__":

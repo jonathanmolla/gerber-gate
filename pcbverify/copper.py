@@ -10,7 +10,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 try:
-    from scipy.sparse import csc_matrix
+    from scipy.sparse import coo_matrix, csc_matrix
+    from scipy.sparse.csgraph import connected_components
     from scipy.sparse.linalg import splu
 except ImportError:            # optional: without it the same networks are solved step by step, which takes several times longer
     splu = None
@@ -103,6 +104,23 @@ def _beside(a, b, poly):
     near = [_project(p, a, b) for p in poly]
     near += [(t, _project(e, p, q)[1]) for t, e in ((0.0, a), (1.0, b)) for p, q in zip(poly, poly[1:] + poly[:1])]
     return min(near, key=lambda x: x[1])
+
+
+def _near(pts, at, r, kept):
+    """The edges of a pour that could be its nearest to a point, if any is within r. kept: a dict that remembers the edges as arrays.
+
+    It only leaves edges out, with room to spare; the caller measures the rest exactly."""
+    if id(pts) not in kept:
+        a = np.array(pts, float)
+        d = np.roll(a, -1, axis=0) - a
+        kept[id(pts)] = a, d, np.maximum((d * d).sum(1), 1e-300)
+    a, d, l2 = kept[id(pts)]
+    v = np.subtract(at, a)
+    t = np.clip((v * d).sum(1) / l2, 0, 1)
+    v -= t[:, None] * d
+    dist = np.hypot(v[:, 0], v[:, 1])
+    least = float(dist.min())
+    return [(pts[i], pts[(i + 1) % len(pts)]) for i in np.flatnonzero(dist <= least + 1e-6)] if least <= r + 1e-6 else []
 
 
 def _cross(a, b, c, d):
@@ -265,12 +283,17 @@ class NetModel:
                     u.join(node, int(base[layer][c]))
             return True
 
+        edges = {}
+
         def beside_pour(node, layer, at, r):
             """Joins a round end whose centre is outside the pour but whose rim lies on it."""
             for f in board.fills:
                 if layer not in grids or f.net != net or f.layer != layer:
                     continue
-                d, x, y = min((math.dist(at, q), *q) for a, b in zip(f.pts, f.pts[1:] + f.pts[:1])
+                close = _near(f.pts, at, r, edges)
+                if not close:
+                    continue
+                d, x, y = min((math.dist(at, q), *q) for a, b in close
                               for k in [_project(at, a, b)[0]] for q in [(a[0] + k * (b[0] - a[0]), a[1] + k * (b[1] - a[1]))])
                 if d <= r and (c := grids[layer].cell(x, y)):
                     g = grids[layer]
@@ -301,6 +324,7 @@ class NetModel:
         for layer in board.copper:
             segs = [t for t in tracks if t.layer == layer and t.a != t.b]
             pads = [p for p in self.pads if layer in p.layers]
+            reach = {id(p): max((math.dist(p.at, q) for poly in p.polys for q in poly), default=0.0) for p in pads}      # nothing farther from a pad's middle can touch it
             cuts = [{0.0: u.new(*s.a, num[layer]), 1.0: u.new(*s.b, num[layer])} for s in segs]
 
             def node_at(k, t):
@@ -348,7 +372,7 @@ class NetModel:
                     else:
                         overlaps.append((d, i, t, None, nodes[layer]))
                 for p in pads:                      # a via that touches a pad with its rim
-                    for poly in p.polys:
+                    for poly in p.polys if math.dist(v.at, p.at) <= reach[id(p)] + v.size / 2 + 1e-3 else ():
                         if not inside(poly, *v.at) and (d := _beside(v.at, v.at, poly)[1]) <= v.size / 2:
                             overlaps.append((d, None, nodes[layer], None, self.pad_node[id(p)]))
 
@@ -356,7 +380,7 @@ class NetModel:
                 length = math.dist(s.a, s.b)
                 at = lambda t: (s.a[0] + t * (s.b[0] - s.a[0]), s.a[1] + t * (s.b[1] - s.a[1]))
                 for p in pads:
-                    if math.dist(p.at, at(_project(p.at, s.a, s.b)[0])) > 30:
+                    if _project(p.at, s.a, s.b)[1] > reach[id(p)] + s.width / 2 + 1e-3:
                         continue
                     for poly in p.polys:
                         hit = False
@@ -425,9 +449,9 @@ class NetModel:
         A, B, G = np.concatenate(A), np.concatenate(B), np.concatenate(G)
         src = {int(root[self.pad_node[id(p)]]) for p in source}
         n = len(root)
-        # Reachable copper, by repeatedly passing the smallest label along conductors.
-        lab = np.arange(n)
-        while True:
+        # Reachable copper. Without SciPy, by repeatedly passing the smallest label along conductors.
+        lab = connected_components(coo_matrix((np.ones(len(A), bool), (A, B)), (n, n)), directed=False)[1] if splu else np.arange(n)
+        while not splu:
             m = np.minimum(lab[A], lab[B])
             new = lab.copy()
             np.minimum.at(new, A, m)
@@ -458,7 +482,8 @@ class NetModel:
         fixed[list(src)] = True
         # Several source pins share one terminal.
         self._blocks = _keys(np.array(u.xyz, float), live, self.h)
-        x = _cg(A, B, G, inj, live & ~fixed, n, self._blocks)
+        self._ready = {}
+        x = _cg(A, B, G, inj, live & ~fixed, n, self._blocks, ready=self._ready)
         self._net = (A, B, G, live & ~fixed, n, pins, loads)
         self._x = x
         r = Result({k: float(max(x[v])) for k, v in pins.items()},
@@ -475,7 +500,7 @@ class NetModel:
         A, B, G, free, n, pins, _ = self._net
         inj = np.zeros(n)
         inj[max(pins[name], key=lambda i: self._x[i])] = 1.0
-        y = _cg(A, B, G, inj, free, n, self._blocks)
+        y = _cg(A, B, G, inj, free, n, self._blocks, ready=self._ready)
         return (self._x[A] - self._x[B]) * (y[A] - y[B]) * G, float(y.max())
 
     def shares(self, name, v=None):
@@ -575,10 +600,12 @@ def _factors(a, c, g, m):
     return solve
 
 
-def _cg(A, B, G, b, free, n, keys=None, tol=1e-9, max_iter=20000):
+def _cg(A, B, G, b, free, n, keys=None, tol=1e-9, max_iter=20000, ready=None):
     """Conjugate gradients on the free nodes; the rest stay at 0 V.
 
-    The preconditioner changes the speed only: the answer is always held to `tol`."""
+    The preconditioner changes the speed only: the answer is always held to `tol`.
+    With SciPy the network is solved directly instead, to the same tolerance.
+    ready: a dict that keeps the direct solver of a network, for the next currents in the same one."""
     keep = (free[A] | free[B]) & (A != B)
     ids = np.full(n, -1)
     m = int(free.sum())
@@ -590,9 +617,13 @@ def _cg(A, B, G, b, free, n, keys=None, tol=1e-9, max_iter=20000):
         return x
     a, c, g = ids[A[keep]], ids[B[keep]], G[keep]
     a, c = np.where(a < 0, m, a), np.where(c < 0, m, c)       # slot m is the 0 V node
-    if splu and keys is not None and (solve := _factors(a, c, g, m)) and (y := solve(rhs[:m], tol)) is not None:
-        x[free] = y
-        return x
+    if splu and keys is not None:
+        ready = {} if ready is None else ready
+        if "direct" not in ready:
+            ready["direct"] = _factors(a, c, g, m)
+        if ready["direct"] and (y := ready["direct"](rhs[:m], tol)) is not None:
+            x[free] = y
+            return x
     diag = np.bincount(a, g, m + 1) + np.bincount(c, g, m + 1)
     diag[diag <= 0] = 1.0
     diag[m] = 1.0
