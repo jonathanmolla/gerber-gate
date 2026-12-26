@@ -178,6 +178,7 @@ from validation_detectors import (
     validate_feedback_stability,
     validate_crystal_load_caps,
 )
+from gate_checks import run_gate_checks
 from lookup_detectors import (
     detect_absolute_max_violations,
     detect_vcc_outside_recommended,
@@ -581,6 +582,8 @@ def run_domain_detectors(ctx: AnalysisContext, topo: dict) -> dict:
     pm_001_findings = detect_wrong_signal_type(ctx)
     ex_001_findings = detect_missing_required_components(ctx, power_regulators)
 
+    gate_findings = run_gate_checks(ctx)
+
     # New domain detectors (rich format)
     wireless_modules = detect_wireless_modules(ctx)
     transformer_feedback = detect_transformer_feedback(ctx)
@@ -645,6 +648,7 @@ def run_domain_detectors(ctx: AnalysisContext, topo: dict) -> dict:
         "ft_001_findings": ft_001_findings,
         "pm_001_findings": pm_001_findings,
         "ex_001_findings": ex_001_findings,
+        "gate_findings": gate_findings,
         "wireless_modules": wireless_modules,
         "transformer_feedback": transformer_feedback,
         "i2c_address_conflicts": i2c_address_conflicts,
@@ -895,7 +899,8 @@ def assemble_signal_results(ctx: AnalysisContext, topo: dict, domain: dict) -> d
             domain["power_seq_dep_findings"] +
             domain["led_resistor_findings"] +
             domain["feedback_stability_findings"] +
-            domain["crystal_load_findings"]
+            domain["crystal_load_findings"] +
+            domain["gate_findings"]
         ),
         "lookup_findings": (
             domain["am_001_findings"] +

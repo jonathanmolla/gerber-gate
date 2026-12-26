@@ -3,7 +3,7 @@
 import re,sys,os,json,subprocess,shutil,uuid
 from concurrent.futures import ThreadPoolExecutor
 P=sys.argv[1]; ONLY=sys.argv[2:]; K="C:/Users/Jonathan/AppData/Local/Programs/KiCad/10.0"; CLI=K+"/bin/kicad-cli.exe"; LIB=K+"/share/kicad/symbols/"
-SC=P+"/dl/kicad-happy/skills/kicad/scripts/"
+SC=(os.environ.get("SKILLS") or P+"/dl/kicad-happy/skills")+"/kicad/scripts/"
 def end(t,i):
     d=0;q=False
     while True:
