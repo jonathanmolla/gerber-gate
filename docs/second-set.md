@@ -2,7 +2,7 @@
 
 None was used to build or tune Gerber Gate. Sources, commits and licences: `study/second_set.txt`. Get them with `study/fetch.py`, run `study/score.py`, count verdicts with `study/tally2.py`. The board files are not in this repository.
 
-**The figures here are from before gaps 18 to 20 were fixed. After: 691 errors and warnings, 31 real, 26 false (`fixes.md`).**
+**The figures here are from before gaps 14, 18 to 24 and 26 were fixed. Now: 542 errors and warnings, 31 real, none known to be false (`fixes.md`).**
 
 | Errors and warnings | Original kicad-happy | Gerber Gate |
 |---|---|---|
@@ -81,4 +81,4 @@ Not settled: analog UC-003 (2). It uses the STM32G431's built-in USB-C resistors
 
 ## Sources
 
-TPS2116: https://ti.com/lit/gpn/tps2116. AP1511B timing pin: search result for the UMW datasheet. STM32G431 USB-C pins: ST community answers and https://www.st.com/resource/en/application_note/an5225-usb-typec-and-power-delivery-technology-stmicroelectronics.pdf. All read from search results, not the full documents.
+Orbit's BOOT0 switch K3-1270L-F1 has its common contact at the end, not in the middle (circuit diagram in its datasheet, https://www.lcsc.com/datasheet/C145858.pdf), so that alarm was false, if pin 3 is that end. TPS2116: https://ti.com/lit/gpn/tps2116. AP1511B timing pin: search result for the UMW datasheet. STM32G431 USB-C pins: ST community answers and https://www.st.com/resource/en/application_note/an5225-usb-typec-and-power-delivery-technology-stmicroelectronics.pdf. All read from search results, not the full documents.

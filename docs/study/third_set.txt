@@ -1,0 +1,30 @@
+# Third set of test boards, chosen 2026-12-26.  name  repository  commit  project (without ending)  # licence
+# Split by the sha256 of the name, lowest ten sealed, so nobody chose. Sealed boards: never read their findings while changing the skill.
+# Once a sealed board has been read, it moves to the learning group.
+# --- learning (15)
+acidsynth  lonesoulsurfer/Acid_Drip_Bassline_and_Drum_Synth 39d353f332bd7072aa4558e1b171f92d7c3a5f12 hardware/V6/KiCad_PCB/Acid_Synth_6 # GPL-3.0
+airsensor  hubertciebiada/open-ambient-sensor 0dc4ba3e15b7ca3c501d51521c54ee53f4cef2f1 hardware/kicad/oas # GPL-3.0
+bitaxe     skot/bitaxe 942bbd97aab09b12d826c6e82c64f3fb91246c4c bitaxeUltra # CERN-OHL-S-2.0
+clockdiv   mzuelch/CATs-Eurosynth ee70506817f1fb5fa16a87c3e2a54a6ded8ee441 Modules/Slim Line/Clock Divider/Electronics/Main/Slimline Clock Divider SMD Main # MIT
+galspanic  stas2k/galspanic b90ae3bb29a3ca4bceba48cc3b01dd7f7ca8adb1 galspanic # MIT
+icesio     icelord75/icesio 966a46aaca26072faf76c4c22688d6f6613840c0 hardware/icesio_V2 # MIT
+jiggler    MAKERSUN99/MAUS 2a0f67fd5d7019ed0700338097b1e45ad997bf16 HARDWARE/topo # GPL-3.0
+lensmount  Jana-Marie/EF-S-Adapter fea1dd99eeb21a772cd7713c1606622355f8a774 hardware/v1.1/lensmount-v1.1 # MIT
+ltemodem   Koppar-AI/koppar-lte-modem 515ee61d0ab5f663308151d88e4319d301c14943 board/koppar-lte-modem # CERN-OHL-P-2.0
+paw3395    badjeff/paw3395-pcb b71e346fc04ef18c26e0e8638ce0333395d41a14 paw3395 # CERN-OHL-P-2.0
+picolipo   Envious-Data/EnvOpenPico a88e551b400957efdab86bd4c97ebabbf63c78fd RP2040/EnvPicoLiPo/EnvPicoLiPo # GPL-3.0
+printerio  aslak3/MAXI030 22ecace2ac17e8802fb8fa876d4e2d54cbd8b771 ExpansionCards/Printer+Sticks/Printer+Sticks # GPL-2.0
+rectifier  mzuelch/CATs-Eurosynth ee70506817f1fb5fa16a87c3e2a54a6ded8ee441 Modules/Slim Line/Rectifier/Electronics/Main/Rectifier Main # MIT
+skysweep   bobberdolle1/SkySweep32 59a1b28d3c8178f3d86d0cc99987a1a656a1b72d hardware/rev_c/skysweep32_rev_c # GPL-3.0
+speakon    RainbowLabsDE/USB2Speakon 69c398a24398514b7fbed54ed7135db6eff4d0b0 USB2Speakon_PCB/USB2Speakon_PCB # CERN-OHL-W-2.0
+# --- sealed (10)
+c2c64      jsanpe/c2c-64 a22c28a1d0cbe6d09777bfaa18ec926540366fab hardware/1R/1R3/composite2rgb # MIT
+doncon     ravinrabbid/DonCon2040 f6edcc2edcf1ff30bb5ebe515b26a70f7afb1d83 pcb/DonConIOmini/DonConIOmini # MIT
+lidar      RemiFM/USB-LiDAR-VL53L9 ba859fc2532783c2bff23a17267c933cf14fe245 pcb/USB-LiDAR-VL53L9 # MIT
+mackerel08 crmaykish/mackerel-68k cde65ebf51c6badb61eb743da738f935b3286b17 hardware/mackerel-08-v1/mackerel-08-v1 # MIT
+megadesk   gcormier/megadesk 7498ff71d7918e106af0005eae96b092529e20e7 pcb/megadesk # GPL-3.0
+pcice      ZoidTechnology/PCIce d605e736a5d2fd73294d43cc33adf127921dd9a8 hardware/pcice # GPL-3.0
+pmw3610    siderakb/pmw3610-pcb 02658835a74cb683d0237ab21a1538de79452a9e pmw3610_pcb # CERN-OHL-P-2.0
+powerbank  YC-Lam/IP5328P-powerbank_design 5ee7f8beab0850d2a474630bbdaf65c30a711808 usbpd_powerbank # GPL-3.0
+tick       jkramarz/TheTick b947ca8c1060f5b303f464fd6ffaa9752a3be844 hardware/Tick # GPL-3.0
+zereader   Allegra42/ZEReader-KiCad 08c0682c11b4d0c3c5c2b0c4e7cad1d863d2261f ZEReader-Pico # CERN-OHL-S-2.0

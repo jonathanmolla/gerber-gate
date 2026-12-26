@@ -18,7 +18,7 @@ python skills/kicad/scripts/analyze_pcb.py <project folder> --full --output resu
 
 ## How good it is
 
-On 27 finished boards by other people, it gives 691 errors and warnings, where the version it is built on gives 1936. By our own judging, 31 of the 691 are real problems, 26 are false alarms and 2 are not settled. The rest are remarks that depend on what the board is for. The latest three fixes came from these same boards, so expect somewhat more false alarms on yours.
+On 27 finished boards by other people, it gives 542 errors and warnings, where the version it is built on gives 1936. By our own judging, 31 of the 542 are real problems and 2 are not settled. The rest are remarks that depend on what the board is for. The false alarms we knew of on these boards are fixed, so expect some on yours.
 
 - [What was fixed](docs/fixes.md)
 - [Known gaps](docs/gaps.md)

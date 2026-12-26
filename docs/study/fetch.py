@@ -1,8 +1,8 @@
-# Downloads the KiCad files of the boards in second_set.txt, each at its commit.   fetch.py <pivot folder>    (files go to <pivot>/demos/<name>/)
+# Downloads the KiCad files of the boards in second_set.txt, each at its commit.   fetch.py <pivot folder> [list file]    (files go to <pivot>/demos/<name>/)
 import hashlib, json, os, posixpath, subprocess, sys, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 P = sys.argv[1]
-LIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "second_set.txt")
+LIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), (sys.argv[2:] or ["second_set.txt"])[0])
 
 
 def tree(repo, ref):

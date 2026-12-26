@@ -1,6 +1,6 @@
 # Gaps in kicad-happy, ranked
 
-**Status 2026-12-26: gaps 1 to 11 and 18 to 20 are fixed (`fixes.md`). 14, 21, 22, 23, 24 and 26 are written, but the final checks were stopped halfway (`notes.md`, "Pick up here"). 12, 13, 15, 16, 17 and 25 are open.** The text below describes the unmodified version.
+**Status 2026-12-26: gaps 1 to 11 and 18 to 20 are fixed (`fixes.md`). So are 14, 21, 22, 23, 24 and 26. 12, 13, 15, 16, 17 and 25 are open.** The text below describes the unmodified version.
 
 Version 84dd153 (v3.0.3), unmodified, scripts only. Its written review with Claude was not tested and may catch some of the misses.
 

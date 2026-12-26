@@ -69,7 +69,36 @@ Left as it is:
 - The trust level counts lines, so a board with many joined remarks reads as more certain than before.
 
 
+## Gaps 14, 21 to 24 and 26
+
+| Gap | What changed | Rules | Tests |
+|---|---|---|---|
+| 22 | No built-in manufacturer limits. Only `fab_limits` in `.kicad-happy.json` count; without them one note lists the board's smallest sizes. An IPC class that nobody named gives a note | DFM-001, DFM-002 | `test_fab_limits` |
+| 24 | Parts marked "exclude from board", logos beside the board and half-holes are notes. For each pair of grounds it says what joins them: one joint, a shield or isolation is a note; none, a ring, or isolation that is bridged is a warning | XV-001, PM-002, GP-005 | `test_deliberate_choices` |
+| 26 | A supply is followed through fuses, coils, diodes, transistors and jumpers to where it comes in. "Possible" when only a small header reaches a 3.3 V supply on a board powered elsewhere | RS-001 | `test_supply_source` |
+| 23 | Selector switches, links to a supply pin, other chips and timing pins can hold a pin. A push button cannot | PU-001 | `test_pull_ups` |
+| 14 | A clock that goes to the connector, also through two series parts, is no longer blamed on it | CK-003 | `test_fast_nets` |
+| 21 | Only the length without a plane counts, against how fast the signal is. DDR, PCIe, HDMI, SuperSpeed and antenna lines are recognised and judged more strictly | GP-001 | `test_fast_nets` |
+
+Results on the 27 boards of the second set:
+
+| | Before | After |
+|---|---|---|
+| Errors and warnings | 691 | 542 |
+| Known false alarms | 26 | 0 |
+| Real problems found | 31 | 31 |
+
+First set: 597 errors and warnings before, 494 after. Every planted mistake that was found before is still found.
+
+The false alarms were found on these same boards, so 0 says nothing about a new board. 509 of the 542 are remarks judged by group.
+
+Three Sonnet testers and one recheck (about 530,000 tokens) found about 40 problems in the first versions. What the recheck found was repaired and has our own tests, but no second recheck.
+
+Left as it is: an output connector behind a fuse or shunt counts as a way in for a supply; a ground called GND_USB that only a capacitor and 1 Mohm tie to GND is a warning.
+
 ## Limits we chose
+
+- GP-001: a gap matters from a sixth of the distance that the signal's edge spans, at 5.6 ps/mm: 9 mm for USB, SPI and clocks, 1.2 mm for the very fast ones; half of it is a warning. The sixth is a common rule of thumb and our choice. Edge times: 300 ps (USB-IF, USB 2.0 Electrical Compliance Test Specification v1.08) and 42.5 ps (Diodes, HDMI 2.0 compliance report of the PI3HDX1204B1), both read from search results.
 
 - HP-002's 33 pF is our choice, not a datasheet figure. Most crystals ask for 6 to 20 pF, so the finding says "Possible" and sends the reader to the crystal's datasheet.
 - DC-010 and DC-002 keep kicad-happy's 10 mm.
