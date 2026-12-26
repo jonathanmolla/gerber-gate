@@ -17,6 +17,7 @@ from detector_helpers import is_fitted, symbol_name
 from finding_schema import make_finding, make_provenance
 
 _GPIO = re.compile(r"(?<![A-Z0-9])(?:GP)?IO_?(\d{1,2})(?!\d)")
+_FLASH_NAMES = {"CLK": 6, "SD0": 7, "SD1": 8, "SD2": 9, "SD3": 10, "CMD": 11}      # the memory pins on older ESP32 symbols (ESP32-WROOM-32 data sheet, pin definitions)
 _BOOT = "it picks normal start or download mode"
 # chip: (its name, {pin start-up reads: what for}, pin that must be high, pins of the flash and PSRAM, pins that can only read)
 _CHIPS = (
@@ -27,7 +28,7 @@ _CHIPS = (
     (r"ESP32-?C6", {4: "", 5: "", 8: _BOOT, 9: _BOOT, 15: ""}, 9, set(range(24, 31)), set()),
     (r"ESP32-?H2", {2: "", 3: "", 8: _BOOT, 9: _BOOT, 25: ""}, 9, set(range(15, 22)), set()),
     (r"ESP32-?P4", {n: "" for n in range(34, 39)}, None, set(), set()),
-    (r"ESP32(?!-?[A-Z]\d)", {0: _BOOT, 2: _BOOT, 5: "", 12: "it picks the voltage of the memory", 15: ""}, 0, set(range(6, 12)), set(range(34, 40))),
+    (r"ESP32(?!-?(?:[CHPE]\d|S[1-9]))", {0: _BOOT, 2: _BOOT, 5: "", 12: "it picks the voltage of the memory", 15: ""}, 0, set(range(6, 12)), set(range(34, 40))),
 )
 _WEAK_PULL = 20000                      # a resistor up to this beats the pull of about 45 k inside the chip (RPU and RPD, DC characteristics of each datasheet)
 
@@ -69,9 +70,12 @@ def check_esp_pins(ctx, w):
         used = {}                                                       # {GPIO number: (net, the other parts on it)}
         for name, net in w.pins(ref).values():
             m = _GPIO.search((name or "").upper())
+            old = None if m or chip is not _CHIPS[-1] else next((n for t in re.split(r"[/\s]", (name or "").upper()) if (n := _FLASH_NAMES.get(t))), None)
             others = [x for x in w.on(net, ref) if x[0]["type"] != "test_point"] if net and not w.level(net) else []
             if m and others:
                 used.setdefault(int(m[1]), (net, others))
+            elif old and any(x[0]["type"] != "connector" for x in others):   # boards like the DevKitC bring these pins to a header, where they do no harm
+                used.setdefault(old, (net, others))
         if len(used) < 2:
             continue
         name = f"{ref} ({comp.get('value') or 'ESP32'})"
@@ -133,8 +137,11 @@ def _reads_only(ctx, w, comp, name, used, read_only):
         for c, _, _ in others:
             if c["type"] == "resistor" and (far := w.far(c["reference"], net)) and not w.level(far):
                 seen += w.on(far, c["reference"])
+        if any(re.search(r"PHOTO|\bBPW\d|\bLDR", _names(c)) for c, _, _ in seen):
+            continue                                                    # a light sensor drawn as a diode or LED
         driven = [(c, pin) for c, pin, _ in seen if c["type"] == "transistor" and re.fullmatch(r"[GB]\d?|GATE|BASE", pin.strip().upper()) or c["type"] == "led"]
-        source = [c for c, pin, kind in seen if c["type"] in ("ic", "connector", "switch", "sensor", "optocoupler", "thermistor", "other")
+        source = [c for c, pin, kind in seen if c["type"] in ("ic", "connector", "switch", "sensor", "optocoupler", "thermistor", "relay", "other")
+                  or c["type"] == "diode" and (far := w.far(c["reference"], net)) and not w.level(far)
                   or c["type"] == "transistor" and re.fullmatch(r"[DCSE]\d?|DRAIN|COLLECTOR|SOURCE|EMITTER", pin.strip().upper())]
         if driven and not source:
             c = driven[0][0]

@@ -10,7 +10,9 @@ import re
 
 from detector_helpers import is_fitted
 from finding_schema import make_finding, make_provenance
+from transistor_pins import _OTHER_KIND
 
+_LINK = re.compile(r"LINK|JUMPER|NET-?_?TIE|SHORT|BRIDGE", re.I)
 _TWO_ENDED = ("resistor", "capacitor", "inductor", "ferrite_bead", "diode", "led", "fuse", "crystal", "thermistor", "varistor")
 
 
@@ -22,7 +24,7 @@ def _finding(ctx, rule, severity, sure, summary, why, fix, impact, parts, nets):
 
 
 def check_joined_nets(ctx, w):
-    from gate_checks import _label, _name, _terminals
+    from gate_checks import _label, _name, _terminals, _text
     out, around, seen = [], {}, set()
     for comp in ctx.components:
         ref = comp["reference"]
@@ -32,9 +34,9 @@ def check_joined_nets(ctx, w):
         nets = [net for _, net in w.pins(ref).values()]
         if comp["type"] in _TWO_ENDED and len(nets) == 2 and nets[0] and nets[0] == nets[1]:
             ohms = ctx.parsed_values.get(ref)
-            if comp["type"] != "resistor" or ohms is None or ohms > 0:                                  # a 0 ohm link in parallel with a track is a choice
+            if comp["type"] != "resistor" or (ohms is None or ohms > 0) and not _LINK.search(str(comp.get("value") or "")):                                  # a 0 ohm link in parallel with a track is a choice
                 around.setdefault(nets[0], []).append(comp)
-        elif comp["type"] == "transistor" and (t := _terminals(w, comp)):
+        elif comp["type"] == "transistor" and not _OTHER_KIND.search(_text(comp)) and (t := _terminals(w, comp)):      # a junction FET with gate on source is a current source
             control, others = ("G", ("S", "D")) if "G" in t else ("B", ("E",))                          # base on collector makes a diode, which is common
             with_it = [o for o in others if t[o] == t[control]]
             if len(with_it) == 1 and len(ctx.nets[t[control]]["pins"]) > 2 - (w.level(t[control]) is not None):
@@ -57,15 +59,20 @@ def check_joined_nets(ctx, w):
 
 # --- NT-005 --------------------------------------------------------------------------------------------------
 
-_OPPOSITE = [{"SDA", "SCL"}, {"MOSI", "MISO", "SCK", "SCLK", "CS", "NSS"}, {"DP", "DM"}, {"DP", "DN"}, {"P", "N"}, {"P", "M"}, {"TX", "RX"}, {"TXD", "RXD"}, {"CANH", "CANL"}, {"L", "R"}]
-_PORT = re.compile(r"(?:GPIO|GP|IO|D|A|P[A-K]?|USER_IO|PIN|CH|NET)[-_]?\d+|TP_?\w+", re.I)              # a processor pin or a header position: any signal may have that second name
+_OPPOSITE = [{"SDA", "SCL"}, {"MOSI", "MISO", "SCK", "CS"}, {"DP", "DM"}, {"P", "N"}, {"P", "M"}, {"TX", "RX"}, {"TXD", "RXD"}, {"CANH", "CANL"}, {"L", "R"}]
+_CROSSED = {"TX", "RX", "TXD", "RXD"}
+_SAME_WORD = {"SCLK": "SCK", "CLK": "SCK", "BCLK": "SCK", "BCK": "SCK", "NSS": "CS", "SS": "CS", "CSN": "CS", "NCS": "CS", "DN": "DM", "TXD": "TX", "RXD": "RX"}
+# words that name one signal from its two ends
+_ALIKE = [{"SCK"}, {"CS", "SEL", "LATCH", "LOAD"}, {"MOSI", "COPI", "SDI", "DIN", "DI", "CMD", "DATA"}, {"MISO", "CIPO", "SDO", "DOUT", "DO", "DATA"}, {"DIN", "DOUT"}, {"TX", "RX"}, {"DM"}, {"DP"},
+          {"EN", "RST", "RESET", "NRST", "RSTN", "NRESET"}, {"INT", "IRQ", "ALERT", "DRDY"}, {"LED", "STATUS", "STAT"}, {"DQ", "ONEWIRE", "OW", "DATA"}, {"BTN", "BUTTON", "SW", "KEY", "BOOT"}, {"SDA"}, {"SCL"}]
+_PORT = re.compile(r"(?:GPIO|GP|D?IO|D|A|P[A-K]?|USER_IO|PIN|CH|NET)[-_]?\d+|PWM_?\d*|TP_?\w+", re.I)              # a processor pin or a header position: any signal may have that second name
 _POWER = re.compile(r"GND|VSS|EPAD|EARTH|SHIELD|CHASSIS|V(?:CC|DD|BUS)|V(?:EE|BAT|SYS|IN|OUT|REF|IO|PP|M|S)\b|(?<![A-Z])[+-]?\d+V\d*|\d+\.\d+V|PWR|POWER|SUPPLY", re.I)
 
 
 def _words(name):
     name = re.sub(r"\{slash\}", "/", name).upper()
     name = re.sub(r"\+$", "_P", re.sub(r"-$", "_N", re.sub(r"[~{}]", "", name)))
-    return [x for x in re.split(r"[^A-Z0-9]+|(?<=[A-Z])(?=\d)", name) if x]
+    return [_SAME_WORD.get(x, x) for x in re.split(r"[^A-Z0-9]+|(?<=[A-Z])(?=\d)", name) if x]
 
 
 def _two_names(ctx, w):
@@ -78,6 +85,10 @@ def _two_names(ctx, w):
         for a, b in itertools.combinations(names, 2):
             x, y = _words(a), _words(b)
             only = set(x) ^ set(y)
+            if x == y:
+                continue
+            if only <= _CROSSED and not any(t.isalpha() for t in set(x) & set(y)):
+                continue                                                # TX on the sheet of the processor is RX on the sheet of the module
             if len(set(x) - set(y)) == 1 == len(set(y) - set(x)) and any(only <= o for o in _OPPOSITE):
                 opposite.append((a, b))
             elif _unlike(a, b, x, y):
@@ -98,6 +109,8 @@ def _unlike(a, b, x, y):
         return False
     if _POWER.search(a) and _POWER.search(b):
         return False
+    if any(set(x) & f and set(y) & f for f in _ALIKE):
+        return False                                                    # ESP_TX and GPS_RX, SPI_MOSI and SD_CMD
     letters = [{t for t in z if len(t) > 1 and not t.isdigit()} for z in (x, y)]
     if not all(letters) or letters[0] <= letters[1] or letters[1] <= letters[0]:
         return False

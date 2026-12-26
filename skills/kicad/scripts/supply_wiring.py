@@ -100,8 +100,8 @@ def _no_coil(ctx, w, comp, pins, label, net_name):
         if w.level(net) == "ground" or _coil(w, net, comp["reference"]):
             continue
         around = [c for c, _, _ in w.on(net, comp["reference"])]
-        if any(c["type"] in ("transistor", "other", "connector", "ic", "transformer") for c in around):
-            continue                                                    # a load switch, or a part that may hold the coil
+        if any(c["type"] in ("transistor", "other", "connector", "ic", "transformer", "switch") for c in around):
+            continue                                                    # a load switch, a push button at a soft power switch, or a part that may hold the coil
         others = [n for n in nodes if n != net and _coil(w, n, comp["reference"])]
         if others:
             continue                                                    # a second channel that is not used

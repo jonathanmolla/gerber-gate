@@ -1064,7 +1064,17 @@ def check_unsupplied_chip(ctx, w, _regulators, _crystals):
 
 # --- HP-008: a supply without any capacitor --------------------------------------------------------------------
 
-_MODULE = re.compile(r"DEV-?KIT|XIAO|FEATHER|NODEMCU|SUPER ?MINI|\bPICO\b|NANO|TEENSY|ARDUINO|BLUE ?PILL|WEMOS|\bD1 ?MINI|MODULE|BREAKOUT|BOARD|GY-\d+|\bCM[45]\b|SOCKET", re.I)
+_MODULE = re.compile(r"DEV-?KIT|XIAO|FEATHER|NODEMCU|SUPER ?MINI|\bPICO\b|NANO|TEENSY|ARDUINO|BLUE ?PILL|WEMOS|\bD1 ?MINI|MODULE|BREAKOUT|BOARD|GY-\d+|\bCM[45]\b|SOCKET"
+                     r"|\bHC-?SR\d+|\bHC-?(?:0[56]|12)\b|\bHM-?1\d\b|DF-?PLAYER|POLOLU|STEPSTICK|PRO ?MICRO|\bDHT\d\d|\bAM23\d\d", re.I)
+
+
+def _on_its_own_board(comp, pins):
+    """A ready module: it brings its own capacitors, and its symbol shows only the pins of its header."""
+    return bool(_MODULE.search(_text(comp)) or re.search(r"PinHeader|PinSocket|(?<!RF_)Module|Breakout", comp.get("footprint") or "") or len(pins) <= 8 and re.search(r"OLED|LCD|TFT", _text(comp), re.I))
+
+
+# names of a supply pin that say its voltage, used where nothing else could be meant
+_NAMED_SUPPLY = re.compile(r"\+?[35]V3?|\+?3\.3V|V(?:DD|CC)_?(?:3P3|3V3|33|5V|IO)(?:_\w+)?|VCC\+|VDD\+")
 
 
 def check_bare_supply_nets(ctx, w, _regulators, _crystals):
@@ -1076,9 +1086,9 @@ def check_bare_supply_nets(ctx, w, _regulators, _crystals):
         fed = {}
         for c, pin, kind in w.on(net):
             name = re.sub(r"[{}~\s]", "", pin or "").upper()
-            if (c["type"] == "ic" and _SUPPLY_PIN.fullmatch(name) and kind in ("power_in", "passive", "unspecified", "bidirectional", "")
+            if (c["type"] == "ic" and (_SUPPLY_PIN.fullmatch(name) or kind == "power_in" and _NAMED_SUPPLY.fullmatch(name)) and kind in ("power_in", "passive", "unspecified", "bidirectional", "", "input")
                     and not (name == "VS" and any(_HIGH_SIDE.fullmatch((n or "").strip().upper()) for n, _ in w.pins(c["reference"]).values()))
-                    and not is_esd_array_ic(c) and not _MODULE.search(_text(c)) and len({n for _, n in w.pins(c["reference"]).values()}) > 2):
+                    and not is_esd_array_ic(c) and not _on_its_own_board(c, w.pins(c["reference"])) and len({n for _, n in w.pins(c["reference"]).values()}) > 2):
                 fed.setdefault(c["reference"], []).append(pin)
         if any(c["type"] == "battery" for c, _, _ in w.on(net)):        # a backup cell at a clock chip is steady by itself; a charger needs its capacitor
             fed = {r: p for r, p in fed.items() if any(re.search(r"VBUS|VSYS|CHG|ISET|PROG", n or "", re.I) for n, _ in w.pins(r).values())}

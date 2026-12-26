@@ -26,6 +26,7 @@ from finding_schema import make_finding, make_provenance
 _SHIFTER = re.compile(r"(?<![A-Z0-9])TX[BS]0?1\d\d", re.I)
 _TEN_VOLT_GATE = re.compile(r"(?<![A-Z0-9])(?:IRF(?:Z[234]4|5[1-4]0|6[1-4]0|7[1-4]0|8[1-4]0|1010|3205|4905|5305|95[1-4]0)[ENVZ]?S?(?:TRL|TRR|PBF)*(?![A-Z0-9])|FQP\d+[NP]\d+(?![A-Z0-9]*L))", re.I)
 _SIX_VOLT_GATE = re.compile(r"(?<![A-Z0-9])AO4407A", re.I)
+_USB_PD = re.compile(r"FUSB30\d|STUSB|CH224|CH221|HUSB2|IP2721|TPS6598|TPS2576|CYPD|AP3377|MAX7795", re.I)
 _LOW_ENABLE = {"TPS709": (6.5, "TI TPS709, rev. H"), "TPS54331": (6.0, "TI TPS54331, rev. H")}
 _CHARGER = re.compile(r"TP40\d\d|TP5\d00|MCP738\d\d|BQ2[0-9]\d{3}|LTC40\d\d|MAX1811|MAX1555|LTH7|IP530\d|IP2312|AXP\d{3}|STC4054|SGM4105\d|MCP7384\d", re.I)
 _CHARGER_CELL_PIN = re.compile(r"V?BATT?\d?|BATOUT|SRN")
@@ -84,6 +85,8 @@ def _enable(ctx, w, comp, pins, label, name):
     if not limit or not en or en != (pins.get("IN") or pins.get("VIN")):
         return None
     volts = w.volts(en)
+    if volts is None and re.search(r"VBUS|V_?USB|USB_?V", en, re.I) and not any(_USB_PD.search(_part(c)) for c in ctx.components if c["type"] == "ic"):
+        volts = 5.0                                                     # USB gives more only when a power delivery chip asks for it
     if volts is not None and volts <= limit:
         return None
     return _finding(ctx, "PW-011", comp, "error" if volts else "warning", bool(volts), f"the enable pin of {label(comp)} is straight on {name(en)}; it takes at most {limit:g} V",
@@ -103,7 +106,8 @@ def _drive(ctx, w, comp, t):
             return None
         from gate_checks import _has_gpio
         chips = [c for c, _ in parts if c["type"] == "ic"]
-        if len(chips) == 1 and _has_gpio(w, chips[0]):
+        supply = max((w.volts(n) or 0 for _, n in w.pins(chips[0]["reference"]).values() if n and w.level(n) == "positive"), default=0) if chips else 0
+        if len(chips) == 1 and supply <= 5.5 and _has_gpio(w, chips[0]):
             return 5.0, f"a pin of {chips[0]['reference']} gives 3.3 V, or 5 V at most"
         return None
     # high side, turned on by a gate that a resistor holds on ground
@@ -154,8 +158,9 @@ def _charged_from_behind(ctx, w, comp, t, label, name):
     ref = comp["reference"]
     if _channel(comp) == "N" or w.level(t["S"]) == "ground" or w.level(t["D"]) == "ground":
         return None
-    held = w.level(t["G"]) == "ground" or [c["type"] for c, _, _ in w.on(t["G"], ref) if c["type"] != "test_point"] == ["resistor"] and any(
-        w.level(w.far(c["reference"], t["G"])) == "ground" for c, _, _ in w.on(t["G"], ref))
+    around = [(c["type"], w.far(c["reference"], t["G"])) for c, _, _ in w.on(t["G"], ref) if c["type"] != "test_point"]
+    held = w.level(t["G"]) == "ground" or any(kind == "resistor" and w.level(far) == "ground" for kind, far in around) and all(        # with the usual zener or resistor to the source
+        kind in ("resistor", "diode", "capacitor") and (far == t["S"] or w.level(far) == "ground") for kind, far in around)
     if not held or not (cell := next((c for c, _, _ in w.on(t["D"], ref) if c["type"] in ("battery", "connector")), None)):
         return None
     charger = next((c for c, pin, _ in w.on(t["S"], ref) if c["type"] == "ic" and _CHARGER.search(_part(c)) and _CHARGER_CELL_PIN.fullmatch(_clean(pin))), None)

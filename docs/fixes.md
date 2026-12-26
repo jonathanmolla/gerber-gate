@@ -188,7 +188,7 @@ One Sonnet tester found 10 mistakes in the new checks and, in the one recheck, 8
 
 ## Gaps 46 to 65: what the third test and the written review missed
 
-**62 of the 142 faults of the third test are caught now, 28 before.** The checks were written with these faults in view, so 62 is not a fair score. The next fair test needs new boards.
+**65 of the 142 faults of the third test are caught now, 28 before.** The checks were written with these faults in view, so 65 is not a fair score. The next fair test needs new boards.
 
 | Gap | What is new | Faults it now finds |
 |---|---|---|
@@ -198,9 +198,9 @@ One Sonnet tester found 10 mistakes in the new checks and, in the one recheck, 8
 | 49 | NT-004: both ends of a part, or two terminals of a transistor, on one net. NT-005: two unlike signal names on one net | psvr 1, mcuboard, bfdac 1, bfdac 2 |
 | 50 | PW-003 to PW-006: power input on ground, switching pin without its coil, coil on the wrong side, charger kept off. PW-001 knows more enable pins | hrvbadge 1, gridnet, digidash 1, midi2ble 1, rover 2, and the second half of puck 1 |
 | 51 | XP-006: send and receive not crossed, transceivers included | gamma 1, canbms |
-| 52 | HP-008: a supply without any capacitor | hockey 2 |
+| 52 | HP-008: a supply without any capacitor | hockey 2, tpcharge 3 |
 | 53 | PO-002 understands home-made symbols, surge parts called Z1, and a bridge turned round | cupwarm, spf 1, capdis 1 |
-| 54 | PN-004: pads that the symbol lacks, such as the pad under a chip | terror 1, poefan 3 |
+| 54 | PN-004: pads that the symbol lacks, such as the pad under a chip; a pin that the footprint has no pad for; the pad of a TP4056 on something other than ground | terror 1, poefan 3, sailb1 2, tpcharge 2 |
 | 55 | PR-001: I2C without pull-ups also for chips that are not on the list, by their pin names; "Possible" | amplid 1 |
 | 56 | PW-007 to PW-011: known parts outside the limits of their datasheets | rtdm, quad, batbank 1, einkbox 1 |
 | 57 | The false wiring faults of the third test | 20 false lines gone, 2 more now say "Possible". No real one was lost |
@@ -211,7 +211,13 @@ One Sonnet tester found 10 mistakes in the new checks and, in the one recheck, 8
 
 Gaps 62 to 64 have no check of their own: only one board proves each, and a rule made from one board would guess. They are instructions for the review instead.
 
-Still missed: princeton C12 (a capacitor under a home-made symbol between two unnamed nets), the second half of tpcharge (pad under the TP4056, capacitors at the charger), start-up pins that EP-004 only lists as information (moray, airhockey, calclock, ereader 3), and values that need the datasheet of a part we have no limit for (sunsprout, einkbox 2).
+Still missed: princeton C12 (a capacitor under a home-made symbol between two unnamed nets), start-up pins that EP-004 only lists as information (moray, airhockey, calclock, ereader 3), and values that need the datasheet of a part we have no limit for (sunsprout, einkbox 2).
+
+**A fault that no maker listed**, found on the way: on gridnet the only ground pin of the IP5306 is the pad under it, and the chosen footprint has no such pad. The chip has no ground at all.
+
+One Sonnet tester tried about 200 circuits and found 18 weak spots, no crash: eleven kinds of right circuits that were reported (LIN and K-line transceivers and u-blox modems, two names for one signal such as SCK and SCLK, a junction FET as a current source, ready modules without a capacitor of their own, a TP4056 module, an enable on USB, 12 V logic, a relay contact on a read-only pin, a push button at a soft power switch, a link resistor) and seven faults that slipped through. The raw output of the tests held three more: pads in a grid, the booster transistor of a 7805, and a photodiode. All are repaired, each with a test in `test_circuits_of_the_tester.py`. Not done: PN-003 for three-pin TSOT-23, because no source for its usual pin order was found.
+
+Sources: TXD is an input on u-blox cellular modules (SARA-R4 data sheet, UBX-16024152); the pad of the TP4056 goes to ground or stays open (Top Power TP4056 data sheet). The others stand at the top of each file (`esp_pins.py`, `transistor_pins.py`, `part_limits.py`, `missing_pads.py`).
 
 ## Limits we chose
 

@@ -21,6 +21,9 @@ class BareSupply(unittest.TestCase):
         self.assertEqual(said("HP-008", mcu()), [("warning", "No capacitor anywhere on +3V3, which supplies U1 (VDD)")])
         self.assertEqual(said("HP-008", mcu(), C("C1", "100nF", "+3V3")), [])
 
+    def test_a_home_made_symbol_that_calls_its_supply_an_input(self):
+        self.assertEqual(len(said("HP-008", chip("U1", "TP4056", VCC="+5V:input", GND="GND:input", PROG="A:input"))), 1)
+
     def test_a_capacitor_behind_a_coil_bead_or_small_resistor(self):
         self.assertEqual(said("HP-008", mcu(), L("L1", "+3V3", "RAW"), C("C1", "100nF", "RAW")), [])
         self.assertEqual(said("HP-008", mcu(), R("R1", "2.2", "+3V3", "RAW"), C("C1", "100nF", "RAW")), [])

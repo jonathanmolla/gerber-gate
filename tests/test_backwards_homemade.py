@@ -63,5 +63,11 @@ class Bus(unittest.TestCase):
         self.assertEqual(bus(cpu, chip("U2", "PCM1863", more={"MOSI/SDA": "MOSI", "MC/SCL": "SCK"})), [])
 
 
+class GroupInFront(unittest.TestCase):
+    def test_a_word_in_front_of_the_letters(self):
+        self.assertEqual([classify_component(r, s, "x") for r, s in (("BAT_RA1", "Device:R_Small"), ("BAT_LEDB1", "Device:LED"), ("PWR_Cin", "Device:C_Polarized"))], ["resistor", "led", "capacitor"])
+        self.assertEqual(classify_component("CX1", "Device:R", "51pF"), "capacitor")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -324,6 +324,11 @@ _SHEET_LETTER = re.compile(r"[a-z]{1,2}(?=(?:R|C|L|D|Q|U|J|Y|X|F|K|P|S|T|M|H|FB|
 _GROUP_IN_FRONT = re.compile(r"([A-Z]{2,}_)(?=(R|C|L|D|Q|U|J|Y|X|F|FB|IC|SW|TP|JP|RN|RV|LED)\d+$)(?<!^RS_)(?<!^RN_)(?<!^SW_)(?<!^LED_)(?<!^IC_)(?<!^FB_)(?<!^JP_)(?<!^TP_)(?<!^RV_)(?<!^CN_)(?<!^BT_)")
 
 
+# KiCad's own basic symbols say what a part is when a word stands in front of its letters: BAT_RA1 on Device:R_Small
+_BASIC_SYMBOL = re.compile(r"[Dd]evice:(R|C|L|LED|D)(?:_(?:Small|US|Polarized|Schottky|Zener|TVS|Iron))*")
+_BASIC_TYPE = {"R": "resistor", "C": "capacitor", "L": "inductor", "LED": "led", "D": "diode"}
+
+
 def bare_reference(ref: str) -> str:
     """The reference without a small sheet or channel letter in front: dU1 is U1, bC10 is C10."""
     m = _SHEET_LETTER.match(ref or "")
@@ -408,6 +413,9 @@ def classify_component(ref: str, lib_id: str, value: str, is_power: bool = False
         "MP": "mounting_hole",
         "#PWR": "power_flag", "#FLG": "flag",
     }
+
+    if prefix not in type_map and re.match(r"[A-Z]{2,}_", ref) and (m := _BASIC_SYMBOL.fullmatch(lib_id or "")):
+        return _BASIC_TYPE[m[1]]
 
     # --- Full prefix match: high confidence ---
     result = type_map.get(prefix)

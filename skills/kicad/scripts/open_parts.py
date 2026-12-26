@@ -17,7 +17,7 @@ from finding_schema import make_finding, make_provenance
 _TWO_ENDS = {"resistor", "capacitor", "inductor", "diode", "led", "fuse", "ferrite_bead", "thermistor", "varistor", "battery", "switch", "crystal",
              "buzzer", "speaker", "motor", "current_sense"}
 _TERMINAL = re.compile(r"(D|S|G|C|E|B|DRAIN|SOURCE|GATE|COLLECTOR|EMITTER|BASE)\d*")
-_NOT_MEANT = re.compile(r"(?:.*[_/])?(?:NC|N/C|DNC|NO_?CONNECT|UNUSED|SPARE|RESERVED|RSVD)(?:[_\d].*)?", re.I)
+_NOT_MEANT = re.compile(r"(?:.*[_/])?(?:NC|N/C|DNC|NO_?CONNECT|UNUSED|SPARE|RESERVED|RSVD|SBU)(?:[_\d].*)?", re.I)
 _EMPTY = 0.9                        # share of the pins that are alone, above which the schematic itself is the finding
 
 

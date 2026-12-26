@@ -1,7 +1,8 @@
 """XP-006  send and receive of a serial link not crossed, or crossed where they must not be.
 
 Between two processors, or a processor and a USB bridge, TX goes to RX. A CAN or RS-485 transceiver is the other way round: its TXD is
-the input for what the processor sends, so TX goes to TXD.
+the input for what the processor sends, so TX goes to TXD. The same holds for LIN and K-line transceivers, and for u-blox cellular modules, which name
+their pins from the side of the processor (SARA-R4 data sheet, UBX-16024152: TXD is an input, circuit 103 of ITU-T V.24).
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import re
 from detector_helpers import is_fitted
 from finding_schema import make_finding, make_provenance
 
-_WORD = re.compile(r"(?:LP)?(?:US?ART|U)?\d?_?(TX|RX)D?\d?")
+_WORD = re.compile(r"(?:(?:LP)?(?:US?ART|U)|(?:F?D)?CAN)?\d?_?(TX|RX)D?\d?")
 _OTHER = {"TX": "RX", "RX": "TX"}
 _SMALL = 1500                           # ohms: a series resistor, not a pull-up
 
@@ -31,17 +32,22 @@ def _net_role(net):
 
 def _transceiver(w, ref):
     names = {re.sub(r"[{}~]", "", n or "").upper() for n, _ in w.pins(ref).values()}
-    return bool({"CANH", "CANL"} <= names or {"A", "B"} <= names and names & {"DE", "RE", "DI", "RO"} or {"BUS+", "BUS-"} <= names)
+    if re.search(r"\b(?:SARA|LARA|TOBY|LISA|LEON|LENA)-", str((w.ctx.comp_lookup.get(ref) or {}).get("value") or "").upper()):
+        return True
+    return bool({"CANH", "CANL"} <= names or names & {"LIN", "K"} and names & {"TXD", "TX"} and len(names) <= 14 or {"A", "B"} <= names and names & {"DE", "RE", "DI", "RO"} or {"BUS+", "BUS-"} <= names)
 
 
-def _pin_role(ctx, w, comp, num, name):
+_BUS_PINS = {"D": "TX", "DI": "TX", "R": "RX", "RO": "RX"}                # SN65HVD230 and MAX485: the driver's input takes what the processor sends
+
+
+def _pin_role(ctx, w, comp, num, name, can=False):
     role = _word_role(name)
     if role:
         return role
     alts = ((ctx.lib_symbols.get(comp.get("lib_name") or comp.get("lib_id")) or ctx.lib_symbols.get(comp.get("lib_id")) or {}).get("alternates") or {}).get(num)
     if not alts and (known := w.any_package(comp)):
         alts = next((known["alternates"].get(n) for n, own in known["pins"].items() if own.split("/")[0].split("-")[0] == (name or "?").split("/")[0].split("-")[0]), None)
-    found = {m[1] for a in alts or () if (m := re.fullmatch(r"(?:LP)?US?ART\d+_(TX|RX)", str(a["name"] if isinstance(a, dict) else a).upper()))}
+    found = {m[1] for a in alts or () if (m := re.fullmatch(r"(?:F?D)?CAN\d*_(TX|RX)" if can else r"(?:LP)?US?ART\d+_(TX|RX)", str(a["name"] if isinstance(a, dict) else a).upper()))}
     return found.pop() if len(found) == 1 else None
 
 
@@ -66,16 +72,16 @@ def check_serial_lines(ctx, w):
         ref = comp["reference"]
         if comp["type"] != "ic" or not is_fitted(comp):
             continue
-        own = {}
+        own, bus = {}, _transceiver(w, ref)
+        can = bus and any((n or "").upper() == "CANH" for n, _ in w.pins(ref).values())
         for num, (name, net) in w.pins(ref).items():
-            if net and not w.level(net) and (role := _word_role(name)):
+            if net and not w.level(net) and (role := _word_role(name) or bus and _BUS_PINS.get((name or "").strip().upper())):
                 own.setdefault(role, []).append((num, name, net))
         if set(own) != {"TX", "RX"} or any(len(v) != 1 for v in own.values()) or ref in told:
             continue                                                    # one serial port with plain names: a bridge, a radio, a GPS or a transceiver
-        bus = _transceiver(w, ref)
         wrong, partner = [], None
         for role, ((num, name, net),) in own.items():
-            others = [(c, n, p, r) for c, n, p in _reached(ctx, w, net, ref) if (r := _pin_role(ctx, w, c, n, p)) and not (_transceiver(w, c["reference"]) and not bus)]
+            others = [(c, n, p, r) for c, n, p in _reached(ctx, w, net, ref) if (r := _pin_role(ctx, w, c, n, p, can)) and not (_transceiver(w, c["reference"]) and not bus)]
             if others:
                 if all((r == role) != bus for *_, r in others):
                     wrong.append((num, name, net, f"{others[0][0]['reference']} pin {others[0][1]} ({others[0][2]})"))

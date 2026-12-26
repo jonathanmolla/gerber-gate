@@ -33,6 +33,27 @@ class Underneath(unittest.TestCase):
         self.assertEqual(said(eight("TP4056", "")), [])
 
 
+class PinWithoutPad(unittest.TestCase):
+    PLAIN = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+
+    def chip(self, value, footprint, pad="GND", ground="N3"):
+        return {**part("U1", "ic", {**{str(i): (f"P{i}", f"N{i}") for i in range(1, 9)}, "3": ("GND", ground), "9": ("EP", pad)}, value, "x:y", footprint)}
+
+    def test_the_only_ground_pin(self):
+        self.assertEqual([r[:2] for r in said(self.chip("IP5306", self.PLAIN))], [("PN-004", "error")])
+        self.assertEqual(said(self.chip("IP5306", EP)), [])
+        self.assertEqual(said(self.chip("IP5306", "mine:SOIC-8")), [])
+
+    def test_another_pin_makes_the_connection(self):
+        self.assertEqual(said(self.chip("MCP6242T-E/SN", self.PLAIN, ground="GND")), [])
+        self.assertEqual([r[:2] for r in said(self.chip("TP4056", self.PLAIN, ground="GND"))], [("PN-004", "warning")])
+
+    def test_the_pad_of_the_charger_on_its_supply(self):
+        self.assertEqual([r[:2] for r in said(self.chip("TP4056", EP, pad="+5V", ground="GND"))], [("PN-004", "error")])
+        self.assertEqual(said(self.chip("TP4056", EP, ground="GND")), [])
+        self.assertEqual(said(self.chip("TP4056", EP, pad="__unnamed_9", ground="GND")), [])
+
+
 class UsbC(unittest.TestCase):
     def socket(self, *names):
         return part("J1", "connector", {n: (n, f"N_{n}") for n in names}, "USB_C_2.0", footprint="Connector_USB:USB_C_Receptacle_GCT_USB4085")
