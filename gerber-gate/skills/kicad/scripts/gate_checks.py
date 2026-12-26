@@ -548,9 +548,54 @@ def _flash_pins(pins):
 _USUAL_VREFS = sorted({*(v for v in _REGULATOR_VREF.values() if v <= 1.3), 0.4, 0.7, 1.1, 2.5})
 
 
+_VOLTS = re.compile(r"\d+V\d+|\d+(?:[.,]\d+)?V|\d+P\d+V?", re.I)
+# The voltage in these names is an input, a limit, a battery's nominal figure or something that is switched or sensed.
+_NOT_AN_OUTPUT = re.compile(r"(?:^|[^A-Z])(?:EN|ENABLE|PG|PGOOD|TOL|TOLERANT|SENSE|SNS|FB|DET|OK|VIN|IN|V?BAT\w*|BATT\w*|CHG|SEL|MON)\d*(?=$|[^A-Z])", re.I)
+
+
+def _output_volts(net):
+    """The voltage that a net's name promises, or None when the name says something else or names two."""
+    leaf = net.rsplit("/", 1)[-1]
+    if _NOT_AN_OUTPUT.search(leaf):
+        return None
+    if len({v.upper() for v in _VOLTS.findall(leaf)}) > 1:
+        after = re.split(r"(?<![A-Z])TO(?![A-Z])|(?<=V)2(?=\d)|>", leaf, flags=re.I)        # 12V_TO_5V makes 5 V
+        return parse_voltage_from_net_name(after[-1]) if len(after) > 1 and len(_VOLTS.findall(after[-1])) == 1 else None
+    return parse_voltage_from_net_name(net)
+
+
+# Fixed regulators whose number holds the voltage in tenths: MCP1700-3302E, XC6206P332, ME6206A33, HT7333.
+_CODED_VOLTS = re.compile(r"(?:MCP1[78]\d\d[A-Z]?-|XC62\d\d[PA]|ME62\d\dA|HT7[35](?=\d\d))(\d\d)", re.I)
+_SPACED_VOLTS = re.compile(r"1117\w*\s+(\d\.\d)V?\b", re.I)
+
+
+def _coded_volts(comp):
+    text = f"{comp.get('value') or ''} {comp.get('mpn') or ''}"
+    if m := _CODED_VOLTS.search(text):
+        return int(m[1]) / 10
+    return float(m[1]) if (m := _SPACED_VOLTS.search(text)) else None
+
+
+def _pot_range(w, reg, vout):
+    """(lowest, highest) output when a trimmer sits in the divider, else None. A pot counts from 0 to its full value."""
+    div = reg.get("feedback_divider") or {}
+    top, bottom = ({r for r in str(arm.get("ref") or "").replace("+", " ").split()} | set(arm.get("parallel_refs") or []) for arm in (div.get("r_top") or {}, div.get("r_bottom") or {}))
+    pots = {c["reference"] for c in w.ctx.components if _is_pot(c)}
+    near = {c["reference"] for c, _, _ in w.on(reg.get("fb_net"), reg.get("ref"))} if reg.get("fb_net") else set()
+    if not pots & (top | bottom | near):
+        return None
+    if pots & near - top - bottom:
+        return 0, float("inf")                                                       # wired in a way that is not worked out here
+    return (0 if pots & top else abs(vout)), (float("inf") if pots & bottom else abs(vout))
+
+
+def _is_pot(comp):
+    return bool(re.search(r"potentiometer|r_pot|trim|variable|rheostat", " ".join(str(comp.get(k) or "") for k in ("lib_id", "footprint", "value", "description")), re.I))
+
+
 def _named_volts(w, net, depth=2, seen=()):
     """(net, voltage in its name), also for the net behind a bead, shunt, fuse or net tie."""
-    v = parse_voltage_from_net_name(net) if net and not net.startswith("__unnamed") else None
+    v = _output_volts(net) if net and not net.startswith("__unnamed") else None
     if v or not net or not depth or w.level(net) == GND:
         return (net, abs(v)) if v else None
     for c, _, _ in w.on(net, *seen):
@@ -565,14 +610,23 @@ def check_output_voltage(ctx, w, regulators):
     out = []
     for reg in regulators:
         comp, vout = ctx.comp_lookup.get(reg.get("ref")), reg.get("estimated_vout")
+        coded = _coded_volts(comp) if comp and not vout else None
+        vout = vout or coded
         if not comp or not vout or not is_fitted(comp):
             continue
-        named = _named_volts(w, reg.get("output_rail"))
+        rail = reg.get("output_rail")
+        named = _named_volts(w, rail)
+        if not named and rail:                     # a switcher whose switch pin is called OUT (LM2596): the output is behind the coil
+            coils = [c["reference"] for c, _, _ in w.on(rail, comp["reference"]) if c["type"] == "inductor"]
+            named = _named_volts(w, w.far(coils[0], rail)) if len(coils) == 1 else None
         if not named or abs(abs(vout) - named[1]) <= 0.1 * named[1]:
             continue
         net, volts = named
+        reach = _pot_range(w, reg, vout)
+        if reach and reach[0] <= volts <= reach[1] * 1.1:
+            continue
         ref, div, vref = comp["reference"], reg.get("feedback_divider"), reg.get("assumed_vref")
-        if reg.get("vref_source") == "fixed_suffix" or not div:
+        if coded or reg.get("vref_source") == "fixed_suffix" or not div:
             out.append(_finding(ctx, "RV-001", comp, f"{_name(net)} is made by {_label(comp)}, which is a {abs(vout):g} V part",
                                 f"The part number of {ref} names a fixed {abs(vout):g} V output, but its output net is called {_name(net)}.",
                                 f"Fit the {volts:g} V version of {ref}, or rename the net.", [reg.get("output_rail"), net], True,

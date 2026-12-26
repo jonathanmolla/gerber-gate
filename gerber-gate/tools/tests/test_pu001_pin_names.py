@@ -83,8 +83,12 @@ class TwoWayAndOwnOutputPins(unittest.TestCase):
     def test_mcp73831_stat_needs_no_pull_up(self):
         self.assertEqual(_charger_status("MCP73831T-2ACI/OT", "tri_state"), [])
 
+    def test_open_drain_stat_that_sinks_an_led_needs_no_pull_up(self):
+        self.assertEqual(_charger_status("MCP73832T-2ACI/OT", "open_collector"), [])
+
     def test_open_drain_stat_without_pull_up_still_warns(self):
-        self.assertEqual(len(_charger_status("MCP73832T-2ACI/OT", "open_collector")), 1)
+        ctx = ctx_of([ic("U1", "MCP73832T-2ACI/OT")], {"STAT": [("U1", "1", "STAT", "open_collector")]}, {"+5V"})
+        self.assertEqual(len(rule(vd.validate_pullups(ctx), "PU-001")), 1)
 
     def test_pin_tied_to_its_own_power_output_needs_no_pull_up(self):
         nets = {"BAT": [("U1", "1", "BAT", "power_out+power_in"), ("U1", "2", "CE", "input")]}

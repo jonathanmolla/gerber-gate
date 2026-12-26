@@ -576,7 +576,7 @@ class TableCode(unittest.TestCase):
 class BorrowedSymbol(unittest.TestCase):
     def test_value_naming_another_part_does_not_take_the_symbol_reference(self):
         for value, lib_id in [
-                ("TPS54331", "MidiLedController-rescue:TPS563200-Regulator_Switching-MidiDrumTeacherModule-rescue"),
+                ("TPS54999", "MidiLedController-rescue:TPS563200-Regulator_Switching-MidiDrumTeacherModule-rescue"),
                 ("TPS564208DDCT", "Custom_Parts:TPS54308DDC"),
                 ("LT1085CT", "Regulator_Linear:LM337_TO220")]:
             self.assertEqual(lookup_regulator_vref(value, lib_id), (None, ""), value)

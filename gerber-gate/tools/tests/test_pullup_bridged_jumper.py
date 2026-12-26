@@ -137,7 +137,7 @@ class PullUpThroughBridgedJumper(unittest.TestCase):
         self.assertFalse(_obs(ctx)["SDA"]["has_pullup"])
         self.assertEqual(sorted(_pr001(ctx)), ["I2C bus SDA/SCL: SCL missing pull-up",
                                                "I2C bus SDA/SCL: SDA missing pull-up"])
-        self.assertIn(("warning", "U1 pin SDA (SDA) missing pull-up resistor"), _pu001(ctx))
+        self.assertEqual(_pu001(ctx), [])  # PR-001 already says it
 
     def test_only_the_bridged_pads_are_followed(self):
         # Bridged12 select jumper: pad 1 VCC, pad 2 the resistor, pad 3 GND -> VCC

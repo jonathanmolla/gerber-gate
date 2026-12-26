@@ -35,7 +35,7 @@ except ImportError:
 
 from domain_detectors import _VREF_IC_KEYWORDS, is_single_supply_lvc
 from detector_helpers import (
-    CAN_H_PIN_NAMES, CAN_L_PIN_NAMES, can_split_termination, get_components_by_type,
+    CAN_H_PIN_NAMES, CAN_L_PIN_NAMES, bridged_jumper_pads, can_split_termination, get_components_by_type,
     get_pin_net, get_unique_ics, index_two_pin_components, is_addressable_led, is_fitted, is_led_rail,
     led_forward_voltage, led_string, match_ic_keywords, part_label, rail_behind_bridged_jumper,
     symbol_name,
@@ -54,10 +54,50 @@ def _find_pullups_on_net(
     resistor_nets: dict[str, tuple[str, str]],
     net_to_resistors: dict[str, list[str]],
 ) -> list[dict]:
-    """Find pull-up resistors on a net (resistor between net and power rail).
+    """Find pull-up resistors on a net (resistor between net and power rail), also behind
+    0 ohm links and other small series parts on the same line.
 
     Returns list of dicts: [{ref, ohms, rail}].
     """
+    pullups = []
+    for net in line_nets(ctx, net_name):
+        pullups += [p for p in _pullups_on_one_net(ctx, net, resistor_nets, net_to_resistors) if p not in pullups]
+    return pullups
+
+
+SERIES_OHMS = 1000  # a resistor up to this leaves a 4.7k to 10k pull-up behind it in charge of the line
+
+
+def line_nets(ctx: AnalysisContext, net_name: str, hops: int = 2) -> list[str]:
+    """The net, and the nets it reaches through at most two fitted series parts: resistors up to
+    1 k, ferrite beads and two-pad jumpers joined as built. Never a supply, ground or a net that
+    starts from one."""
+    nets, edge = [net_name], [net_name]
+    for _ in range(hops):
+        found = []
+        for net in edge:
+            for p in (ctx.nets.get(net) or {}).get('pins', []):
+                comp = ctx.comp_lookup.get(p['component']) or {}
+                kind = comp.get('type')
+                if kind not in ('resistor', 'ferrite_bead', 'jumper') or not is_fitted(comp):
+                    continue
+                a, b = ctx.get_two_pin_nets(p['component'])
+                other = b if a == net else a
+                if not a or not b or other in nets or ctx.is_power_net(other) or ctx.is_ground(other):
+                    continue
+                if kind == 'resistor':
+                    ohms = ctx.parsed_values.get(p['component'])
+                    if ohms is None or ohms > SERIES_OHMS:
+                        continue
+                elif kind == 'jumper' and len(bridged_jumper_pads(comp, 2)) != 2:
+                    continue
+                nets.append(other)
+                found.append(other)
+        edge = found
+    return nets
+
+
+def _pullups_on_one_net(ctx: AnalysisContext, net_name: str, resistor_nets, net_to_resistors) -> list[dict]:
     pullups = []
     for rref in net_to_resistors.get(net_name, []):
         n1, n2 = resistor_nets.get(rref, (None, None))
@@ -150,19 +190,56 @@ def _find_pulldowns_on_net(
     return pulldowns
 
 
-def _net_has_driver(ctx: AnalysisContext, net_name: str, exclude_ref: str) -> bool:
-    """True when another IC sits on the net. Any IC counts, whatever its pin type: it may drive the line push-pull or hold it with a firmware-enabled internal pull-up, neither of which the schematic shows, so PU-001 does not ask for an external resistor."""
-    if not net_name or net_name not in ctx.nets:
-        return False
-    for p in ctx.nets[net_name]['pins']:
-        if p['component'] == exclude_ref:
-            continue
-        comp = ctx.comp_lookup.get(p['component'])
-        if not comp:
-            continue
-        if comp['type'] == 'ic':
-            return True  # Conservative: assume IC outputs can drive
+def _who_else(ctx: AnalysisContext, nets: list[str], exclude_ref: str) -> dict:
+    """What sits on the line besides the part itself: kinds 'ic', 'connector', 'load' (an LED or diode
+    that leads to a supply) and 'array' (a resistor network on a supply)."""
+    out: dict = {}
+    for net in nets:
+        for p in (ctx.nets.get(net) or {}).get('pins', []):
+            ref = p['component']
+            comp = ctx.comp_lookup.get(ref)
+            if ref == exclude_ref or not comp or not is_fitted(comp):
+                continue
+            kind = comp['type']
+            if kind == 'ic' or (kind == 'other' and len(ctx.ref_pins.get(ref) or {}) > 4):
+                out.setdefault('ic', ref)
+            elif kind in ('connector', 'transistor'):
+                out.setdefault(kind, ref)
+            elif kind == 'led':
+                out.setdefault('load', ref)
+            elif kind == 'resistor' and any((ctx.comp_lookup.get(q['component']) or {}).get('type') == 'led' for n in ctx.get_two_pin_nets(ref)
+                                            if n and n not in nets and not ctx.is_power_net(n) for q in (ctx.nets.get(n) or {}).get('pins', [])):
+                out.setdefault('load', ref)
+            elif kind == 'diode':
+                a, b = ctx.get_two_pin_nets(ref)
+                far = b if a == net else a
+                if far and any(ctx.is_power_net(n) or _next_to_rail(ctx, n) for n in line_nets(ctx, far, 1)):
+                    out.setdefault('load', ref)
+            elif kind == 'resistor_network' and any(ctx.is_power_net(n) and not ctx.is_ground(n)
+                                                    for n, _ in (ctx.ref_pins.get(ref) or {}).values() if n):
+                out.setdefault('array', ref)
+    return out
+
+
+def _next_to_rail(ctx: AnalysisContext, net: str) -> bool:
+    for p in (ctx.nets.get(net) or {}).get('pins', []):
+        if (ctx.comp_lookup.get(p['component']) or {}).get('type') == 'resistor':
+            if any(n and ctx.is_power_net(n) and not ctx.is_ground(n) for n in ctx.get_two_pin_nets(p['component'])):
+                return True
     return False
+
+
+# Outputs that can only pull down. INT, DRDY, BUSY and the like are often push-pull, so they are not here.
+_OPEN_DRAIN_OUTPUTS = frozenset(('FAULT', 'FLT', 'FLAG', 'ALERT', 'PG', 'PGOOD', 'POWERGOOD', 'STAT', 'STAT1', 'STAT2', 'CHG', 'OPENDRAIN', 'SDA', 'SCL'))
+_PULLED_UP_INSIDE = re.compile(r'TXS0?1|LSF010', re.I)
+
+
+def _plain_pin(name: str) -> str:
+    """FAULT from ~{FAULT}, nFAULT, FAULT_N, /FAULT, FAULT#."""
+    n = re.sub(r'[~{}/#*]', '', (name or '').upper()).replace('-', '_')
+    n = re.sub(r'_(?:N|B|L|OD)$', '', n)
+    n = re.sub(r'^N_', '', n).replace('_', '')
+    return n[1:] if n.startswith('N') and n[1:] in _OPEN_DRAIN_OUTPUTS else n
 
 
 # ---------------------------------------------------------------------------
@@ -315,9 +392,13 @@ def validate_pullups(ctx: AnalysisContext, voltage_dividers: list[dict] | None =
                         break
 
             pin_upper = pin_name.upper().replace('-', '').replace('_', '')
+            line = line_nets(ctx, net)
+            if '/' in pin_name.strip('/') and pin_upper.endswith(('SDA', 'SCL')) and not re.search(
+                    r'SDA|SCL|I2C|TWI', ' '.join(line), re.I):
+                continue  # LED1/SCL: the pin has another use, and nothing says that this is a bus
 
             # Check if this pin needs a pull-up
-            needs_pullup = False
+            needs_pullup = _plain_pin(pin_name) in _OPEN_DRAIN_OUTPUTS and pin_name.upper() != 'FLT'  # FLT alone is often a filter pin
             for pn in _PULLUP_PIN_NAMES:
                 if pn.replace('-', '').replace('_', '') == pin_upper or pin_upper.endswith(pn.replace('-', '').replace('_', '')):
                     needs_pullup = True
@@ -342,12 +423,14 @@ def validate_pullups(ctx: AnalysisContext, voltage_dividers: list[dict] | None =
                 continue
             if needs_pullup and _is_tristate_status(ctx, ref, _bare_pin_name(pin_name)):
                 continue
+            pin_kind = next((str(np.get('pin_type') or '').split('+')[0] for np in ctx.nets.get(net, {}).get('pins', [])
+                             if np['component'] == ref and np['pin_number'] == pnum), '')
             # A pin wired to its own part's power output is tied to that rail, not pulled.
             if any(q['component'] == ref and str(q.get('pin_type') or '').split('+')[0] == 'power_out'
                    for q in _net_info.get('pins', [])):
                 continue
 
-            checked_nets.add(net)
+            checked_nets.update(line)
 
             if needs_pullup:
                 # Datasheet path: if facts has recommended_pullup_range, use it.
@@ -375,9 +458,23 @@ def validate_pullups(ctx: AnalysisContext, voltage_dividers: list[dict] | None =
 
                 pullups = _find_pullups_on_net(ctx, net, resistor_nets, net_to_resistors)
                 if not pullups:
-                    # Check if another driver exists (push-pull output driving it)
-                    if _net_has_driver(ctx, net, ref):
-                        continue  # Net is actively driven, pull-up not strictly required
+                    plain = _plain_pin(pin_name)
+                    pulls_down_only = plain in _OPEN_DRAIN_OUTPUTS or pin_kind in ('open_collector', 'open_emitter')
+                    others = _who_else(ctx, line, ref)
+                    if 'load' in others or 'array' in others or (
+                            'ic' in others and _PULLED_UP_INSIDE.search(str(ctx.comp_lookup[others['ic']].get('value') or ''))):
+                        continue
+                    if not pulls_down_only and 'ic' in others:
+                        continue  # driven, or read by a pin that may well be push-pull
+                    if not pulls_down_only and any(
+                            _find_pulldowns_on_net(ctx, n, resistor_nets, net_to_resistors) for n in line):
+                        continue  # an input held at a level by its pull-down
+                    if plain in ('SDA', 'SCL') and match_ic_keywords(ic, _I2C_IC_KEYWORDS):
+                        continue  # PR-001 reports this bus
+                    unread = pulls_down_only and plain not in ('SDA', 'SCL') and all(
+                        (ctx.comp_lookup.get(p['component']) or {}).get('type') in (None, 'test_point') or p['component'] == ref
+                        for n in line for p in ctx.nets[n]['pins'])
+                    elsewhere = others.get('ic') or others.get('connector')
 
                     # Skip regulators whose EN pin has an internal pull-up
                     # (TI/MPS/Microchip parts list).
@@ -388,14 +485,18 @@ def validate_pullups(ctx: AnalysisContext, voltage_dividers: list[dict] | None =
                         detector='validate_pullups',
                         rule_id='PU-001',
                         category='signal_integrity',
-                        summary=f'{ref} pin {pin_name} ({net}) missing pull-up resistor',
+                        summary=(f'Possible: {ref} pin {pin_name} ({net}) has no pull-up resistor on this board' if elsewhere
+                                 else f'{ref} pin {pin_name} ({net}) missing pull-up resistor'),
                         description=(
                             f'Pin {pin_name} on {ref} ({part_label(ic)}) is '
                             f'connected to net {net} but has no pull-up resistor. '
-                            f'This pin type typically requires an external pull-up '
-                            f'to a power rail for correct operation.'
-                        ),
-                        severity='warning',
+                        ) + (f'This output can only pull the line low, so something has to pull it high. {others["ic"]} may do that '
+                             f'with an internal pull-up, if its firmware turns one on.' if 'ic' in others
+                             else f'The line leaves the board at {elsewhere}, so the pull-up may be on the other side.' if elsewhere
+                             else 'This pin type typically requires an external pull-up '
+                                  'to a power rail for correct operation.'),
+                        # an output that nothing on the board reads does no harm
+                        severity='info' if 'ic' not in others and ('connector' in others or unread) else 'warning',
                         confidence=pu_confidence,
                         evidence_source=pu_evidence,
                         components=[ref],
@@ -1452,33 +1553,24 @@ def validate_i2c_bus(ctx: AnalysisContext) -> list[dict]:
         refs = bus['devices']
 
         sda_pullups = _find_pullups_on_net_with_bridged(ctx, sda, resistor_nets, net_to_resistors)
-        if not sda_pullups:
-            findings.append(make_finding(
-                detector='validate_i2c_bus', rule_id='PR-001', category='protocol_integrity',
-                summary=f'I2C bus {sda}/{scl}: SDA missing pull-up',
-                description=f'I2C bus with {len(refs)} device(s) ({", ".join(refs)}) has no pull-up on SDA net {sda}.',
-                severity='error', confidence='deterministic', evidence_source='topology',
-                components=refs, nets=[sda, scl],
-                recommendation='Add a 4.7k pull-up resistor from SDA to VDD.',
-                fix_params={'type': 'add_component', 'components': [{'type': 'resistor', 'value': '4.7k', 'net_from': sda, 'net_to': '<VDD>'}], 'basis': 'I2C spec requires pull-ups on SDA'},
-                standard_ref='I2C specification UM10204 section 3.1.1', impact='I2C bus non-functional',
-                provenance=make_provenance('pr_i2c_spec', 'deterministic'),
-            
-                source=ctx.source, schema_era="v3.0",))
-
         scl_pullups = _find_pullups_on_net_with_bridged(ctx, scl, resistor_nets, net_to_resistors)
-        if not scl_pullups:
+        for line, net, found in (('SDA', sda, sda_pullups), ('SCL', scl, scl_pullups)):
+            others = _who_else(ctx, line_nets(ctx, net), '')
+            if found or 'array' in others:
+                continue
+            away = others.get('connector')
             findings.append(make_finding(
                 detector='validate_i2c_bus', rule_id='PR-001', category='protocol_integrity',
-                summary=f'I2C bus {sda}/{scl}: SCL missing pull-up',
-                description=f'I2C bus with {len(refs)} device(s) ({", ".join(refs)}) has no pull-up on SCL net {scl}.',
-                severity='error', confidence='deterministic', evidence_source='topology',
+                summary=(f'Possible: I2C bus {sda}/{scl} has no {line} pull-up on this board' if away
+                         else f'I2C bus {sda}/{scl}: {line} missing pull-up'),
+                description=f'I2C bus with {len(refs)} device(s) ({", ".join(refs)}) has no pull-up on {line} net {net}.'
+                            + (f' The bus leaves the board at {away}, so the pull-ups may be on the other side.' if away else ''),
+                severity='warning' if away else 'error', confidence='heuristic' if away else 'deterministic', evidence_source='topology',
                 components=refs, nets=[sda, scl],
-                recommendation='Add a 4.7k pull-up resistor from SCL to VDD.',
-                fix_params={'type': 'add_component', 'components': [{'type': 'resistor', 'value': '4.7k', 'net_from': scl, 'net_to': '<VDD>'}], 'basis': 'I2C spec requires pull-ups on SCL'},
+                recommendation=f'Add a 4.7k pull-up resistor from {line} to VDD' + (', unless the other board has one.' if away else '.'),
+                fix_params={'type': 'add_component', 'components': [{'type': 'resistor', 'value': '4.7k', 'net_from': net, 'net_to': '<VDD>'}], 'basis': f'I2C spec requires pull-ups on {line}'},
                 standard_ref='I2C specification UM10204 section 3.1.1', impact='I2C bus non-functional',
                 provenance=make_provenance('pr_i2c_spec', 'deterministic'),
-            
                 source=ctx.source, schema_era="v3.0",))
 
         for net_label, pullups in [('SDA', sda_pullups), ('SCL', scl_pullups)]:

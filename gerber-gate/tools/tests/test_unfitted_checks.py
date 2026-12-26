@@ -101,11 +101,9 @@ class PullUps(unittest.TestCase):
 
     def test_unfitted_only_pull_up_still_counts_as_present(self):
         # The footprint is drawn: fitting it is an assembly choice, not a missing part.
-        self.assertEqual(_pu001(), [("warning", "U1 pin INT (IRQ) missing pull-up resistor")])
+        self.assertEqual(_pu001(), [("info", "U1 pin INT (IRQ) missing pull-up resistor")])
         self.assertEqual(_i2c((), ()), [("PR-001", "error", "I2C bus SDA/SCL: SCL missing pull-up"),
-                                        ("PR-001", "error", "I2C bus SDA/SCL: SDA missing pull-up"),
-                                        ("PU-001", "warning", "U1 pin SCL (SCL) missing pull-up resistor"),
-                                        ("PU-001", "warning", "U1 pin SDA (SDA) missing pull-up resistor")])
+                                        ("PR-001", "error", "I2C bus SDA/SCL: SDA missing pull-up")])  # not a second time as PU-001
         for fit in _kinds("10k DNP"):
             with self.subTest(fit=fit):
                 self.assertEqual(_pu001(("10k", fit)), [])
@@ -134,14 +132,14 @@ def _vm001(u2_value, u2_fit=None):
 
 class UnfittedIc(unittest.TestCase):
     def test_ic_valued_nc_gets_no_checks(self):
-        self.assertEqual(_pu001(ic_value="TPS3808"), [("warning", "U1 pin INT (IRQ) missing pull-up resistor")])
+        self.assertEqual(_pu001(ic_value="TPS3808"), [("info", "U1 pin INT (IRQ) missing pull-up resistor")])
         self.assertEqual(len(_vm001("TPS3808")), 1)
         for fit in _kinds("NC/TPS3808"):
             with self.subTest(fit=fit):
                 self.assertEqual(_pu001(ic_value="TPS3808", ic_fit=fit), [])
                 self.assertEqual(_vm001("TPS3808", fit), [])
         # a part number that starts with NC is a fitted part
-        self.assertEqual(_pu001(ic_value="NC7SZ125"), [("warning", "U1 pin INT (IRQ) missing pull-up resistor")])
+        self.assertEqual(_pu001(ic_value="NC7SZ125"), [("info", "U1 pin INT (IRQ) missing pull-up resistor")])
 
     def test_unfitted_bus_devices_get_no_protocol_checks(self):
         def bus(fit):

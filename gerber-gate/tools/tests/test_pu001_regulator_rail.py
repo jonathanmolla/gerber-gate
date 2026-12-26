@@ -29,7 +29,7 @@ class PullOnARegulatorRail(unittest.TestCase):
     def test_enable_on_a_signal_net_keeps_its_pull_up_request(self):
         nets = {"PWR_EN": [("U1", "2", "EN", "input"), ("J1", "1", "1", "passive")]}
         parts = [{"reference": "J1", "type": "connector", "value": "Conn_01x02"}]
-        self.assertEqual(_findings(nets, _REGS, parts), ["U1 pin EN (PWR_EN) missing pull-up resistor"])
+        self.assertEqual(_findings(nets, _REGS, parts), ["Possible: U1 pin EN (PWR_EN) has no pull-up resistor on this board"])
 
     def test_without_the_regulator_list_the_unnamed_rail_is_still_checked(self):
         nets = {"__unnamed_9": [("U1", "1", "VIN", "power_in"), ("U1", "2", "EN", "input")]}
