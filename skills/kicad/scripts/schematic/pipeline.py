@@ -106,6 +106,7 @@ from schematic.bom_stats import (
 )
 from signal_detectors import (
     audit_power_pin_dc_paths,
+    join_capacitor_only_supplies,
     audit_rail_sources,
     detect_bridge_circuits,
     detect_crystal_circuits,
@@ -602,6 +603,7 @@ def run_domain_detectors(ctx: AnalysisContext, topo: dict) -> dict:
     power_pin_dc_paths = audit_power_pin_dc_paths(
         ctx, solder_jumpers=solder_jumpers, bridge_facts=bridge_facts,
         power_regulators=power_regulators)
+    join_capacitor_only_supplies(ctx, rail_source_audit, power_pin_dc_paths)
 
     return {
         "buzzer_speaker_circuits": buzzer_speaker_circuits,

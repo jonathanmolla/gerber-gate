@@ -4,7 +4,7 @@ A free Claude skill that checks finished KiCad boards and lists what could be fi
 
 - Each finding has a severity, and says "possible" when it is not proven.
 - It reads the schematic and the board. When KiCad 8 or newer is installed, it also uses KiCad's own design rule check, on a copy.
-- Manufacturer limits should count only when you import them. Two built-in limits are still shown (gap 22 in the list below).
+- Manufacturer limits count only when you import them.
 
 Its results are engineering estimates and do not replace testing a prototype.
 
@@ -18,7 +18,7 @@ python skills/kicad/scripts/analyze_pcb.py <project folder> --full --output resu
 
 ## How good it is
 
-On 27 finished boards by other people, it gives 542 errors and warnings, where the version it is built on gives 1936. By our own judging, 31 of the 542 are real problems and 2 are not settled. The rest are remarks that depend on what the board is for. The false alarms we knew of on these boards are fixed, so expect some on yours.
+On 27 finished boards by other people, it gives 464 errors and warnings, where the version it is built on gives 1936. By our own judging, 31 of the 464 are real problems and 2 are not settled. The rest are remarks that depend on what the board is for. The false alarms we knew of on these boards are fixed, so expect some on yours.
 
 - [What was fixed](docs/fixes.md)
 - [Known gaps](docs/gaps.md)

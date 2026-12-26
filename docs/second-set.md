@@ -2,7 +2,7 @@
 
 None was used to build or tune Gerber Gate. Sources, commits and licences: `study/second_set.txt`. Get them with `study/fetch.py`, run `study/score.py`, count verdicts with `study/tally2.py`. The board files are not in this repository.
 
-**The figures here are from before gaps 14, 18 to 24 and 26 were fixed. Now: 542 errors and warnings, 31 real, none known to be false (`fixes.md`).**
+**The figures here are from before gaps 12 to 33 were fixed. Now: 464 errors and warnings, 31 real, none known to be false (`fixes.md`).**
 
 | Errors and warnings | Original kicad-happy | Gerber Gate |
 |---|---|---|

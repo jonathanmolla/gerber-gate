@@ -58,7 +58,9 @@ from pcb.copper import (
     analyze_copper_presence,
     analyze_via_in_pad,
     analyze_board_edge_via_clearance,
+    analyze_bare_mask,
     analyze_copper_over_holes,
+    analyze_drill_over_pad,
 )
 from pcb.dfm import (analyze_dfm, effective_board_minima, has_legacy_design_settings,
                      microvia_class_minima)
@@ -590,7 +592,8 @@ def run_checks(board: BoardData, facts: PcbFacts, *, include_trace_segments: boo
         if 'copper_edge_clearance' not in ignored_checks:
             edge_via = analyze_board_edge_via_clearance(vias, outline)
         # cut copper is a fault whatever the board's settings ignore
-        over_holes = analyze_copper_over_holes(footprints, tracks, net_names, vias)
+        over_holes = (analyze_copper_over_holes(footprints, tracks, net_names, vias) + analyze_drill_over_pad(footprints)
+                      + analyze_bare_mask(reader.extract_mask_areas(board.root), footprints))
 
     return PcbChecks(
         decoupling=decoupling,

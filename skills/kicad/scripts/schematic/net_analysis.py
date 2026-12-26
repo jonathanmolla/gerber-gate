@@ -28,6 +28,37 @@ from kicad_core.netnames import (
 )
 
 
+# One function in a pin's name that does harm, or points to a forgotten wire, when the pin is left open
+_NEEDS_A_WIRE = re.compile(r"(?:[A-Z]*_)?(?:V?FB|FEEDBACK|N?EN(?:ABLE)?|CHIP_?(?:EN|PU)|N?RE?SE?TN?|N?RST(?:_?IN)?|XRES|N?MR|MCLR|N?SHDN|SHUTDOWN|SLEEP|SLP|RUN|N?CE|N?CS|N?SS|N?OE|N?WE|N?HOLD|N?WP|"
+                           r"N?BOOT(?:SEL|_?MODE)?|GND|VSS|VCC|VDD|VBUS|VIN|VBAT)_?\d?(?:_N)?")
+# A bus line. As the second function of a microcontroller's I/O pin (PB6/SCL) it is only an offer
+_BUS_LINE = re.compile(r"(?:SDA|SCL|MOSI|MISO|COPI|CIPO|SCLK|SCK|SDI|SI|TXD?|RXD?|SWDIO|SWD?CLK|D[+-]|D[PMN]|CAN_?[HL]|CC)_?\d?")
+# A microcontroller's I/O pin, by its port or number
+_IO_PIN = re.compile(r"\*?(?:P[A-K]\d{1,2}|P\d{1,2}(?:[._]\d{1,2})?|(?:GP)?IO_?\d{1,3}(?:_ADC\d*)?|GPI?\d{1,2}|R[A-H]\d{1,2}|[AD]\d{1,2}|ADC\d?_?(?:CH)?\d*|IO(?:[LRTB]\d*)?_L?\d+\w*)")
+# Outputs that a design may leave unused
+_SPARE_OUTPUT = re.compile(r"N?Q\d?[A-H]?'?|Q[A-H]'?|N?Y\d{0,2}|\d?Y\d?|DO\d?|DOUT|SEG\d+|INT[AB12]?|IRQ|ALERT|DRDY|RDY|PG|PGOOD|STAT\d?|CLKOUT\d?|CLK_?OUT\d?|32KHZ|SQW|WAKE|MOTION|TDO|SWO|LED\d?")
+_SPARE_NAME = re.compile(r"N\.?/?C\.?(?:_?\d+)?|DNC|DNU|SBU[12]?|RESERVED|RSVD?\w*|RFU")
+
+
+def _may_stay_open(name: str, kind: str, on_connector: bool) -> bool:
+    """An unused pin that as a rule does no harm: an I/O pin of a microcontroller, a spare output, a contact of a
+    connector, or a pin called NC. Every other open pin keeps a finding of its own."""
+    whole = re.sub(r"[~{}\s\\]", "", name or "").upper()
+    if _SPARE_NAME.fullmatch(whole):
+        return True
+    words = [w for w in re.split(r"[/(),|]|(?<=\w)-(?=[A-Z])", whole) if w]
+    if kind == "power_in" or not words or any(_NEEDS_A_WIRE.fullmatch(w) for w in words):
+        return False
+    if kind == "bidirectional" and (_IO_PIN.fullmatch(words[0]) or any(re.fullmatch(r"P[A-K]\d{1,2}|(?:GP)?IO\d{1,3}", w) for w in words)):
+        return True
+    if any(_BUS_LINE.fullmatch(w) for w in words):
+        return False
+    if on_connector:
+        return True
+    return kind in ("output", "bidirectional", "tri_state", "open_collector", "open_emitter") and bool(
+        _IO_PIN.fullmatch(words[0]) or all(_SPARE_OUTPUT.fullmatch(w) for w in words))
+
+
 def analyze_connectivity(components: list[dict], nets: dict, no_connects: list[dict]) -> dict:
     """Analyze the connectivity graph for potential issues.
 
@@ -83,6 +114,7 @@ def analyze_connectivity(components: list[dict], nets: dict, no_connects: list[d
     _SKIP_PIN_TYPES = {"no_connect", "free", "unspecified", "unconnected"}
     single_pin_nets = []
     single_pin_net_findings: list[dict] = []
+    connectors = {c["reference"] for c in components if c.get("type") == "connector"}
     for net_name, net_info in nets.items():
         if len(net_info["pins"]) != 1 or net_info.get("no_connect"):
             continue
@@ -137,6 +169,8 @@ def analyze_connectivity(components: list[dict], nets: dict, no_connects: list[d
             "net_display_name": net_display,
             "pin_type": pin_type,
             "pin_name": display_name,
+            **({"unused_pin": True} if severity == "warning" and net_name.startswith("__unnamed_")
+               and _may_stay_open(display_name, pin_type, display_ref in connectors) else {}),
             "recommendation": (
                 "Check the schematic at the referenced pin — add the "
                 "missing wire or place a no-connect marker if the pin is "

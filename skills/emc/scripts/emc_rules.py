@@ -48,9 +48,9 @@ from kicad_core.project import existing_source_dir
 from kicad_core.values import parse_value
 from kicad_core.render import normalize_severity
 from kicad_core.sexp import unescape_string
-from detector_helpers import is_fitted
+from detector_helpers import is_fitted, is_tvs_diode
 from finding_schema import Det, get_findings
-from pcb.assembly import has_no_supply_pin, is_ic_reference
+from pcb.assembly import _SUPPLY_PIN, has_no_supply_pin, is_capacitor_footprint, is_ic_reference
 from pcb.geometry import (_outline_shape_points, outline_edge_distance, outline_loops,
                           point_in_outline)
 
@@ -460,7 +460,7 @@ def _connector_refs(footprints: list, include_dnp: bool = False) -> list:
         val = (raw_val if isinstance(raw_val, str) else str(raw_val)).lower()
         raw_lib = fp.get('library', fp.get('lib_id', ''))
         lib = (raw_lib if isinstance(raw_lib, str) else str(raw_lib)).lower()
-        if ref.startswith('J') or ref.startswith('P') or ref.startswith('CN'):
+        if ref.startswith(('J', 'P', 'CN')) and not re.match(r'P(?:OT|TC|AD|S)\d', ref):
             # Exclude internal headers, test points, and jumpers
             if 'test' in val or 'tp' in val or 'jumper' in val or 'solder' in val:
                 continue
@@ -1049,6 +1049,49 @@ def check_decoupling_distance(pcb: Dict) -> List[Dict]:
     return findings
 
 
+# Boards and modules that plug in or are soldered on whole: they carry capacitors of their own as a rule
+_WHOLE_MODULE = re.compile(r"(?<![A-Z])(?:TFT|OLED|E?LCD|E-?PAPER|E-?INK)(?![A-Z])|(?<![A-Z])DISPLAY|BREAKOUT|(?<![A-Z])[SD]IMM|(?<![A-Z])SIM(?:\d+X\d+|72)|DEV[-_ ]?(?:KIT|BOARD)|(?:BLUE|BLACK)[-_ ]?PILL|MODULE|STEP[-_ ]?STICK", re.I)
+_NAMED_BOARD = re.compile(r"(?:ARDUINO|(?:SEEED(?:UINO|[-_ ]?STUDIO)?[-_ ]?)?XIAO|TEENSY|(?:ADAFRUIT|SPARKFUN)[-_ ].*(?:FEATHER|ITSYBITSY|QT[-_ ]?PY|THING|PRO)|(?:WEMOS|LOLIN)|(?:STM32\w*[-_ ]?)?(?:BLUE|BLACK)[-_ ]?PILL|D1[-_ ]?MINI|NODEMCU|NUCLEO|ESP(?:32|8266)[-\w]*[-_ ](?:DEVKIT\w*|CAM)|"
+                          r"HC-?SR04|PRO[-_ ]?MI(?:CRO|NI)|NANO|(?:RASPBERRY[-_ ]?)?PI[-_ ]?(?:PICO|ZERO)|(?:WAVESHARE[-_ ])?RP2\d+[-_ ]ZERO|YD[-_ ]RP2\d+|PICO(?:[-_ ]?[2WH]+)?$)(?![A-Z])", re.I)
+# The footprint of a bare chip, whatever else the names say
+_CHIP_PACKAGE = re.compile(r"QFN|QFP|[DS]FN|SO-?IC|SOP|BGA|LGA|LCC|SOT|(?<![A-Z])(?:P|S|C)?DIP-?\d|(?<![A-Z])SO-?\d|(?<![A-Z])TO-?\d{2}", re.I)
+_TUBE = re.compile(r"(?:ECC8\d|EL(?:34|84)|EF86|ECL8\d|12A[UXTY]7|6[SV][NL]7|6V6|6L6|KT\d\d)[A-Z]{0,3}")
+
+
+def _is_whole_module(fp: Dict, lib_id: str) -> bool:
+    lib, _, name = (fp.get('library') or fp.get('footprint') or '').rpartition(':')
+    sym_lib, _, symbol = lib_id.rpartition(':')
+    names = [str(fp.get('value') or ''), symbol, name]
+    if _CHIP_PACKAGE.search(name) or re.search(r'DRIVER|CONTROLLER', f'{lib} {sym_lib} {" ".join(names)}', re.I):
+        return False
+    return (any(_NAMED_BOARD.match(n) for n in names)
+            or fp.get('type') != 'smd' and (bool(re.match(r'Display(?![a-z])', sym_lib)) or any(_WHOLE_MODULE.search(n) for n in names)))
+
+
+def _is_tube(fp: Dict) -> bool:
+    name = (fp.get('library') or fp.get('footprint') or '').rpartition(':')[2]
+    return fp.get('type') != 'smd' and bool(_TUBE.fullmatch(str(fp.get('value') or '').upper()) or re.match(r'Valve_(?:ECC|EURO|Glimm|Mini|Noval|Octal)', name))
+
+
+def _capacitor_inside(fp: Dict, supplies: Optional[List[str]], footprints: List[Dict]) -> Optional[Dict]:
+    """A supply capacitor whose middle lies within the outline of the IC, on either side of the board. None
+    unless each supply of the IC has one there."""
+    box = fp.get('courtyard') or {}
+    if not all(isinstance(box.get(k), (int, float)) for k in ('min_x', 'max_x', 'min_y', 'max_y')):
+        return None
+    if supplies is None:                                    # untyped pins: go by their names
+        supplies = [p['net'] for p in (fp.get('pad_nets') or {}).values()
+                    if p.get('net') and (_SUPPLY_PIN.fullmatch(str(p.get('pin') or '')) or is_power_net_name(p['net'])) and not is_ground_name(p['net'])]
+    first, bare = None, set(supplies)
+    for cap in footprints:
+        nets = {p.get('net') for p in (cap.get('pad_nets') or {}).values()}
+        if (is_capacitor_footprint(cap) and len(nets) == 2 and nets & set(supplies) and any(n and is_ground_name(n) for n in nets)
+                and cap.get('x') is not None and box['min_x'] <= cap['x'] <= box['max_x'] and box['min_y'] <= cap['y'] <= box['max_y']):
+            first = first or cap
+            bare -= nets
+    return None if bare else first
+
+
 def _supply_nets(schematic: Optional[Dict], fp: Dict) -> Optional[List[str]]:
     """The non-ground nets on the IC's supply pins, by the schematic's pin types. None when the
     schematic is missing or its symbol leaves pins untyped; [] when no pin takes power."""
@@ -1100,12 +1143,15 @@ def check_missing_decoupling(pcb: Dict, schematic: Optional[Dict] = None) -> Lis
     # A U/IC reference on a part the schematic types as something other than an IC or
     # oscillator (connector, test point, crystal, motor) has no supply pins to decouple
     sch_types = {c.get('reference'): c.get('type') for c in (schematic or {}).get('components', [])}
+    lib_ids = {c.get('reference'): c.get('lib_id') or '' for c in (schematic or {}).get('components', [])}
 
     # All IC-like footprints
     for fp in footprints:
         ref = fp.get('reference', '')
-        if not is_ic_reference(fp) or has_no_supply_pin(fp):
-            continue
+        if not is_ic_reference(fp) or has_no_supply_pin(fp) or fp.get('pad_count') == 0:
+            continue                                        # a logo or other drawing has no pads
+        if _is_tube(fp):
+            continue                                        # a heater needs no capacitor
         if sch_types.get(ref) not in (None, 'ic', 'oscillator') and re.match(r'U|IC', ref):
             continue
         supplies = _supply_nets(schematic, fp)
@@ -1119,7 +1165,27 @@ def check_missing_decoupling(pcb: Dict, schematic: Optional[Dict] = None) -> Lis
                 or re.match(r'tpd\d|test ?(?:point|pad)|test$', val)  # TI TPD ESD arrays
                 or 'tp' in re.split(r'[^a-z0-9]+', val)):
             continue
-        if ref not in ics_with_caps:
+        if ref in ics_with_caps:
+            continue
+        if _is_whole_module(fp, lib_ids.get(ref, '')):
+            findings.append(_make_finding(
+                'decoupling', 'INFO', 'DC-002',
+                title=f'No decoupling cap found near the module {ref}',
+                description=(f'{ref} ({fp.get("value", "?")}) looks like a finished module, which as a rule carries its own supply capacitors.'
+                             + _what_is_there(fp, supplies, footprints)),
+                components=[ref],
+                recommendation=f'Check in the documents of {ref} that it needs no capacitor beside it.',
+                confidence='heuristic', schema_era="v3.0"))
+        elif cap := _capacitor_inside(fp, supplies, footprints):
+            findings.append(_make_finding(
+                'decoupling', 'MEDIUM', 'DC-001',
+                title=f'Decoupling cap moderately far from {ref}',
+                description=(f'{cap["reference"]} sits {"under" if cap.get("layer") != fp.get("layer") else "inside the outline of"} {ref} ({fp.get("value", "?")}), '
+                             'but more than 10mm from its supply pin.'),
+                components=[ref, cap['reference']],
+                recommendation=f'Move {cap["reference"]} closer to the supply pin of {ref} if the layout permits.',
+                confidence='heuristic', schema_era="v3.0"))
+        else:
             findings.append(_make_finding(
                 'decoupling', 'HIGH', 'DC-002',
                 title=f'No decoupling cap found near {ref}',
@@ -1294,6 +1360,8 @@ def check_connector_filtering(pcb: Dict, schematic: Optional[Dict] = None) -> Li
             is_filter = True
         if 'common_mode' in lib or 'cmchoke' in lib:
             is_filter = True
+        if re.match(r'(?:D|U|IC|Z|TVS|ESD|RV)[A-Z]*_?\d', ref) and is_tvs_diode({'value': val}):
+            is_filter = True
         if is_filter:
             filters.append(fp)
 
@@ -1303,9 +1371,13 @@ def check_connector_filtering(pcb: Dict, schematic: Optional[Dict] = None) -> Li
         cy = conn.get('y') or 0
         conn_ref = conn.get('reference', '')
         conn_val = conn.get('value', '')
+        own_nets = set(_connector_net_names(conn))
 
         has_nearby_filter = False
         for filt in filters:
+            clamped = set(_connector_net_names(filt))
+            if own_nets and clamped and not any(n in own_nets and not is_ground_name(n) and not is_emc_ground_name(n) for n in clamped) and all(_is_power_or_ground(n) for n in clamped):
+                continue  # a surge part or bead on another supply does nothing for this connector
             fx = filt.get('x') or 0
             fy = filt.get('y') or 0
             dist = math.sqrt((cx - fx)**2 + (cy - fy)**2)
@@ -1379,7 +1451,8 @@ def check_connector_filtering(pcb: Dict, schematic: Optional[Dict] = None) -> Li
                     f'with chassis termination.'
                 )
             else:
-                severity = 'HIGH' if is_external else 'LOW'
+                # advice on radio noise: the board works without it
+                severity = 'MEDIUM' if is_external else 'LOW'
                 recommendation = _suggest_filtering(conn_ref, combined)
             findings.append(_make_finding(
                 'io_filtering', severity, 'IO-001',
@@ -1493,12 +1566,15 @@ def check_switching_harmonics(schematic: Dict, standard: str = 'fcc-class-b') ->
         val = reg.get('value', '')
 
         # Try to get switching frequency: prefer pre-computed field, fall back to local estimate
+        # The schematic check fills in the usual speed of the topology when it does not know the part.
         sw_freq = reg.get('switching_frequency_hz')
         if sw_freq is None:
             sw_freq = _estimate_switching_freq(val)
+        usual = _default_switching_freq('buck')
+        assumed = sw_freq is None or (_estimate_switching_freq(val) is None and sw_freq in (usual, _default_switching_freq(topology)))
         if sw_freq is None:
             sw_freq = _default_switching_freq(topology)
-        if sw_freq is None:
+        if not sw_freq:
             continue
 
         # Estimate rise time (technology-dependent, typically 5-20ns for modern parts)
@@ -1520,46 +1596,21 @@ def check_switching_harmonics(schematic: Dict, standard: str = 'fcc-class-b') ->
             ('216-960 MHz', 216e6, 960e6),
         ]
 
-        for band_name, band_min, band_max in bands:
-            harmonics = switching_harmonics_in_band(sw_freq, band_min, band_max)
-            if harmonics:
-                # Estimate amplitude of strongest harmonic in this band
-                n_min = harmonics[0]
-                amp = trapezoidal_harmonic_amplitude(
-                    n_min, 12.0, duty_cycle, rise_time, sw_freq)
-
-                # Spread-spectrum modulation reduces peak harmonic energy
-                ss_detected = _has_spread_spectrum(val)
-                if ss_detected:
-                    amp *= 0.18  # ~-15 dB attenuation from frequency spreading
-
-                severity = 'INFO'
-                if len(harmonics) > 10 and n_min < 100:
-                    severity = 'MEDIUM'
-                if n_min < 30:
-                    severity = 'HIGH'
-
-                findings.append(_make_finding(
-                    'switching_emc', severity, 'SW-001',
-                    title=f'{ref} harmonics in {band_name} band',
-                    description=(
-                        f'{ref} ({val}) switching at {sw_freq/1e6:.1f} MHz has '
-                        f'{len(harmonics)} harmonics in the {band_name} band '
-                        f'(harmonics {harmonics[0]}-{harmonics[-1]}). '
-                        f'Envelope rolloff at {f2/1e6:.0f} MHz (-40 dB/decade above).'
-                        + (' Spread-spectrum modulation detected (~-15 dB).'
-                           if ss_detected else '')
-                    ),
-                    components=[ref],
-                    recommendation=(
-                        f'Minimize switching loop area for {ref}. Place input '
-                        f'cap as close as possible.'
-                        + ('' if ss_detected else
-                           ' Consider spread-spectrum modulation if available.')
-                    ),
-                    confidence='heuristic',
-                    schema_era="v3.0",
-                ))
+        reached = [f'{name} ({len(h)} harmonics from number {h[0]})' for name, low, high in bands if (h := switching_harmonics_in_band(sw_freq, low, high))]
+        if not reached:
+            continue
+        # Every switching regulator reaches these bands. It is a fact about the part, and no fault of the board.
+        spread = _has_spread_spectrum(val)
+        findings.append(_make_finding(
+            'switching_emc', 'INFO', 'SW-001',
+            title=f'{ref} switches at {"an assumed " if assumed else ""}{sw_freq/1e6:.2g} MHz, harmonics reach {", ".join(r.split(" (")[0] for r in reached)}',
+            description=(f'{ref} ({val}): {"; ".join(reached)}. Envelope rolloff at {f2/1e6:.0f} MHz (-40 dB/decade above).'
+                         + (f' The speed of {val or ref} is not known here, {sw_freq/1e6:.2g} MHz is only a common value for its kind.' if assumed else '')
+                         + (' Spread-spectrum modulation detected (~-15 dB).' if spread else '')),
+            components=[ref],
+            recommendation=(f'Keep the switching loop of {ref} small, with the input capacitor as close as possible.'
+                            + (f' Look up the switching frequency of {val or ref} in its datasheet.' if assumed else '')),
+            confidence='heuristic', schema_era="v3.0", frequency_assumed=assumed))
 
     return findings
 
@@ -3574,6 +3625,50 @@ def check_emi_filter_effectiveness(pcb: Optional[Dict],
 # Category 13: ESD Protection Path Analysis
 # ---------------------------------------------------------------------------
 
+def _connectors_it_protects(fp: Dict, connectors: List[Dict], footprints: List[Dict]) -> Optional[List[Dict]]:
+    """The connectors on the device's own nets, or behind up to two parts in series (fuse, bead, coil, choke,
+    resistor, jumper; a diode or transistor on a supply). A shared supply counts only when no signal leads to a
+    connector. None when the board data does not say what the device is connected to; [] when it reaches no
+    connector (a button, a chip)."""
+    def is_return(n):
+        return is_emc_ground_name(n) or is_ground_name(n) or bool(re.search(r'CHASSIS|SHIELD|EARTH|(?:^|[/_-])PE$', n, re.I))
+
+    def nets(f):
+        return {p.get('net') for p in (f.get('pad_nets') or {}).values() if isinstance(p, dict) and p.get('net')}
+
+    def wires(f):
+        return {n for n in nets(f) if not is_return(n) and not n.startswith('unconnected-')}
+    own = wires(fp)
+    if not own or not any(nets(c) for c in connectors):
+        return None
+    series = []
+    for f in footprints:
+        ref, n = f.get('reference') or '', wires(f)
+        if f is not fp and not f.get('dnp') and (
+                len(n) == 2 and re.match(r'(?:F|FB|L|R|RN|NTC|PTC|JP|SJ)\d', ref) or 2 <= len(n) <= 4 and re.match(r'(?:L|FL|CM|CMC|T)\d', ref)
+                or any(_is_power_or_ground(x) for x in n) and (len(n) == 2 and re.match(r'D\d', ref) and n == nets(f) or len(n) in (2, 3) and re.match(r'Q\d', ref))):
+            series.append((n, ref))
+        elif re.match(r'(?:RN|RA|RP)\d', ref) and not f.get('dnp'):
+            # a resistor array: pad 1 faces the last pad, pad 2 the one before it
+            pads = {int(k): v.get('net') for k, v in (f.get('pad_nets') or {}).items() if str(k).isdigit() and isinstance(v, dict)}
+            for k in range(1, len(pads) // 2 + 1):
+                pair = {pads.get(k), pads.get(len(pads) + 1 - k)}
+                if len(pair & n) == 2:
+                    series.append((pair, ref))
+    for start in ({n for n in own if not _is_power_or_ground(n)}, {n for n in own if _is_power_or_ground(n)}):
+        reached, signal = set(start), bool(start) and not any(_is_power_or_ground(n) for n in start)
+        for _ in range(3):
+            found = [c for c in connectors if nets(c) & reached]
+            if found:
+                return found
+            # a resistor to a supply is a pull-up: the way to the connector does not lead through a supply
+            # nor, for a clamp diode, through a supply that is no input
+            reached |= {x for n, ref in series if n & reached for x in n
+                        if not (signal and (_is_power_or_ground(x) and ref.startswith('R')
+                                            or ref[0] in 'DQ' and not re.search(r'VIN|VBUS|VBAT|DC_?IN|PWR_?IN|V_?SUPPLY', x, re.I)))}
+    return []
+
+
 def check_esd_protection_path(pcb: Dict,
                               schematic: Optional[Dict] = None) -> List[Dict]:
     """ES-001/ES-002: Analyze ESD protection placement quality.
@@ -3608,10 +3703,11 @@ def check_esd_protection_path(pcb: Dict,
         return findings
 
     # Build footprint position lookup
-    fp_positions = {}
+    fp_positions, by_ref = {}, {}
     for fp in footprints:
         ref = fp.get('reference', '')
         fp_positions[ref] = (fp.get('x') or 0, fp.get('y') or 0)
+        by_ref[ref] = fp
 
     # Count ground vias near each protection device
     vias_data = pcb.get('vias', {})
@@ -3632,7 +3728,8 @@ def check_esd_protection_path(pcb: Dict,
         min_conn_dist = float('inf')
         nearest_conn = ''
         nearest_dnp = False
-        for conn in connectors:
+        guarded = _connectors_it_protects(by_ref[ref], connectors, footprints)
+        for conn in connectors if guarded is None else guarded:
             cx = conn.get('x') or 0
             cy = conn.get('y') or 0
             d = math.sqrt((px - cx)**2 + (py - cy)**2)
@@ -3641,11 +3738,11 @@ def check_esd_protection_path(pcb: Dict,
                 nearest_conn = conn.get('reference', '')
                 nearest_dnp = bool(conn.get('dnp'))
 
-        if min_conn_dist > 50:
+        if min_conn_dist > 50 and not guarded and guarded != []:
             continue  # Not near any connector
 
         # ES-001: Check distance (trace length proxy)
-        if min_conn_dist > 15 and not nearest_dnp:
+        if 15 < min_conn_dist < float('inf') and not nearest_dnp:
             # Estimate trace inductance from distance
             est_inductance_nh = min_conn_dist * 0.7  # ~0.7 nH/mm for microstrip
             est_overshoot_v = est_inductance_nh * 1e-9 * 37.5e9  # V = L × dI/dt

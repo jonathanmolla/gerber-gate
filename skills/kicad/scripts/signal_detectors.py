@@ -5943,6 +5943,60 @@ def audit_rail_sources(ctx: AnalysisContext,
     return findings
 
 
+# Supplies that chips often make themselves: numbered pairs (VDDIO_18_1, VDD2_0) and voltages below 2 V
+# (VDD_1V8). A pin named after a higher voltage (VDD_3V3, VCC12) is as a rule an input.
+_STATED_SUPPLY_PIN = re.compile(r"(?!.*(?:33|50|3_3|5_0|2_5))(?:[A-Z]+_?\d\d_\d|[A-Z]+_?[01]V\d(?:_\d)?|V[A-Z]+\d_\d)")
+
+
+def join_capacitor_only_supplies(ctx: AnalysisContext, rails: list[dict], pins: list[dict]) -> None:
+    """One "possible" line per chip for its supplies that go only to capacitors, instead of an RS-001 for each
+    net and a PP-001 for each pin. A chip that makes such a supply itself needs no more than the capacitor, and
+    only its datasheet can tell. A plain VDD or VCC left with its capacitor alone stays the error it was."""
+    def chip_of(net):
+        """The one chip on a net that otherwise has only capacitors and test points."""
+        chips, caps = set(), 0
+        for p in (ctx.nets.get(net) or {}).get("pins", []):
+            ref = p.get("component") or ""
+            kind = (ctx.comp_lookup.get(ref) or {}).get("type")
+            if ref.startswith("#") or kind not in ("ic", "capacitor", "test_point"):
+                return None
+            caps += kind == "capacitor"
+            chips |= {ref} if kind == "ic" else set()
+        return chips.pop() if len(chips) == 1 and caps else None
+
+    groups: dict[str, list] = {}
+    for rows, wanted in ((rails, "RS-001"), (pins, "PP-001")):
+        for f in rows:
+            net = f.get("start_net") or (f.get("nets") or [None])[0]
+            if f.get("rule_id") != wanted or f.get("severity") not in ("warning", "error") or f.get("source_path", "none") != "none" or not net:
+                continue
+            chip = chip_of(net)
+            names = [p.get("pin_name") or "" for p in ctx.nets[net]["pins"] if p.get("component") == chip] if chip else []
+            if chip and names and all(_STATED_SUPPLY_PIN.fullmatch(n.upper()) for n in names):
+                groups.setdefault(chip, []).append((rows, f, net, names))
+    for chip, found in groups.items():
+        nets = {net for _, _, net, _ in found}
+        # another supply pin of the chip has to be on a real rail, or the chip has no supply at all
+        fed = any(p.get("component") == chip and p.get("pin_type") == "power_in" and n not in nets and chip_of(n) is None and ctx.is_power_net(n) and not ctx.is_ground(n)
+                  for n in {n for n, _ in (ctx.ref_pins.get(chip) or {}).values() if n} for p in (ctx.nets.get(n) or {}).get("pins", []))
+        if not fed:
+            continue
+        for rows, f, _, _ in found:
+            if f in rows:
+                rows.remove(f)
+        names = list(dict.fromkeys(n for _, _, _, ns in found for n in ns))
+        rails.append({
+            "detector": "audit_rail_sources", "rule_id": "RS-001", "severity": "warning", "confidence": "heuristic",
+            "evidence_source": "topology", "category": "power",
+            "summary": f"Possible: {len(names)} supply pin{'s' * (len(names) > 1)} of {chip} {'have' if len(names) > 1 else 'has'} no source, only capacitors: {', '.join(names)}",
+            "description": (f"{', '.join(names)} of {chip} ({(ctx.comp_lookup.get(chip) or {}).get('value') or '?'}) connect only to capacitors. That is right if {chip} makes "
+                            "these supplies itself, and a forgotten connection if it does not."),
+            "components": [chip], "nets": sorted(nets), "pins": [], "source_path": "capacitor_only",
+            "recommendation": f"Look these pins up in the datasheet of {chip}.",
+            "report_context": {"section": "Power — Rail Sources", "impact": "That part of the chip would get no supply", "standard_ref": ""},
+            "provenance": make_provenance("rs_rail_audit", "heuristic", [chip]), "schema_era": "v3.0"})
+
+
 # ---------------------------------------------------------------------------
 # Global label aliases (LB-001)
 # ---------------------------------------------------------------------------

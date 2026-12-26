@@ -1234,6 +1234,30 @@ def extract_copper_graphics(root: list) -> list[dict]:
     return out
 
 
+def extract_mask_areas(root: list) -> list[dict]:
+    """Filled areas drawn on F.Mask or B.Mask by the board itself: each is an opening in the solder mask."""
+    out = []
+    for gtype in ("gr_rect", "gr_circle", "gr_poly"):
+        for item in find_all(root, gtype):
+            layer = get_value(item, "layer")
+            if layer not in ("F.Mask", "B.Mask"):
+                continue
+            geo = shape_geometry(item, gtype)
+            if geo and geo[1] and len(geo[0]) >= 3 and _shape_filled(item, gtype.split("_", 1)[1], _stroke_width(item), layer):
+                out.append({"layer": layer, "pts": geo[0]})
+    for zone in find_all(root, "zone"):
+        layers = {get_value(zone, "layer"), *(find_first(zone, "layers") or [])[1:]}
+        if find_first(zone, "keepout"):
+            continue
+        for layer in ("F.Mask", "B.Mask"):
+            if layer in layers or "F&B.Mask" in layers or "*.Mask" in layers:
+                # KiCad writes the holes of an area as further outlines
+                rings = [r for p in find_all(zone, "polygon") if len(r := pts_coords(find_first(p, "pts") or [])) >= 3]
+                if rings:
+                    out.append({"layer": layer, "pts": [p for r in rings for p in r], "rings": rings})
+    return out
+
+
 def _front_back(node: list) -> tuple[bool | None, bool | None]:
     """Front/back flags of a (tenting ...) node as KiCad 10 parses them; None = not set.
 

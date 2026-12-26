@@ -2117,7 +2117,7 @@ def _build_gerber_findings(completeness, alignment, drill_classification,
     # GR-004: Solder paste aperture mismatch
     # Compare flash counts between paste and copper layers
     paste_flashes = {}
-    copper_flashes = {}
+    copper_flashes, named = {}, {}
     for g in gerber_summary:
         lt = g.get('layer_type', '')
         flashes = g.get('flash_count', 0)
@@ -2126,7 +2126,10 @@ def _build_gerber_findings(completeness, alignment, drill_classification,
             paste_flashes[side] = paste_flashes.get(side, 0) + flashes
         elif '.Cu' in lt and (lt.startswith('F.') or lt.startswith('B.')):
             side = 'F' if lt.startswith('F') else 'B'
-            copper_flashes[side] = copper_flashes.get(side, 0) + flashes
+            # vias and through-hole pads need no paste: count the SMD pads when the file names them
+            kinds = (g.get('aperture_analysis') or {}).get('by_function_flashes') or {}
+            named[side] = named.get(side, True) and bool(kinds)
+            copper_flashes[side] = copper_flashes.get(side, 0) + (kinds.get('SMDPad', 0) + kinds.get('BGAPad', 0) if kinds else flashes)
 
     for side in paste_flashes:
         p_count = paste_flashes[side]
@@ -2137,11 +2140,11 @@ def _build_gerber_findings(completeness, alignment, drill_classification,
                 'detector': 'analyze_gerbers',
                 'rule_id': 'GR-004',
                 'category': 'gerber_completeness',
-                'severity': 'warning',
+                'severity': 'warning' if named.get(side) else 'info',
                 'confidence': 'heuristic',
                 'evidence_source': 'topology',
-                'summary': f'{side} paste layer: {p_count} flashes vs {c_count} copper ({ratio:.0f}%)',
-                'description': f'{side}-side paste layer has significantly fewer flashes ({p_count}) than copper layer ({c_count}). This may indicate missing solder paste apertures.',
+                'summary': f'{side} paste layer: {p_count} openings for {c_count} ' + ('SMD pads' if named.get(side) else 'copper pads and vias') + f' ({ratio:.0f}%)',
+                'description': f'{side}-side paste layer has {p_count} openings, the copper layer {c_count} ' + ('SMD pads. Solder paste may be missing.' if named.get(side) else 'pads and vias. These files do not say which are SMD pads, so this may be right.'),
                 'components': [],
                 'nets': [],
                 'pins': [],

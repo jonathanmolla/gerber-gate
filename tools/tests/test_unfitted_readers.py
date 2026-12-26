@@ -65,7 +65,7 @@ class EmcConnectorFiltering(unittest.TestCase):
         self.assertEqual(self._io001(None), [])
         for fit in _kinds("NA(PESD5V0S1BL)"):
             with self.subTest(fit=fit):
-                self.assertEqual(self._io001(fit), [(["J1"], "error")])
+                self.assertEqual(self._io001(fit), [(["J1"], "warning")])
 
 
 class CrossChecks(unittest.TestCase):

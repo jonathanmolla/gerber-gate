@@ -449,6 +449,7 @@ def detect_type(data):
 def diff_schematic(base, head, threshold):
     """Diff two schematic analysis JSONs."""
     result = {}
+    base, head = ({**d, "findings": by_place(d.get("findings", []))} for d in (base, head))
 
     # Statistics
     stat_paths = [
@@ -784,6 +785,7 @@ def _diff_findings(base, head, legacy_key, text_key):
 def diff_emc(base, head, threshold):
     """Diff two EMC analysis JSONs."""
     result = {}
+    base, head = ({**d, "findings": by_place(d.get("findings", []))} for d in (base, head))
 
     # Risk score
     base_score = _resolve(base, "summary.emc_risk_score")

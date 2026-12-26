@@ -85,6 +85,37 @@ On 89 board folders (fixed versions and the older sets included) the new checks 
 
 Known and left as it is: a chip with its ground pin on one supply and its supply pin on another is taken to float on purpose, so nothing is said.
 
+## Gaps 12, 13, 15 to 17, 25 and 28 to 33
+
+| Gap | What is new |
+|---|---|
+| 12, 32 | Surge parts such as SMAJ and SMBJ count as protection. ES-001 measures to the connector the part protects: along its signal first, then its supply, through up to two parts in series. A button or potentiometer is no connector. A surge part on another supply does not count for a connector (IO-001) |
+| 13 | MK-001, "possible": an area drawn on a solder mask layer uncovers soldered pads of several nets |
+| 15 | SW-001 is one information line per regulator, because every switching regulator reaches those bands. It says when the speed is assumed. New speeds from datasheets for AP6320x, TPS4030x, SY8089A, TPS62A0x, LM3671 and LMR516x5 |
+| 16 | GR-004 compares the paste with the SMD and BGA pads. Files that do not name their pads give information only |
+| 17 | TXS parts are two-way |
+| 25 | HC-002: a plated hole as large as its pad |
+| 28 | NT-001: one line per board for unused I/O pins, spare outputs and connector contacts. Feedback, enable, reset, boot, supply and similar pins keep their own line |
+| 29 | XV-002 and XV-003: the same value written two ways, an added rating, or a number at the end of a footprint name is one information line. Letter case counts (1m, 1M), and so does "not fitted" on one side |
+| 30 | DC-002: information for a whole module or display; DC-001, a warning, when each supply of a large part has a capacitor inside its outline; tubes and drawings are skipped |
+| 31 | RS-001 "Possible", one line per chip: supply pins with only their own capacitors, when their names are numbered pairs or state less than 2 V. The chip may make those supplies itself. Plain or higher ones (VDD, VDD_3V3) stay errors |
+| 33 | IO-001, no filter near a connector: a warning, not an error, and one line per board |
+
+| Errors and warnings | Before | After |
+|---|---|---|
+| First set (18 boards, 17 copies with a planted mistake) | 494 | 412 |
+| Second set (27 boards) | 542 | 464 |
+| Learning boards (15) | 398 | 264 |
+
+All 31 real problems in the second set are still found, and so are the planted mistakes found before. The "before" of the learning boards is from before gap 27. The faults from real boards give the same result as after gap 27.
+
+Two Sonnet testers ran about 830 made-up cases, then about 150 new ones in one recheck each. What they found is repaired and tested, but the repairs made after the recheck were not rechecked by them. Left as it is:
+
+- MK-001 does not see thick lines on the mask, a strip that misses the pad centres, or pads without paste.
+- A display or relay module on SMD pads whose name is not known stays an error (DC-002).
+- A power connector behind a fuse can get the "no filter" remark, as information, although a surge part sits behind the fuse.
+- Hiding the joined NT-001 line for one part hides it for all parts. Nothing in the skill does that today.
+
 ## Gaps 14, 21 to 24 and 26
 
 | Gap | What changed | Rules | Tests |
@@ -146,8 +177,11 @@ Left as it is: an output connector behind a fuse or shunt counts as a way in for
 | `test_regulator_suffix` | TPS54331 is now a known part, so the test uses an unknown one |
 | `test_emc_missing_decoupling` | USBLC6 stood for "some chip"; it now needs no capacitor, so the test uses LM358 |
 | `test_pcb_pm002_outline` | a connector may overhang |
+| `test_emc_usb_connectors`, `test_unfitted_readers` | a missing filter is a warning now, not an error |
 | `test_spice_input_root`, `test_what_if_cli_modes` | removed: they test parts that were not imported |
 
 ## Sources of part figures
 
 Read from the makers' datasheets through search results, not all opened as PDF: TPS54620 0.8 V, TPS54622 0.6 V (EP version), TPS54821 0.6 V, TPS54331 0.8 V (SLVS839), TPS62130 0.8 V, TLV62569 0.6 V, MP1584 0.8 V (Rev. 1.1), MT3608 0.6 V, SY8089 0.6 V, RT8059 0.6 V (DS8059-06), AP63203 3.3 V and AP63205 5.0 V. EN may float on TPS54331 ("Float this pin to enable"), MP1584 (1 µA pull-up) and XL6009 ("Floating is default high").
+
+Switching speeds, from datasheet text in search results: AP63200 and AP63201 500 kHz, AP63203 and AP63205 1.1 MHz (Diodes DS41326 Rev. 3-2); TPS40303 300 kHz, TPS40304 600 kHz, TPS40305 1.2 MHz (TI SLUS964D); SY8089A 1 MHz (Silergy AN_SY8089A), SY8089A1 1.5 MHz (Silergy product page, given as the minimum); TPS62A06 2.2 MHz (TI SLUSET0A); TPS62A01 and TPS62A02 2.4 MHz (TI SLUSEG9E); LM3671 2 MHz (TI SNVS294S); LMR51625 and LMR51635 400 kHz as X version and 1.1 MHz as Y version (TI SLUSF64B).

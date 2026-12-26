@@ -590,6 +590,32 @@ def _fpid_equivalent(board_fpid: str, sch_fpid: str) -> bool:
     return board_fpid == sch_fpid
 
 
+def _value_words(value: str) -> list[str]:
+    """The words of a value, without the marks between them: 100uF/50V and "100uF 50V" are the same. Upper and
+    lower case differ (1m and 1M), and so do 1/4 and "1 4"."""
+    text = re.sub(r"[µμ]", "u", value)
+    text = re.sub(r"\s*[Ωω]|\s*[Oo]hms?(?![a-z])", "ohm", text)
+    return [w for w in re.split(r"[\s;()\[\]_]+|/(?!\d+(?:\s|$|W))|(?<!\d)/|,(?!\d)", text) if w and w not in ("–", "—")]
+
+
+# Ratings that may follow the value of a resistor, capacitor or coil
+_RATING = re.compile(r"[±]?\d+(?:[.,]\d+)?%|\d+(?:[.,]\d+)?(?:k?[Vv](?:DC|AC)?|m?A|m?W)|\d+V\d|\d/\d+W|[XYC][0-9][RSTUVG]|NP0|0201|0402|0603|0805|1206|1210|1812|2010|2512|@?\d+MHz")
+_NOT_FITTED = re.compile(r"(?<![A-Za-z])(?:DN[PFIMS]|NP|NF|NM|NC|OMIT(?:TED)?|NO[-_ ]?(?:POP|FIT)|DO[-_ ]?NOT[-_ ]?(?:FIT|POPULATE|PLACE|MOUNT|INSTALL|ASSEMBLE|STUFF)|DEPOP\w*|(?:NOT|UN)[-_ ]?(?:FITTED|MOUNTED|POPULATED|PLACED|ASSEMBLED|INSTALLED|STUFFED))(?![A-Za-z0-9])", re.I)
+
+
+def _only_ratings_more(a: str, b: str, kind: str | None) -> bool:
+    """One text is the other with ratings added: "10k 1%" and "10k"."""
+    short, long = sorted((_value_words(a), _value_words(b)), key=len)
+    return (kind in ("resistor", "capacitor", "inductor", "ferrite_bead") and bool(short) and long[:len(short)] == short
+            and len(long) > len(short) and all(_RATING.fullmatch(w) for w in long[len(short):]))
+
+
+def _connector_wording(a: str, b: str) -> bool:
+    """Two descriptions of one connector: both or neither leave it out, and they do not name different voltages."""
+    volts = [set(re.findall(r"(?<![\w.])-?\d+(?:\.\d+)?(?=\s?V(?:DC|AC)?(?![A-Z]))", t.upper())) for t in (a, b)]
+    return bool(_NOT_FITTED.search(a)) == bool(_NOT_FITTED.search(b)) and not (volts[0] and volts[1] and volts[0] != volts[1])
+
+
 def check_cross_validation(schematic: dict, pcb: dict | None, recorder=None) -> list[dict]:
     """XV-001..003: references, values and footprints of each schematic part and its PCB
     footprint, paired by schematic path (kicad_core.pairing.pair_by_path)."""
@@ -678,6 +704,8 @@ def check_cross_validation(schematic: dict, pcb: dict | None, recorder=None) -> 
     reported = set()
 
     # XV-002: Value consistency
+    worded = []
+    kinds = {c.get('reference'): c.get('type') for c in schematic.get('components', [])}
     for ref, pcb_fp, fields in checked:
         sch_val = fields['value']
         pcb_val = pcb_fp.get('value', '')
@@ -686,12 +714,18 @@ def check_cross_validation(schematic: dict, pcb: dict | None, recorder=None) -> 
         if not isinstance(sch_val, str) or not isinstance(pcb_val, str):
             continue
         if sch_val and pcb_val and sch_val != pcb_val:
-            if sch_val.replace(' ', '') == pcb_val.replace(' ', ''):
+            if sch_val.replace(' ', '') == pcb_val.replace(' ', '') or _value_words(sch_val) == _value_words(pcb_val) != []:
                 continue
             if ('XV-002', ref, sch_val, pcb_val) in reported:
                 continue
             reported.add(('XV-002', ref, sch_val, pcb_val))
             pcb_footprint = pcb_fp.get('library') or pcb_fp.get('footprint') or ''
+            # a connector's value describes it; its footprint says what is soldered on
+            if _only_ratings_more(sch_val, pcb_val, kinds.get(ref)) or (kinds.get(ref) == 'connector' and _connector_wording(sch_val, pcb_val) and isinstance(pcb_footprint, str) and pcb_footprint
+                                                      and pcb_val not in (pcb_footprint, _fpid_name(pcb_footprint))
+                                                      and _fpid_name(pcb_footprint) == _fpid_name(fields['footprint'] or '')):
+                worded.append((ref, sch_val, pcb_val))
+                continue
             if pcb_val in (pcb_footprint, _fpid_name(pcb_footprint)):
                 summary = f'{ref}: value never synchronised to the PCB — "{sch_val}" vs footprint name "{pcb_val}"'
             else:
@@ -707,8 +741,19 @@ def check_cross_validation(schematic: dict, pcb: dict | None, recorder=None) -> 
 
                 source=ANALYZER_SOURCE, schema_era="v3.0",))
 
+    if worded:
+        refs = sorted({ref for ref, _, _ in worded})
+        findings.append(make_finding(
+            detector='check_cross_validation', rule_id='XV-002', category='design_sync',
+            summary=f'{len(refs)} value(s) are worded differently on the PCB: {", ".join(refs[:12])}{"..." if len(refs) > 12 else ""}',
+            description='One side only adds a rating, or it is a connector with the same footprint: '
+                        + '; '.join(f'{ref} "{s}" vs "{b}"' for ref, s, b in worded) + '.',
+            severity='info', confidence='deterministic', evidence_source='topology',
+            components=refs, recommendation='Update PCB from schematic, so that both say the same.',
+            source=ANALYZER_SOURCE, schema_era="v3.0", reason='value_wording'))
+
     # XV-003: Footprint consistency (Update PCB replaces a footprint whose FPID differs)
-    relinked = []
+    relinked, numbered = [], []
     for ref, pcb_fp, fields in checked:
         sch_fp = fields['footprint']
         board_fp = pcb_fp.get('library') or pcb_fp.get('footprint') or ''
@@ -719,6 +764,9 @@ def check_cross_validation(schematic: dict, pcb: dict | None, recorder=None) -> 
         reported.add(('XV-003', ref, sch_fp, board_fp))
         if _fpid_name(board_fp) == _fpid_name(sch_fp):
             relinked.append((ref, sch_fp, board_fp))
+            continue
+        if re.fullmatch(re.escape(_fpid_name(sch_fp)) + r'_\d{3,}', _fpid_name(board_fp)):
+            numbered.append((ref, sch_fp, board_fp))
             continue
         findings.append(make_finding(
             detector='check_cross_validation', rule_id='XV-003', category='design_sync',
@@ -741,6 +789,17 @@ def check_cross_validation(schematic: dict, pcb: dict | None, recorder=None) -> 
             components=refs[:20],
             recommendation='Update PCB from schematic to link these footprints to the schematic\'s libraries.',
             source=ANALYZER_SOURCE, schema_era="v3.0",))
+
+    if numbered:
+        refs = sorted({ref for ref, _, _ in numbered})
+        findings.append(make_finding(
+            detector='check_cross_validation', rule_id='XV-003', category='design_sync',
+            summary=f'{len(refs)} footprint(s) differ from the schematic only by a number at the end of the name',
+            description='A board imported from another program can add such a number: ' + '; '.join(f'{ref} "{s}" vs "{b}"' for ref, s, b in numbered) + '.',
+            severity='info', confidence='deterministic', evidence_source='topology',
+            components=refs,
+            recommendation='Compare one of them with the library if the pads matter to you; Update PCB from schematic would replace them all.',
+            source=ANALYZER_SOURCE, schema_era="v3.0", reason='numbered_footprint'))
 
     _record(recorder, 'XV-001..003', True, None, len(sch_refs | pcb_refs), findings)
     return findings

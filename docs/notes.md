@@ -16,7 +16,7 @@ Better than kicad-happy means: at least as many real problems found, clearly few
 - Haiku for lookups, only when a fact or datasheet is missing. Opus for building and hard decisions.
 - No agent starts without the owner's OK. The agreed tester per finished fix is the only regular one. A second builder needs separate approval.
 - After each fix, show what improved and how much usage it took. A fix that does not improve the score comes out.
-- **The owner picks which gaps are fixed, from a ranked list.** Nothing is built before that.
+- **Every gap that is found gets fixed, most useful first.** The owner said so on 2026-12-26 and no longer picks them. A fix that does not improve the results still comes out.
 
 ## Rules the owner has set
 
@@ -31,7 +31,7 @@ Better than kicad-happy means: at least as many real problems found, clearly few
 1. Study kicad-happy and list its gaps (done 2026-12-25: `gaps.md`, `judged.md`).
 2. Owner picked gaps 1 to 11; all fixed (done 2026-12-25: `fixes.md`).
 3. Owner picked gaps 18 to 20; all fixed (done 2026-12-25: `fixes.md`).
-4. Board-purpose questions, then a second check of what is left. Gaps 12 to 17 and 21 to 25 are open; the owner picks.
+4. Board-purpose questions, then a fair test on faults nobody has looked at and on the 10 sealed boards. All known gaps (1 to 33) are fixed.
 5. High speed, then RF.
 
 ## "Before" results (kicad-happy 84dd153, v3.0.3)
@@ -87,7 +87,7 @@ Planted mistakes, as proposed to the owner (not yet approved): the skill is froz
 - The skill: `skills/kicad`, `skills/emc`, `skills/datasheets`. Tests: `python run_tests.py`; ours are in `tests/`, kicad-happy's in `tools/tests/`.
 - This repo held the old PCB Verify app until 2026-12-25. Its last full version is commit d402166. Gerber Gate was in `gerber-gate/` until then, its notes in `docs/gerber-gate/`.
 - `study/score.py <pivot> skills <tag>` runs all 35 board copies in about 7 minutes with KiCad's own check, 70 s without it (`GERBER_GATE_NO_KICAD=1`); `study/cuts.py` compares RT-001 with KiCad on cut tracks.
-- Second test, 27 new boards: `second-set.md`; new gaps 18 to 26 in `gaps.md`, of which only 25 is open.
+- Second test, 27 new boards: `second-set.md`; gaps 18 to 26, all fixed.
 - Scripts used: `docs/study/` (first argument is the pivot folder).
 - `study/mini.py` builds small test schematics and `study/boards.py` edits board copies; both run kicad-happy on them. `net.py`, `pads.py` and `cover.py` check a finding against KiCad's data.
 - Pivot folder (temporary): `C:/Users/Jonathan/AppData/Local/Temp/claude/s/842751786645/scratchpad/pivot`. It holds `dl/kicad-happy` (the clone), `orig/` (board copies), `before/` (results), `planted/`, and `study/open.md` (issue texts).

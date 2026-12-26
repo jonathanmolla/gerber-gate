@@ -4264,8 +4264,8 @@ _VCCB_PINS = {"VCCB", "VB", "VCC_B", "VREF2", "VREF_B", "VIN_B", "VDDB"}
 _LS_ENABLE_PINS = {"OE", "EN", "ENABLE", "DIR"}
 
 # Bidirectional vs unidirectional inference
-_BIDIR_KEYWORDS = ("txb0", "gtl2", "lsf0", "fxma", "nlsx", "sn74cb3", "sn74cbt")
-_UNIDIR_KEYWORDS = ("txs0", "sn74lvc", "sn74avc", "txu0")
+_BIDIR_KEYWORDS = ("txs0", "txb0", "gtl2", "lsf0", "fxma", "nlsx", "sn74cb3", "sn74cbt")
+_UNIDIR_KEYWORDS = ("sn74lvc", "sn74avc", "txu0")
 
 
 def _infer_voltage(ctx: AnalysisContext, net_name: str | None) -> float | None:

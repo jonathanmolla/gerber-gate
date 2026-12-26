@@ -912,6 +912,14 @@ _KNOWN_FREQS = {
     'XL4015': 180e3,   # XL4015: 180kHz
     'MT3608': 1.2e6,   # MT3608: 1.2MHz
     'LM2675': 260e3,   # "LM2675 SIMPLE SWITCHER Power Converter" SNVS129G p7, Electrical Characteristics: fO 260kHz typ
+    'AP63200': 500e3, 'AP63201': 500e3,    # DS41326 Rev. 3-2, electrical table: 500 kHz typ
+    'AP63203': 1.1e6, 'AP63205': 1.1e6,    # DS41326 Rev. 3-2, electrical table: 1100 kHz typ
+    'TPS40303': 300e3, 'TPS40304': 600e3, 'TPS40305': 1.2e6,    # SLUS964D, oscillator section
+    'SY8089A': 1.0e6, 'SY8089A1': 1.5e6,   # Silergy AN_SY8089A: 1 MHz; Silergy page for SY8089A1AAC: 1500 kHz min
+    'TPS62A06': 2.2e6,                     # SLUSET0A, electrical table: 2200 kHz
+    'TPS62A01': 2.4e6, 'TPS62A02': 2.4e6,  # SLUSEG9E, electrical table: 2400 kHz
+    'LM3671': 2.0e6,                       # SNVS294S: 2 MHz
+    'LMR51625X': 400e3, 'LMR51635X': 400e3, 'LMR51625Y': 1.1e6, 'LMR51635Y': 1.1e6,    # SLUSF64B, fSW1(CCM) per version
     'MIC23050': 4.0e6, # "MIC23050 4MHz PWM Buck Regulator" M9999-092211-E p3, Electrical Characteristics: 4MHz typ
 }
 

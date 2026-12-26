@@ -4,6 +4,7 @@ analyses into the analyzer output dict.
 
 from kicad_core.classify import NON_COMPONENT_TYPES
 from kicad_core.render import normalize_severity
+from repeats import join_repeats
 from kicad_core.values import component_value
 from kicad_core.project import (
     extract_pro_text_variables,
@@ -246,6 +247,7 @@ def assemble_result(ctx, parsed, nets, bom, analyses, *, path, sheets_parsed,
     nt_findings = connectivity_issues.get("single_pin_net_findings", [])
     if nt_findings:
         findings.extend(nt_findings)
+        join_repeats(findings)
 
     # VD-001..004 — component voltage/power derating (rich findings since v1.4)
     if voltage_derating:

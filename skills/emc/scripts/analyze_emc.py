@@ -515,6 +515,9 @@ def main(argv: list[str] | None = None) -> int:
         findings = [f for f in findings
                     if str(f.get('severity', 'info')).lower() != 'info']
 
+    from repeats import join_repeats
+    join_repeats(findings)
+
     # Build summary over the standard v1.3 severity vocabulary.  EMC
     # findings go through _make_finding which normalizes legacy
     # CRITICAL/HIGH/MEDIUM/LOW/INFO to error/warning/info — we count the

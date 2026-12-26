@@ -2,6 +2,8 @@
 
 VP-001 (via in a pad), BV-001 (via near the edge) and CC-002 (thin signal track) each say one thing about how
 the board was drawn. Reported place by place they made up 411 of 1079 errors and warnings on 27 boards.
+NT-001 joins only the pins that may stay open (`unused_pin`): 69 of 398 lines on 15 other boards.
+IO-001 is advice on radio noise: 20 of 283 lines on the same 15 boards.
 A remark that occurs once is left as it was.
 """
 
@@ -14,7 +16,10 @@ _KEEP = {
     "VP-001": ("component", "pad", "via_x", "via_y", "tented", "nets"),
     "BV-001": ("via_x", "via_y", "edge_clearance_mm"),
     "CC-002": ("net", "min_track_width_mm", "max_track_width_mm", "copper_layers", "segment_count", "via_count"),
+    "NT-001": ("unused_pin", "summary", "components", "detector", "nets", "pins", "net_display_name", "pin_type", "pin_name"),
+    "IO-001": ("summary", "components", "description", "detector", "category", "confidence", "recommendation", "nets", "fix_params"),
 }
+_WHOLE = ("NT-001", "IO-001")      # their places are the findings as they were
 SHOWN = 8
 
 
@@ -40,6 +45,20 @@ def _joined(rule: str, rows: list[dict]) -> dict:
         out["summary"] = f"{n} vias are close to the board edge, the nearest {near['edge_clearance_mm']:g}mm at ({near['via_x']}, {near['via_y']})"
         out["description"] = f"{n} vias are less than 0.5mm from the board edge, from {near['edge_clearance_mm']:g} to {rows[-1]['edge_clearance_mm']:g}mm."
         out["recommendation"] = first["recommendation"].replace("Move via", "Move these vias")
+    elif rule == "NT-001":
+        per = collections.defaultdict(list)
+        for r in rows:
+            per[(r.get("components") or ["?"])[0]].append(str(r.get("pin_name") or "") or str((r.get("pins") or ["?"])[0]).rsplit(".", 1)[-1])
+        most = sorted(per.items(), key=lambda x: (-len(x[1]), x[0]))
+        out["summary"] = f"{n} unused pins of {len(per)} part{'s' * (len(per) > 1)} have no \"no connect\" mark: " + _listed([f"{c} ({len(v)})" for c, v in most])
+        out["description"] = ("These I/O pins, spare outputs and contacts connect to nothing. That is common and usually meant, but a forgotten wire looks the same. "
+                              + "; ".join(f"{c}: {', '.join(v)}" for c, v in most) + ".")
+        out["recommendation"] = "Look for a forgotten wire in this list, and mark the rest with KiCad's no-connect flag."
+    elif rule == "IO-001":
+        where = _listed([c for r in rows for c in r["components"]], 40)
+        out["summary"] = f"{n} connectors have no EMC filter near them: {_listed([c for r in rows for c in r['components']])}"
+        out["description"] = f"No ferrite bead, common-mode choke or surge part within 25mm of {where}. A cable there can send out radio noise. The board works without a filter."
+        out["recommendation"] = "Needed only if the board must pass a radio noise test or a cable picks up noise. `places` has the advice for each connector."
     else:
         rows = sorted(rows, key=lambda r: (r["min_track_width_mm"], str(r["net"])))
         thin, names = rows[0]["min_track_width_mm"], [str(r["net"]) for r in rows]
@@ -80,6 +99,8 @@ def join_repeats(findings: list[dict]) -> None:
 
 
 def _row(rule: str, severity, place: dict) -> dict:
+    if rule in _WHOLE:
+        return {"rule_id": rule, "severity": severity, **place}                       # the finding as it was before it was joined
     if rule == "VP-001":
         text, parts, nets = f"Via in pad: {place['component']}:{place['pad']} ({place.get('state') or _state(place)})", [place["component"]], place.get("nets") or []
     elif rule == "BV-001":
@@ -95,7 +116,7 @@ def by_place(findings) -> list:
     out = []
     for f in findings if isinstance(findings, list) else []:
         rule = f.get("rule_id") if isinstance(f, dict) else None
-        if rule not in _KEEP:
+        if rule not in _KEEP or rule in _WHOLE and not isinstance(f.get("places"), list):
             out.append(f)
             continue
         places = f["places"] if isinstance(f.get("places"), list) else [f]

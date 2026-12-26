@@ -7,7 +7,7 @@ import re
 from kicad_core.classify import is_touch_pad
 from kicad_core.netnames import is_ground_name, unbracket
 from pcb.dfm import _degenerate_drills, _is_real_drill, _pad_drills
-from pcb.geometry import (arc_points, _segment_segment_distance, segment_to_pad_distance, ZoneFills, _pad_on_layer, _pad_sample_points, _point_in_pad,
+from pcb.geometry import (arc_points, _segment_segment_distance, segment_to_pad_distance, ZoneFills, _pad_on_layer, _pad_sample_points, _point_in_pad, _point_in_polygon,
                           copper_connected, outline_edge_distance)
 
 
@@ -1498,4 +1498,73 @@ def analyze_copper_over_holes(footprints: list[dict], tracks: dict, net_names: d
             "pins": [], "recommendation": "Move the copper away from the hole.",
             "report_context": {"section": "DFM", "impact": "Cut or damaged connection", "standard_ref": ""},
         })
+    return out
+
+
+def _hole_finding(rule: str, severity: str, summary: str, description: str, fix: str, refs, nets, impact: str) -> dict:
+    return {"detector": "pcb_copper", "rule_id": rule, "category": "dfm", "severity": severity, "confidence": "deterministic", "evidence_source": "geometry",
+            "summary": summary, "description": description, "components": sorted(refs), "nets": sorted(nets), "pins": [], "recommendation": fix,
+            "report_context": {"section": "DFM", "impact": impact, "standard_ref": ""}}
+
+
+def analyze_drill_over_pad(footprints: list[dict]) -> list[dict]:
+    """HC-002: a plated hole as wide as its pad or wider, so no copper ring is left to solder to."""
+    out = []
+    for fp in footprints:
+        pads = fp.get("pads", [])
+        whole, sides, nets = [], [], set()
+        for pad in pads:
+            w, h, d = pad.get("width"), pad.get("height"), pad.get("drill")
+            if (pad.get("type") != "thru_hole" or not (w and h and d) or pad.get("is_custom") or pad.get("_drill_offset")
+                    or not (pad.get("number") and pad.get("net_name"))):     # no number or no net: a screw hole
+                continue
+            over = (d >= w, (pad.get("drill_h") or d) >= h)
+            if not any(over):
+                continue
+            # a second pad with the same number may carry the copper
+            if any(o is not pad and o.get("number") == pad["number"] and o.get("abs_x") is not None and pad.get("abs_x") is not None
+                   and math.hypot(o["abs_x"] - pad["abs_x"], o["abs_y"] - pad["abs_y"]) < max(w, h)
+                   and min(o.get("width") or 0, o.get("height") or 0) > d for o in pads):
+                continue
+            (whole if all(over) else sides).append(f"{pad['number']} ({d:g} mm hole, {w:g} x {h:g} mm pad)")
+            nets.add(pad["net_name"])
+        ref = fp.get("reference") or "a footprint"
+        for rows, severity, title, text in (
+                (whole, "error", "The drill removes the whole pad", "The hole is at least as large as the pad, so no copper ring is left: the pin cannot be soldered or loses its connection."),
+                (sides, "warning", "The hole is as wide as the pad on two sides", "No copper ring is left on those sides, so the joint is weak. That is meant at half holes on a board edge.")):
+            if rows:
+                out.append(_hole_finding("HC-002", severity, f"{title}: {ref} pad {', '.join(rows[:4])}" + (f" and {len(rows) - 4} more" if len(rows) > 4 else ""),
+                                         text, "Use a larger pad or a smaller hole.", {ref}, nets, "Missing or weak solder joint"))
+    return out
+
+
+def analyze_bare_mask(areas: list[dict], footprints: list[dict]) -> list[dict]:
+    """MK-001: a drawn opening in the solder mask that covers pads of several nets that get solder."""
+    out = []
+    for side in ("F", "B"):
+        shapes = [(a.get("rings") or [a["pts"]], min(p[0] for p in a["pts"]), min(p[1] for p in a["pts"]), max(p[0] for p in a["pts"]), max(p[1] for p in a["pts"]))
+                  for a in areas if a["layer"] == f"{side}.Mask"]
+        if not shapes:
+            continue
+        refs, nets, count = set(), set(), 0
+        for rings, x0, y0, x1, y1 in shapes:
+            inside = []
+            for fp in footprints:
+                for pad in fp.get("pads", []):
+                    x, y, layers = pad.get("abs_x"), pad.get("abs_y"), set(pad.get("layers") or ())
+                    # soldered: a plated hole, or a pad with an opening for solder paste
+                    if x is None or not pad.get("net_name") or not (x0 <= x <= x1 and y0 <= y <= y1) or not (
+                            pad.get("type") == "thru_hole" or layers & {f"{side}.Paste", "*.Paste", "F&B.Paste"}):
+                        continue
+                    if sum(_point_in_polygon(x, y, r) for r in rings) % 2:       # inside the outline and not in a hole
+                        inside.append((fp.get("reference") or "?", pad["net_name"]))
+            if len({n for _, n in inside}) > 1:
+                count += len(inside)
+                refs |= {r for r, _ in inside}
+                nets |= {n for _, n in inside}
+        if count:
+            out.append(_hole_finding(
+                "MK-001", "warning", f"Possible solder bridges: an opening drawn in the solder mask on {side}.Cu covers {count} pads of {len(nets)} nets",
+                f"No solder mask is left between these pads of {', '.join(sorted(refs)[:8])}{' and more' if len(refs) > 8 else ''}. Solder can flow from one to the other.",
+                f"Check the drawing or filled area on {side}.Mask. Remove it, or open only the places that should stay bare.", refs, nets, "Short circuit after soldering"))
     return out

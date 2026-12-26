@@ -221,6 +221,8 @@ All PCB analysis sections now produce findings with the rich format (detector, r
 - **KD-000** (info): that check did not run, with the reason. Say so in the report, and ask the user to run Inspect, Design Rules Checker in KiCad
 - **KD-002** (info): the board's own settings switch off KiCad checks that matter, so problems of those kinds may be missing. Name them in the report
 - **HC-001**: Copper across an unplated hole, our own check for computers without KiCad (--full mode)
+- **HC-002**: A plated hole as large as its pad (--full mode). `error` = no copper ring is left; `warning` = two sides have none, which is meant at half holes on a board edge
+- **MK-001**: A filled area drawn on a solder mask layer that uncovers soldered pads of several nets (--full mode). Always "possible": ask whether the area is meant
 - **KO-001**: Keepout zone violations
 - **CP-001**: Same-layer foreign zone under a component. Severity is `warning` when the foreign zone is a non-ground net or the component has no GND pad; severity is `info` when the foreign zone is GND and the component has a GND pad (the common case of a bypass cap sitting over the ground pour — expected layout, not a clearance issue).
 
@@ -261,7 +263,7 @@ python3 <skill-path>/scripts/analyze_gerbers.py <gerber_directory/> --output ger
 ```
 Outputs: layer identification (X2 attributes), component/net/pin mapping (KiCad 6+ TO attributes), aperture function classification, trace width distribution, board dimensions, drill classification (via/component/mounting), layer completeness, copper-outside-outline check, pad type summary (SMD/THT ratio). Add `--full` for complete pin-to-net connectivity dump. ~10KB JSON.
 
-The gerber analyzer produces a `findings` list with rich format findings: GR-001 missing layers, GR-002 copper outside the board outline, GR-003 drill problems, GR-004 paste aperture mismatches, GR-005 open board outlines.
+The gerber analyzer produces a `findings` list with rich format findings: GR-001 missing layers, GR-002 copper outside the board outline, GR-003 drill problems, GR-004 paste aperture mismatches (counted against SMD pads; `info` when the files do not name their pads), GR-005 open board outlines.
 
 If the script fails or returns unexpected results, see `references/manual-gerber-parsing.md` for the complete fallback methodology for parsing raw Gerber/Excellon files directly.
 
@@ -661,9 +663,10 @@ All schematic rule findings appear in `findings[]`. The following rule IDs are p
 | SS-001 | `audit_sourcing_gate` | MPN coverage < 50% | error |
 | SS-002 | `audit_sourcing_gate` | MPN coverage 50–80% | warning |
 | SS-003 | `audit_sourcing_gate` | MPN coverage 80–100% | info |
-| NT-001 | `analyze_connectivity` | Single-pin net: signal pin | warning |
+| NT-001 | `analyze_connectivity` | Single-pin net: signal pin. I/O pins, spare outputs and connector contacts are joined into one line per board (`count`, `places`); a feedback, enable, reset, supply or similar pin keeps its own line | warning |
 | NT-001 | `analyze_connectivity` | Single-pin net: power_out or passive pin | info |
 | RS-001 | `audit_rail_sources` | Rail has no declared source (no power_out pin, no PWR_FLAG, no bridged-jumper or regulator output; a power mux's output counts only through a sourced input) | warning |
+| RS-001 | `join_capacitor_only_supplies` | Supply pins of one chip that reach only their own capacitors: one "Possible" line per chip (`source_path: capacitor_only`). Look in the datasheet whether the chip makes these supplies itself | warning |
 | RS-002 | `audit_rail_sources` | Rail depends on user closing an open jumper | error |
 | RS-003 | `audit_rail_sources` | Rail sourced indirectly via a bridged-by-default solder jumper or ferrite — functional but consider adding PWR_FLAG | info |
 | LB-001 | `detect_label_aliases` | Net has >= 2 distinct global/hierarchical labels (power nets excluded) | info |

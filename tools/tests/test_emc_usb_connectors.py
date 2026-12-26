@@ -170,36 +170,36 @@ class ConnectorPadNets(unittest.TestCase):
                              ("esd_ic", [{"reference": "U2", "type": "ic", "dnp": True}])):
             pd = dict(_prot("U2", ptype, "AUX_SDA"), protected_nets=["AUX_SDA", "USB_D+", "USB_D-"])
             self.assertEqual(_io001(self._pcb(_usb_c(USB_PADS)), {"components": comps, "findings": [pd]}),
-                             [(["J1"], "error")], ptype)
+                             [(["J1"], "warning")], ptype)
 
     def test_fuse_on_vbus_clears_nothing(self):
         sch = {"components": [], "findings": [_prot("F1", "fuse", "VBUS")]}
-        self.assertEqual(_io001(self._pcb(_usb_c(USB_PADS)), sch), [(["J1"], "error")])
+        self.assertEqual(_io001(self._pcb(_usb_c(USB_PADS)), sch), [(["J1"], "warning")])
 
     def test_fuse_on_a_signal_net_clears_nothing(self):
         sch = {"components": [], "findings": [_prot("F1", "fuse", "USB_D+")]}
-        self.assertEqual(_io001(self._pcb(_usb_c(USB_PADS)), sch), [(["J1"], "error")])
+        self.assertEqual(_io001(self._pcb(_usb_c(USB_PADS)), sch), [(["J1"], "warning")])
 
     def test_reverse_polarity_diode_on_a_ground_clears_nothing(self):
         pads = dict(USB_PADS, B1="GNDD")
         sch = {"components": [], "findings": [_prot("D1", "reverse_polarity", "GNDD")]}
-        self.assertEqual(_io001(self._pcb(_usb_c(pads)), sch), [(["J1"], "error")])
+        self.assertEqual(_io001(self._pcb(_usb_c(pads)), sch), [(["J1"], "warning")])
 
     def test_tvs_on_a_rail_the_shared_classifier_knows_clears_nothing(self):
         # +BATT and +VSW are rails to kicad_core.netnames but not to the EMC prefix list.
         for rail in ("+BATT", "+VSW"):
             pads = dict(USB_PADS, A4=rail)
             sch = {"components": [], "findings": [_prot("D1", "diode", rail)]}
-            self.assertEqual(_io001(self._pcb(_usb_c(pads)), sch), [(["J1"], "error")], rail)
+            self.assertEqual(_io001(self._pcb(_usb_c(pads)), sch), [(["J1"], "warning")], rail)
 
     def test_dnp_protection_part_clears_nothing(self):
         sch = {"components": [{"reference": "U2", "type": "ic", "dnp": True}],
                "findings": [_prot("U2", "esd_ic", "USB_D+")]}
-        self.assertEqual(_io001(self._pcb(_usb_c(USB_PADS)), sch), [(["J1"], "error")])
+        self.assertEqual(_io001(self._pcb(_usb_c(USB_PADS)), sch), [(["J1"], "warning")])
 
     def test_protection_on_another_connectors_net_clears_nothing(self):
         sch = {"components": [], "findings": [_prot("U2", "esd_ic", "UART_TX")]}
-        self.assertEqual(_io001(self._pcb(_usb_c(USB_PADS)), sch), [(["J1"], "error")])
+        self.assertEqual(_io001(self._pcb(_usb_c(USB_PADS)), sch), [(["J1"], "warning")])
 
     def test_dnp_connector_draws_no_io001(self):
         # No cable attaches to a connector that is not fitted.
@@ -211,7 +211,7 @@ class ConnectorPadNets(unittest.TestCase):
         # The board names the line /USB_D+; the schematic and its protection device name it USB_D+.
         pads = dict(USB_PADS, A6="/USB_D+", A7="/USB_D-")
         sch = {"components": [], "findings": [_prot("D3", "diode", "USB_D+")]}
-        self.assertEqual(_io001(self._pcb(_usb_c(pads)), sch), [(["J1"], "error")])
+        self.assertEqual(_io001(self._pcb(_usb_c(pads)), sch), [(["J1"], "warning")])
         sch["components"] = [{"reference": "J1", "type": "connector",
                               "pin_nets": {"A1": "GND", "A4": "VBUS", "A6": "USB_D+", "A7": "USB_D-"}}]
         self.assertEqual(_io001(self._pcb(_usb_c(pads)), sch), [])
@@ -222,7 +222,7 @@ class ConnectorPadNets(unittest.TestCase):
             pads = dict(USB_PADS, A4=rail)
             sch = {"components": [{"reference": "J1", "type": "connector", "pin_nets": {"A4": rail}}],
                    "findings": [_prot("D1", "diode", rail)]}
-            self.assertEqual(_io001(self._pcb(_usb_c(pads)), sch), [(["J1"], "error")], rail)
+            self.assertEqual(_io001(self._pcb(_usb_c(pads)), sch), [(["J1"], "warning")], rail)
 
 
 class TestPlanPadNets(unittest.TestCase):

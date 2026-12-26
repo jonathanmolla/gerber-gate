@@ -36,14 +36,14 @@ Quantitative design rules used by the EMC analyzer. Each rule has a threshold, r
 ## Decoupling
 
 ### DC-001: Decoupling cap distance
-- **Severity:** error (>8mm), warning (>5mm)
+- **Severity:** error (>8mm), warning (>5mm). Also a warning, in place of DC-002, when each supply of a large part has a capacitor inside the part's outline
 - **Threshold:** 5mm warning, 8mm critical
 - **Rationale:** Connection inductance increases with trace length. For microstrip over ground, loop inductance is approximately 0.3–0.8 nH/mm (Bogatin Rule of Thumb #6: 50Ω FR4 ≈ 8.3 nH/inch ≈ 0.33 nH/mm). However, connection inductance is dominated by via transitions rather than plane distribution — see LearnEMC note below.
 - **Source:** Bogatin, E. "Total Loop Inductance per Length in 50-Ohm Transmission Lines." EDN Rule of Thumb #6. Hubing, T.H. ["Estimating the Connection Inductance of Decoupling Capacitors."](https://learnemc.com/estimating-connection-inductance) LearnEMC — notes that via placement matters more than cap-to-IC distance when planes are used for distribution.
 - **Note:** The common "~1 nH/mm" rule of thumb applies to wire loops, not microstrip. For traces over a solid ground plane, 0.3–0.8 nH/mm is more accurate.
 
 ### DC-002: Missing decoupling
-- **Severity:** error
+- **Severity:** error; info for a whole module or display, which carries its own capacitors as a rule. Drawings without pads and vacuum tubes are skipped
 - **Threshold:** IC (U/IC prefix) with no capacitor (`C` prefix) within 10mm, measured from the IC's power and ground-net pads to the capacitor's pads (footprint centres if no such pad exists), that shares a non-ground net with the IC other than the IC's own signal-pin nets. Skipped: parts the schematic types as something other than an IC or oscillator (a connector, test point, crystal or motor on a U reference), ICs the schematic analyzer lists as protection devices other than fuses, values containing `esd`, `tvs`, `test` or `net_tie`, `tpd<n>` values and a `tp` value token. An IC whose value starts with an ESD/TVS part prefix such as `usblc`, `prtr`, `sp05` or `rclamp` is not skipped: it passes with a capacitor within 10mm on any shared non-ground net (its own signal nets are not excluded)
 - **Source:** Every major IC manufacturer's application notes recommend decoupling on all power pins. TI SLUA383, Analog Devices MT-101.
 
@@ -57,7 +57,7 @@ Quantitative design rules used by the EMC analyzer. Each rule has a threshold, r
 ## I/O Interface Filtering
 
 ### IO-001: No EMC filtering near connector
-- **Severity:** error (external connectors like USB, Ethernet), info (internal headers and power-only connectors)
+- **Severity:** warning (external connectors like USB, Ethernet), info (internal headers and power-only connectors). Several connectors make one line per board: `count` says how many, `places` holds the finding for each
 - **Threshold:** No ferrite bead, CM choke, or ESD/TVS device within 25mm, and no schematic protection device (fuses, reverse-polarity diodes and DNP parts excluded) on one of the connector's signal nets, as named on its PCB pads or its schematic pins (any net an ESD array lists). DNP connectors are not checked
 - **Rationale:** Common-mode currents on cables dominate radiated emissions at 30–300 MHz. Even microamps of CM current can exceed emission limits (5 µA on a 1m cable at 100 MHz = 46.4 dBµV/m, exceeding FCC Class B by ~3 dB).
 - **Source:** Ott, *EMC Engineering*, Ch. 19 — common-mode cable radiation is the dominant emission mechanism. The 25mm threshold is a heuristic for geometric proximity checking. TI ESD layout guides (SLVA680, SLVAEX9) recommend placement "as close to the connector as PCB design rules allow" but do not specify a numeric distance.
@@ -71,7 +71,7 @@ Quantitative design rules used by the EMC analyzer. Each rule has a threshold, r
 ## Switching Regulator EMC
 
 ### SW-001: Harmonic overlap with emission bands
-- **Severity:** error (low-order harmonics in band), warning (many harmonics), info (high-order only)
+- **Severity:** info, one line per regulator: every switching regulator reaches these bands. `frequency_assumed` is true when the part is not in the speed table; look the speed up in its datasheet
 - **Threshold:** Any switching frequency harmonic falling in 30–960 MHz test range
 - **Rationale:** SMPS harmonics in the 30–300 MHz range are the #1 cause of radiated emissions failures. The harmonic amplitude envelope follows a trapezoidal spectrum:
   - Flat to f₁ = 1/(πτ) where τ = pulse width
@@ -334,7 +334,7 @@ Source: Goldfarb, E. & Pucha, R. "Modeling Via Grounds in Microstrip." IEEE Micr
 
 ### ES-001: ESD device far from connector
 - **Severity:** warning
-- **Threshold:** TVS/ESD protection device (discrete TVS diode, ESD array or varistor) >15mm (footprint centre to centre) from the nearest detected connector; not checked when no connector is within 50mm or when the nearest one is DNP
+- **Threshold:** TVS/ESD protection device (discrete TVS diode, ESD array or varistor) >15mm (footprint centre to centre) from the nearest detected connector on its own net, or behind up to two parts in series (fuse, bead, coil, choke, resistor, jumper, or a diode or transistor on a supply); signals are followed before shared supplies; not checked when it reaches no connector (a button), when none is within 50mm or when the nearest one is DNP
 - **Rationale:** During 8kV IEC 61000-4-2 ESD strike (dI/dt = 37.5 GA/s), each nH of inductance in the path creates ~37.5V of overshoot. Trace inductance is ~0.5–0.8 nH/mm, so every extra mm degrades clamping performance.
 - **Source:** TI SLVA680 "ESD Protection Layout Guide"; ST AN5686 "PCB Layout Tips for ESD Protection."
 - **Fix:** Move TVS within 10mm of connector. Keep ESD current path as short as possible.
