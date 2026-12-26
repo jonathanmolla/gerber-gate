@@ -79,7 +79,7 @@ class OutputVoltage(unittest.TestCase):
 
     def test_voltage_code_in_the_part_number(self):
         ldo = lambda value, rail: (chip("U1", value, VIN="+9V:power_in", VOUT=rail + ":power_out", GND="GND:power_in"), C("C1", "10uF", rail))
-        for value in ("MCP1700-3302E", "ME6206A33", "XC6206P332MR", "AMS1117 3.3", "HT7333"):
+        for value in ("MCP1700-3302E", "ME6206A33", "XC6206P332MR", "AMS1117 3.3", "HT7333", "HT7833", "ME6217C33"):
             self.one("warning" if 0 else "error", "is a 3.3 V part", *ldo(value, "+5V"))
             self.assertEqual(found(*ldo(value, "+3V3")), [], value)
 

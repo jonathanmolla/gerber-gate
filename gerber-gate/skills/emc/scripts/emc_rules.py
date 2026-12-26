@@ -188,7 +188,7 @@ _STATIC_WORDS = frozenset(
     'SPEED FLAG CHG ALERT READY RDY BUSY OK GOOD ON OFF ONOFF SUSPEND PRESENT INSERT INSERTED CONN CONNECTED TEMP RBIAS BIAS PLUG VSENSE CS NCS CSN SS NSS CE CKE WP HOLD '
     # HDMI's and other slow side lines, bias resistors, port power, hand-turned and bit-banged clocks
     'SCL SDA CEC HPD HOTPLUG RTS DTR CTS DSR UART SERIAL PERST CD PWM DC DRDY REXT RREF RSET ISET EXRES TOCAP CT CHASSIS OVC OVR PRTPWR VREF VTT '
-    'NONREM I2C SMB SMBCLK TOUCH ENC ENCODER ROT ROTARY KBD PS2 HX711 TM1637 RTC'.split())
+    'NONREM I2C SMB SMBCLK TOUCH ENC ENCODER ROT ROTARY KBD PS2 HX711 HX TM TM1637 DS1302 RTC PULLUP'.split())
 _RAIL_NAME = re.compile(r'(?:^|[^A-Z0-9])[+-]?\d+V\d*(?![A-Z0-9])|(?:USB|ETH|HDMI)\d*(?:\d+V\d*|VCC|VDD)|VUSB|V[+-]$', re.I)
 _USB_SERIAL = re.compile(r'(?=.*USB)(?:.*[^A-Z])?(?:USB)?[TR]XD?\d?(?![A-Z0-9+-]|_?[PN+-]$)', re.I)     # UART_USB_TXD, USBTX; not USB3_TX_P
 _CLOCK_WORD = re.compile(r'(?:CLK|(?<![A-Z])J?TCK(?![A-Z])|CLOCK(?!WISE)|XTAL|SCK|(?<![A-Z\d])\d+M(?:HZ)?(?![A-Z\d])|(?<![A-Z])(?:OSC(?!ILLO)|HSE|LSE|XIN|XOUT|TCXO))', re.I)
@@ -216,11 +216,11 @@ def _says_static(own: str) -> bool:
         own = _PORT_WORD.sub('', own)                   # GPIO19/USB_D-: the port it sits on says nothing
     words = [w for w in re.split(r'[^A-Z0-9]+', own.upper()) if w]
     if re.search(r'SCK|S?CLK|MOSI|MISO', own, re.I):
-        words = [w for w in words if w not in ('CFG', 'CONFIG', 'SS')]      # an FPGA's configuration bus is a real bus
+        words = [w for w in words if w not in ('CFG', 'CONFIG', 'SS') and not (w == 'ENC' and re.search('MOSI|MISO', own, re.I))]      # an FPGA's configuration bus is a real bus
     if re.search(r'MII|(?:^|_)TX_?EN$', own, re.I):
         words = [w for w in words if w != 'EN']
     bare = [re.sub(r'\d+$', '', w) for w in words]
-    return any(w in _STATIC_WORDS or b in _STATIC_WORDS or b.endswith('LED') or b.startswith('LED') for w, b in zip(words, bare))
+    return any(w in _STATIC_WORDS or b in _STATIC_WORDS or b.endswith('LED') and not b.endswith('OLED') or b.startswith('LED') for w, b in zip(words, bare))
 
 
 def _is_clock_net(name: str) -> bool:

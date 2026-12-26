@@ -25,7 +25,7 @@ def edge(part):
 
 class Edge(unittest.TestCase):
     def test_connectors_marks_and_logos(self):
-        for part in (fp("J1", 49, "mylib:XT30"), fp("P4", 47.8), fp("USB1", 49), fp("FD1", 47.2), fp("G***", 47.2, pads=()), fp("H1", 47.6), fp("X9", 49, "Connector_USB:USB_C"), fp("SW1", 49), fp("JP1", 47.8), fp("RV1", 49), fp("USB_C1", 49), fp("J3", 50)):
+        for part in (fp("J1", 49, "mylib:XT30"), fp("P4", 47.8), fp("USB1", 49), fp("FD1", 47.2), fp("G***", 47.2, pads=()), fp("H1", 47.6), fp("X9", 49, "Connector_USB:USB_C"), fp("SW1", 49), fp("JP1", 47.8), fp("RV1", 49), fp("SW_RESET1", 49), fp("ENC1", 49), fp("USB_C1", 49), fp("J3", 50)):
             with self.subTest(part["reference"]):
                 self.assertEqual(edge(part), [("PM-002", "info")])
 

@@ -46,7 +46,7 @@ All 12 valid planted mistakes are now errors or warnings; before, 2 were.
 
 - 35 board copies (18 boards, 17 with a planted mistake) before and after each fix.
 - RT-001 against KiCad's DRC: no difference on 14 finished boards and on 12 copies with cut tracks (75 broken nets).
-- A new Sonnet tester per fix or pair of related fixes, about 600 small circuits and 690 net names before the final recheck. What they found was fixed and tested, except the list below.
+- A new Sonnet tester per fix or pair of related fixes, about 600 small circuits and 690 net names, then one recheck of about 430 cases. Most of what they found was fixed and tested; the main exceptions are below.
 
 ## Known and left as it is
 
@@ -55,6 +55,7 @@ All 12 valid planted mistakes are now errors or warnings; before, 2 were.
 - Supply capacitors are counted per supply, not per pin, on chips with many supply pins.
 - Switching nodes (SW, LX) are not in the fast-net list.
 - A right-angle LED or a relay over the edge is still an error.
+- Missing capacitors on a MAX3232's VS+ and VS-, a trimmer that cannot reach the named voltage, and TPS62133 (fixed 5 V) are not reported.
 - MCU to a display header without pull-ups is not reported.
 
 ## Upstream tests changed on purpose

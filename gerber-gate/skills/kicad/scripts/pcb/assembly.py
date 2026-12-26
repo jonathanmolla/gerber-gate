@@ -97,10 +97,10 @@ def _ic_signal_nets(ic: dict, power_rails: set[str] | None,
 _RETURN_PIN_NAME = re.compile(r"(?:[ADP]?GND|VSS|VEE|V-|EP|PAD|EXP)", re.I)
 
 
-_LED_WITH_CHIP = re.compile(r"WS28\d\d|SK68\d\d|SK98\d\d|APA10\d", re.I)
+_LED_WITH_CHIP = re.compile(r"WS28\d\d|SK68\d\d|SK98\d\d|APA10\d|NeoPixel", re.I)
 # Parts drawn as chips that no supply feeds: opto-couplers, Darlington arrays, shunt references,
 # transistor pairs, ESD arrays, passive networks
-_NO_SUPPLY_PIN = re.compile(r"PC[389]\d\d|LTV-?\d|EL[38]\d\d|TLP\d{3}|CNY17|MOC30\d\d|4N[23]\d|6N13[4-9]$|TCMT|ULN2\d{3}|ULQ2\d{3}|TLV?43\d|LM43\d|LM4040|LM4041|LM385|"
+_NO_SUPPLY_PIN = re.compile(r"PC[389]\d\d|FOD8\d\d|SFH6\d\d|VO6\d\d|H11[A-Z]\d|AQ[YVW]\d|CPC1\d{3}|G3MB|LTV-?\d|EL[38]\d\d|TLP\d{3}|CNY17|MOC30\d\d|4N[23]\d|6N13[4-9]$|TCMT|ULN2\d{3}|ULQ2\d{3}|TLV?43\d|LM43\d|LM4040|LM4041|LM385|"
                             r"AO[4678]\d{3}|BC8[45]\dBS|2N7002DW|USBLC6|PRTR5V|SP05\d\d|SRV05|RCLAMP|IP4220|TPD\dE|PESD|BAV99|BAT54", re.I)
 
 
@@ -238,8 +238,8 @@ def analyze_decoupling_placement(footprints: list[dict], power_rails: set[str] |
 
 _SUPPLY_PIN = re.compile(r"[ADP]?V(?:DD|CC|IO|BAT|IN|LOGIC)\w*|[ADP]V(?:DD|CC)\w*", re.I)
 # Names of a supply that only a label states; counted when the symbol calls the pin a supply
-_SUPPLY_LABEL = re.compile(r"[+]?V?(?:BAT|SERVO|LED|DRIVE|MOTOR|MOT|SYS|RAW|S|M)\w*[+]?|[HL]V", re.I)
-_LINEAR_REGULATOR = re.compile(r"\w{0,3}1117|\w{0,2}78[LM]?\d\d|\w{0,2}79[LM]?\d\d|MCP170\d|HT7[35]\d\d|AP21[12]\d|AP73\d\d|XC62\d\d|ME6211|RT90\d\d|TLV7\d\d|TPS7\d|MIC5\d\d\d|"
+_SUPPLY_LABEL = re.compile(r"[+]?V?(?:LIPO|BAT|SERVO|LED|DRIVE|MOTOR|MOT|SYS|RAW|S|M)\w*[+]?|[HL]V", re.I)
+_LINEAR_REGULATOR = re.compile(r"\w{0,3}1117|\w{0,2}78[LM]?\d\d|\w{0,2}79[LM]?\d\d|MCP170\d|HT7[358]\d\d|AP21[12]\d|AP73\d\d|XC62\d\d|ME62\d\d|LM29[34]\d|MIC29\d{3}|RT90\d\d|TLV7\d\d|TPS7\d|MIC5\d\d\d|"
                                r"LP59\d\d|LP298\d|NCP5\d\d|SPX3819|LDL\d|LD39|LDK|ADP1\d\d|LT176\d|LT30\d\d", re.I)
 
 
@@ -346,7 +346,7 @@ _EDGE_MOUNT_VALUE_KEYWORDS = (
 )
 
 
-_EDGE_REFERENCE = re.compile(r"^(J|JP|P|CN|CON|CONN|USB|RJ|BUS|TB|S|SW|BTN|RV|ANT|AE|H|MH|MK|FID|FD|TP|LOGO)[_-]?\d*[A-Z]?$|^(J|USB|CN|CON|CONN)_\w+$|^(G|REF|LOGO)\*+$", re.I)
+_EDGE_REFERENCE = re.compile(r"^(J|JP|P|CN|CON|CONN|USB|RJ|BUS|TB|S|SW|BTN|RV|ANT|AE|H|MH|MK|FID|FD|TP|LOGO)[_-]?\d*[A-Z]?$|^(J|USB|CN|CON|CONN|SW|BTN)_\w+$|^(POT|ENC)\d+$|^(G|REF|LOGO)\*+$", re.I)
 _EDGE_LIBRARY = re.compile(r"connector|conn_|fiducial|logo|symbol:|testpoint|test_point|button_switch|antenna|mountinghole", re.I)
 
 

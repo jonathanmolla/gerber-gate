@@ -7,12 +7,12 @@ from emc_rules import _is_clock_net, _is_high_speed_net, _split_crossing_finding
 FAST = ["/MCU/USB.D+", "USB_DP", "SPI1_SCK", "/x/QSPI.MOSI_IO0", "Net-(U10-XTAL1_IN)", "Net-(Y1-OSC_IN)", "/Ethernet/RMII.TXD0", "HDMI_D0_P", "LPDDR4_DQ0",
         "/CLKIN/EXTAL", "ETH_TX_P", "RF_OUT", "CLK10MHz", "MCLK2", "SDRAM_D3", "PCLK",
         "D+", "/USB/D_P", "CH340_D-", "OTG_FS_DP", "UD+", "Net-(J1-D+-PadA6)", "GPIO19/USB_D-", "USB_GPIO19_DN", "USB3_TX_P", "TXP", "TD_N", "MDI0_P", "MDIP0", "TPOUT+", "RMII_TX_EN", "CFG_SCK",
-        "CONFIG_CLK", "SD_CMD", "SD_D0", "FLASH_IO0", "SIO3", "RFOUT", "LNA_IN", "25MHZ", "25M_OUT", "Net-(Y1-Pad1)", "DCMI_D0", "CSI_D0_P", "/LED/SCK", "/MCU/JTAG.TCK"]
+        "CONFIG_CLK", "SD_CMD", "SD_D0", "FLASH_IO0", "SIO3", "RFOUT", "LNA_IN", "25MHZ", "25M_OUT", "Net-(Y1-Pad1)", "DCMI_D0", "CSI_D0_P", "/LED/SCK", "/MCU/JTAG.TCK", "OLED_SCK", "OLED_MOSI", "AMOLED_CLK", "ENC_MOSI"]
 SLOW = ["/ADDR_0", "ADDRESS", "USB_BOOT", "USB.ID", "USB_GPIO_INT", "USB_GPIO_OUT1", "ETH_LED1", "Net-(USB1-CC1)", "/USB/RESET", "/Clocks/LED1", "PULSE_IN", "FALSE_A", "METHOD",
         "~{QSPI_CS0}", "CLK_EN", "ETH_RST_N", "Net-(J1-SHIELD)", "S1", "SERVO_1", "USB_VBUS", "FLASH_PWR", "PERFORM", "SPINDLE",
         "HDMI_SCL", "HDMI_CEC_A", "HDMI_HPD", "USB_RTS", "UART_USB_TXD", "USB_UART_RX", "USBTX", "USB{slash}TXD", "USB_REXT", "USB_PRTPWR1", "USB_RXLED", "ETH_RSET", "ETH_LEDACT", "ETH_3V3",
         "Net-(U5-ETH_1V8)", "HDMI_+5V", "DDR_VREF", "CLK_3V3", "USB5V", "USBVCC", "VUSB", "USB_V+", "ETH_CHASSIS", "ENC_CLK", "PS2_CLK", "I2C_SCK", "SMBCLK", "CLOCKWISE", "PCIE_~{PERST}",
-        "SDIO_CD", "LVDS_BL_PWM", "SPI_DC", "SDA_X", "TX", "RXD", "MODE_D", "GPIO12", "LED_D1"]
+        "SDIO_CD", "LVDS_BL_PWM", "SPI_DC", "SDA_X", "TX", "RXD", "MODE_D", "GPIO12", "LED_D1", "HX_SCK", "TM_CLK", "DS1302_CLK", "USB_D_PULLUP", "RGBLED_CLK"]
 
 
 def gaps(name, coverage, **more):

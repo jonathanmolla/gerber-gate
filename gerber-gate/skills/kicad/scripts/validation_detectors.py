@@ -1580,7 +1580,8 @@ def validate_i2c_bus(ctx: AnalysisContext) -> list[dict]:
         sda_net = get_pin_net(ctx, ref, _I2C_SDA_NAMES)
         scl_net = get_pin_net(ctx, ref, _I2C_SCL_NAMES)
         select = get_pin_net(ctx, ref, ('CS', 'CSB', '~{CS}', '~{CSB}', 'NCS', 'CS_N'))
-        if not sda_net and not scl_net and select and ctx.is_power_net(select):
+        if not sda_net and not scl_net and select and (ctx.is_power_net(select) or _next_to_rail(ctx, select)
+                                                   and not _who_else(ctx, [select], ref).get('ic')):
             # a sensor named for its SPI use (BME280 SDI and SCK), set to I2C by CSB on the supply
             sda_net, scl_net = get_pin_net(ctx, ref, ('SDI',)), get_pin_net(ctx, ref, ('SCK', 'SCLK'))
         elif select and not ctx.is_power_net(select) and len((ctx.nets.get(select) or {}).get('pins', [])) > 1:
@@ -1599,7 +1600,9 @@ def validate_i2c_bus(ctx: AnalysisContext) -> list[dict]:
         scl_pullups = _find_pullups_on_net_with_bridged(ctx, scl, resistor_nets, net_to_resistors)
         # pull-ups to a supply that a processor switches: both lines have a resistor to the same net
         switched = {n for r in net_to_resistors.get(sda, []) for n in resistor_nets[r]} & {n for r in net_to_resistors.get(scl, []) for n in resistor_nets[r]}
-        shared_pull = any(n and not ctx.is_ground(n) for n in switched - {sda, scl})
+        shared_pull = any(n and not ctx.is_ground(n) and any(
+            (ctx.comp_lookup.get(p['component']) or {}).get('type') not in (None, 'resistor', 'capacitor', 'test_point')
+            for p in ctx.nets[n]['pins']) for n in switched - {sda, scl})      # something has to feed that net
         for line, net, found in (('SDA', sda, sda_pullups), ('SCL', scl, scl_pullups)):
             others = _who_else(ctx, line_nets(ctx, net), '')
             if found or 'array' in others or shared_pull or _on_line(ctx, line_nets(ctx, net), _PULLED_UP_INSIDE):

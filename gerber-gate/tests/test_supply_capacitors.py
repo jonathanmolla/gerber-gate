@@ -99,9 +99,9 @@ class SupplyCapacitors(unittest.TestCase):
 
     def test_parts_that_need_none(self):
         pins = [("VCC", 0, "passive", ""), ("GND", 1, "passive", "")]
-        for value in ("PC817", "ULN2003A", "TL431", "AO4800", "USBLC6-2SC6"):
+        for value in ("PC817", "ULN2003A", "TL431", "AO4800", "FOD817C", "AQY212", "G3MB-202P", "USBLC6-2SC6"):
             self.assertEqual(self.missing(fp("U1", 0, pins, value)), [], value)
-        for ref, value in (("D1", "WS2812B"), ("MCU1", "STM32"), ("U$1", "LM358"), ("U1", "NE555 test board")):
+        for ref, value in (("D1", "WS2812B"), ("D2", "NeoPixel"), ("MCU1", "STM32"), ("U$1", "LM358"), ("U1", "NE555 test board")):
             self.assertEqual(self.missing(fp(ref, 0, pins, value)), [[ref]], ref)
         self.assertEqual(self.missing(fp("D1", 0, pins, "1N4148")), [])
 

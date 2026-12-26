@@ -47,6 +47,7 @@ class PullUps(unittest.TestCase):
             return chip("U1", "BME280", VDD="+3V3:power_in", SDI="A", SCK="B", CSB=csb)
         self.assertEqual([(r, s) for r, s, _ in found(bme("+3V3"), chip("U2", MCU, PB7="A", PB6="B"))], [("PR-001", "error")] * 2)
         self.assertEqual(found(bme("+3V3"), chip("U2", MCU, PB7="A", PB6="B"), R("R1", "4.7k", "+3V3", "A"), R("R2", "4.7k", "+3V3", "B")), [])
+        self.assertEqual(len(found(bme("CSB"), chip("U2", MCU, PB7="A", PB6="B"), R("R5", "10k", "+3V3", "CSB"))), 2)
         self.assertEqual(found(bme("CS"), chip("U2", MCU, PB7="A", PB6="B", PB5="CS")), [])
         u = chip("U1", "LSM6DSO", VDD="+3V3:power_in", SDA="MOSI", SCL="SCK", CS="CS")
         self.assertEqual(found(u, chip("U2", MCU, PB7="MOSI", PB6="SCK", PB5="CS")), [])
@@ -55,6 +56,7 @@ class PullUps(unittest.TestCase):
         shifter = chip("U3", "TXS0108E", VCCA="+3V3:power_in", A1="SDA", A2="SCL")
         self.assertEqual(found(sensor(), shifter), [])
         self.assertEqual(found(sensor(), R("R1", "4.7k", "SENS", "SDA"), R("R2", "4.7k", "SENS", "SCL"), chip("U2", MCU, PA1="SENS")), [])
+        self.assertEqual(len(found(sensor(), R("R1", "4.7k", "SENS", "SDA"), R("R2", "4.7k", "SENS", "SCL"))), 2)       # a mistyped supply name
 
     def test_outputs_that_only_pull_down(self):
         for value, pin, net in (("DS3231M", "~{INT}/SQW", "X"), ("PCF8574", "~{INT}", "X"), ("DS18B20", "DQ", "X"), ("LM393", "OUT1", "X:open_collector")):

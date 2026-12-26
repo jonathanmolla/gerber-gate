@@ -566,7 +566,7 @@ def _output_volts(net):
 
 
 # Fixed regulators whose number holds the voltage in tenths: MCP1700-3302E, XC6206P332, ME6206A33, HT7333.
-_CODED_VOLTS = re.compile(r"(?:MCP1[78]\d\d[A-Z]?-|XC62\d\d[PA]|ME62\d\dA|HT7[35](?=\d\d))(\d\d)", re.I)
+_CODED_VOLTS = re.compile(r"(?:MCP1[78]\d\d[A-Z]?-|XC62\d\d[PA]|ME62\d\d[AC]|HT7[358](?=\d\d))(\d\d)", re.I)
 _SPACED_VOLTS = re.compile(r"1117\w*\s+(\d\.\d)V?\b", re.I)
 
 
