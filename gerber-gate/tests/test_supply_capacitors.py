@@ -64,6 +64,47 @@ class SupplyCapacitors(unittest.TestCase):
         parts.append(cap("C2", 4, "+1V8"))
         self.assertEqual(find_bare_supplies(parts, analyze_decoupling_placement(parts, {"+3V3", "+1V8"}), {"+3V3", "+1V8"}), [])
 
+    def bare(self, rails, *parts):
+        rails = set(rails) | {"GND"}
+        return [f["nets"][0] for f in find_bare_supplies(list(parts), analyze_decoupling_placement(list(parts), rails), rails)]
+
+    def test_supply_behind_a_bead(self):
+        u = fp("U1", 0, [("+3V3", 0, "power_in", "VDD"), ("Net-(U1-VDDA)", 1, "power_in", "VDDA"), ("GND", 2, "power_in", "GND")], "STM32")
+        bead = fp("FB1", 5, [("+3V3", 0, "passive", ""), ("Net-(U1-VDDA)", 1, "passive", "")])
+        self.assertEqual(self.bare(["+3V3"], u, bead, cap("C1", 3, "+3V3")), ["Net-(U1-VDDA)"])
+        self.assertEqual(self.bare(["+3V3"], u, bead, cap("C1", 3, "+3V3"), cap("C2", 3, "Net-(U1-VDDA)")), [])
+        self.assertEqual(self.bare(["+3V3"], u, cap("C1", 3, "+3V3")), [])          # the chip makes it itself
+
+    def test_linear_regulator_output(self):
+        def u(value):
+            return fp("U1", 0, [("+5V", 0, "power_in", "VI"), ("+3V3", 1, "power_out", "VO"), ("GND", 2, "power_in", "GND")], value)
+        self.assertEqual(self.bare(["+5V", "+3V3"], u("AMS1117-3.3"), cap("C1", 3, "+5V")), ["+3V3"])
+        self.assertEqual(self.bare(["+5V", "+3V3"], u("AMS1117-3.3"), cap("C1", 3, "+5V"), cap("C2", 3, "+3V3")), [])
+        self.assertEqual(self.bare(["+5V", "+3V3"], u("Pico"), cap("C1", 3, "+5V")), [])
+
+    def test_untyped_and_labelled_supplies(self):
+        u = fp("U1", 0, [("+3V3", 0, "passive", "VDD"), ("+1V8", 1, "passive", "VDDIO"), ("+5V", 1, "passive", "OUT"), ("GND", 2, "passive", "GND")])
+        self.assertEqual(self.bare(["+3V3", "+1V8", "+5V"], u, cap("C1", 3, "+3V3")), ["+1V8"])
+        u = fp("U1", 0, [("+3V3", 0, "power_in", "VDD"), ("VSERVO", 1, "power_in", "VM"), ("REF_X", 1, "power_in", "REF"), ("GND", 2, "power_in", "GND")])
+        self.assertEqual(self.bare(["+3V3"], u, cap("C1", 3, "+3V3")), ["VSERVO"])
+
+    def test_references_and_unfitted(self):
+        self.assertEqual(counted(driver(), {**cap("C1", 3, "VCC"), "dnp": True}), {})
+        for ref in ("CIN", "CB1"):
+            self.assertEqual(counted(driver(), cap(ref, 3, "VCC", library="mylib:0402")), {"U1": [ref]})
+        self.assertEqual(counted(driver(), cap("CON1", 3, "VCC"), cap("CR1", 3, "VCC")), {})
+
+    def missing(self, *parts):
+        return [f["components"] for f in check_missing_decoupling({"footprints": list(parts), "decoupling_placement": []})]
+
+    def test_parts_that_need_none(self):
+        pins = [("VCC", 0, "passive", ""), ("GND", 1, "passive", "")]
+        for value in ("PC817", "ULN2003A", "TL431", "AO4800", "USBLC6-2SC6"):
+            self.assertEqual(self.missing(fp("U1", 0, pins, value)), [], value)
+        for ref, value in (("D1", "WS2812B"), ("MCU1", "STM32"), ("U$1", "LM358"), ("U1", "NE555 test board")):
+            self.assertEqual(self.missing(fp(ref, 0, pins, value)), [[ref]], ref)
+        self.assertEqual(self.missing(fp("D1", 0, pins, "1N4148")), [])
+
     def test_chip_without_supply_pins(self):
         u = fp("U1", 0, [("A", 0, "input", "A"), ("B", 1, "output", "Y")], "X")
         nets = {"A": {"pins": [{"component": "U1", "pin_type": "input"}]}, "B": {"pins": [{"component": "U1", "pin_type": "output"}]}}

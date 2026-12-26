@@ -2,12 +2,17 @@
 import unittest
 
 import circuit  # noqa: F401  (sets the import path)
-from emc_rules import _is_clock_net, _is_high_speed_net, check_layer_transition_stitching, check_return_path_coverage
+from emc_rules import _is_clock_net, _is_high_speed_net, _split_crossing_findings, check_layer_transition_stitching, check_return_path_coverage
 
 FAST = ["/MCU/USB.D+", "USB_DP", "SPI1_SCK", "/x/QSPI.MOSI_IO0", "Net-(U10-XTAL1_IN)", "Net-(Y1-OSC_IN)", "/Ethernet/RMII.TXD0", "HDMI_D0_P", "LPDDR4_DQ0",
-        "/CLKIN/EXTAL", "ETH_TX_P", "RF_OUT", "CLK10MHz", "MCLK2", "SDRAM_D3", "PCLK"]
+        "/CLKIN/EXTAL", "ETH_TX_P", "RF_OUT", "CLK10MHz", "MCLK2", "SDRAM_D3", "PCLK",
+        "D+", "/USB/D_P", "CH340_D-", "OTG_FS_DP", "UD+", "Net-(J1-D+-PadA6)", "GPIO19/USB_D-", "USB_GPIO19_DN", "USB3_TX_P", "TXP", "TD_N", "MDI0_P", "MDIP0", "TPOUT+", "RMII_TX_EN", "CFG_SCK",
+        "CONFIG_CLK", "SD_CMD", "SD_D0", "FLASH_IO0", "SIO3", "RFOUT", "LNA_IN", "25MHZ", "25M_OUT", "Net-(Y1-Pad1)", "DCMI_D0", "CSI_D0_P", "/LED/SCK", "/MCU/JTAG.TCK"]
 SLOW = ["/ADDR_0", "ADDRESS", "USB_BOOT", "USB.ID", "USB_GPIO_INT", "USB_GPIO_OUT1", "ETH_LED1", "Net-(USB1-CC1)", "/USB/RESET", "/Clocks/LED1", "PULSE_IN", "FALSE_A", "METHOD",
-        "~{QSPI_CS0}", "CLK_EN", "ETH_RST_N", "Net-(J1-SHIELD)", "S1", "SERVO_1", "USB_VBUS", "FLASH_PWR", "PERFORM", "SPINDLE"]
+        "~{QSPI_CS0}", "CLK_EN", "ETH_RST_N", "Net-(J1-SHIELD)", "S1", "SERVO_1", "USB_VBUS", "FLASH_PWR", "PERFORM", "SPINDLE",
+        "HDMI_SCL", "HDMI_CEC_A", "HDMI_HPD", "USB_RTS", "UART_USB_TXD", "USB_UART_RX", "USBTX", "USB{slash}TXD", "USB_REXT", "USB_PRTPWR1", "USB_RXLED", "ETH_RSET", "ETH_LEDACT", "ETH_3V3",
+        "Net-(U5-ETH_1V8)", "HDMI_+5V", "DDR_VREF", "CLK_3V3", "USB5V", "USBVCC", "VUSB", "USB_V+", "ETH_CHASSIS", "ENC_CLK", "PS2_CLK", "I2C_SCK", "SMBCLK", "CLOCKWISE", "PCIE_~{PERST}",
+        "SDIO_CD", "LVDS_BL_PWM", "SPI_DC", "SDA_X", "TX", "RXD", "MODE_D", "GPIO12", "LED_D1"]
 
 
 def gaps(name, coverage, **more):
@@ -39,6 +44,17 @@ class FastNets(unittest.TestCase):
         part = [{"reference": "U1", "pad_nets": {"1": {"net": "DATA_A", "pin": "D+"}, "2": {"net": "X7", "pin": "PA5/SPI1_SCK"}}}]
         self.assertEqual([f["severity"] for f in gaps("DATA_A", 40, footprints=part)], ["error"])
         self.assertEqual([f["severity"] for f in gaps("X7", 40, footprints=part)], ["info"])
+
+    def test_pin_names_with_a_pad_suffix(self):
+        for pin, net, sure in (("D+_A6", "N1", "error"), ("XIN", "N1", "error"), ("TD+", "N1", "error"), ("SCK", "SDA", "info"), ("PA5", "N1", "info")):
+            part = [{"reference": "J1", "pad_nets": {"1": {"net": net, "pin": pin}}}]
+            self.assertEqual([f["severity"] for f in gaps(net, 40, footprints=part)], [sure], pin)
+
+    def test_split_crossing_of_a_net_known_by_its_pin(self):
+        change = {"net": "N1", "net_a": "+3V3", "net_b": "+5V", "reference_layer": "In1.Cu", "x": 1, "y": 1, "sample_points": []}
+        for pin, n in (("D+", 1), ("PA5", 0)):
+            pcb = {"reference_plane_changes": [change], "footprints": [{"reference": "J1", "pad_nets": {"1": {"net": "N1", "pin": pin}}}]}
+            self.assertEqual(len(_split_crossing_findings(pcb, set())), n, pin)
 
     def test_layer_changes_make_one_finding_each_kind(self):
         got = vias("SPI_SCK", "USB_DP", "LED1", "S2")

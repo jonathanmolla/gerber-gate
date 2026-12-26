@@ -97,17 +97,35 @@ def _ic_signal_nets(ic: dict, power_rails: set[str] | None,
 _RETURN_PIN_NAME = re.compile(r"(?:[ADP]?GND|VSS|VEE|V-|EP|PAD|EXP)", re.I)
 
 
+_LED_WITH_CHIP = re.compile(r"WS28\d\d|SK68\d\d|SK98\d\d|APA10\d", re.I)
+# Parts drawn as chips that no supply feeds: opto-couplers, Darlington arrays, shunt references,
+# transistor pairs, ESD arrays, passive networks
+_NO_SUPPLY_PIN = re.compile(r"PC[389]\d\d|LTV-?\d|EL[38]\d\d|TLP\d{3}|CNY17|MOC30\d\d|4N[23]\d|6N13[4-9]$|TCMT|ULN2\d{3}|ULQ2\d{3}|TLV?43\d|LM43\d|LM4040|LM4041|LM385|"
+                            r"AO[4678]\d{3}|BC8[45]\dBS|2N7002DW|USBLC6|PRTR5V|SP05\d\d|SRV05|RCLAMP|IP4220|TPD\dE|PESD|BAV99|BAT54", re.I)
+
+
 def is_ic_reference(fp: dict) -> bool:
-    """U7, IC3, and names with letters or separators in them: U_A_1, IC_PWR."""
-    return bool(re.match(r"^(U|IC)(\d|[_-]\w)", fp.get("reference", "")))
+    """U7, IC3, names with letters or separators in them (U_A_1, IC_PWR, MCU1, Eagle's U$1), and LEDs with a chip inside."""
+    return bool(re.match(r"^(U|IC)(\d|[_-]\w)|^U\$\d|^MCU\d*$", fp.get("reference", ""))
+                or re.match(r"^(D|LED)\d", fp.get("reference", "")) and _LED_WITH_CHIP.search(str(fp.get("value") or "")))
+
+
+def has_no_supply_pin(fp: dict) -> bool:
+    return bool(_NO_SUPPLY_PIN.match(str(fp.get("value") or "")))
 
 
 def is_capacitor_footprint(fp: dict) -> bool:
-    """C7 and C_A_5, or a two-pad part on a capacitor footprint whatever it is called."""
-    if re.match(r"^C(\d|[_-]\w)", fp.get("reference", "")):
+    """C7 and C_A_5, or a two-pad part on a capacitor footprint or with a capacitor's name (CIN, CB1)."""
+    if fp.get("dnp"):
+        return False
+    ref = fp.get("reference", "")
+    if re.match(r"^C(\d|[_-]\w)", ref):
         return True
     lib, _, name = (fp.get("library") or fp.get("footprint") or "").rpartition(":")
-    return len(fp.get("pads", [])) == 2 and (lib.startswith("Capacitor") or bool(re.match(r"^CP?_\d", name)))
+    if name.startswith("C_Array"):
+        return True
+    return len(fp.get("pads", [])) == 2 and (lib.startswith("Capacitor") or bool(re.match(r"^CP?_?\d", name))
+                                             or bool(re.match(r"^C(IN|OUT|VCC|VDD|BYP|BULK|DEC|B)\w{0,3}$", ref, re.I)))
 
 
 def _bypasses(cap: dict, shared: set, cap_nets: set, returns: set, power_rails: set[str] | None) -> bool:
@@ -218,31 +236,68 @@ def analyze_decoupling_placement(footprints: list[dict], power_rails: set[str] |
     return results
 
 
+_SUPPLY_PIN = re.compile(r"[ADP]?V(?:DD|CC|IO|BAT|IN|LOGIC)\w*|[ADP]V(?:DD|CC)\w*", re.I)
+# Names of a supply that only a label states; counted when the symbol calls the pin a supply
+_SUPPLY_LABEL = re.compile(r"[+]?V?(?:BAT|SERVO|LED|DRIVE|MOTOR|MOT|SYS|RAW|S|M)\w*[+]?|[HL]V", re.I)
+_LINEAR_REGULATOR = re.compile(r"\w{0,3}1117|\w{0,2}78[LM]?\d\d|\w{0,2}79[LM]?\d\d|MCP170\d|HT7[35]\d\d|AP21[12]\d|AP73\d\d|XC62\d\d|ME6211|RT90\d\d|TLV7\d\d|TPS7\d|MIC5\d\d\d|"
+                               r"LP59\d\d|LP298\d|NCP5\d\d|SPX3819|LDL\d|LD39|LDK|ADP1\d\d|LT176\d|LT30\d\d", re.I)
+
+
 def find_bare_supplies(footprints: list[dict], decoupling: list[dict], power_rails: set[str] | None = None) -> list[dict]:
-    """DC-010: a supply pin with no capacitor to ground within 10 mm, on an IC whose other supplies have one.
-    An IC with none at all is DC-002 in the EMC check."""
+    """DC-010: a supply pin with no capacitor to ground within 10 mm, on an IC whose other supplies have one, and a
+    linear regulator's output without one. An IC with none at all is DC-002 in the EMC check."""
     covered = {e["ic"]: {n for c in e["nearby_caps"] for n in c["shared_nets"]} for e in decoupling if e.get("category") != "esd_bypass"}
+    on: dict[str, list[dict]] = {}
+    for fp in footprints:
+        for net in {p.get("net_name") for p in fp.get("pads", []) if p.get("net_name")}:
+            on.setdefault(net, []).append(fp)
+
+    def behind_a_filter(net):
+        """Net-(U1-VDDA) is a supply when a bead, coil or resistor joins it to one."""
+        for fp in on[net]:
+            nets = {p.get("net_name") for p in fp.get("pads", [])}
+            if len(nets) == 2 and re.match(r"^(FB|L|R)\d", fp.get("reference", "")):
+                other = next(iter(nets - {net}), None)
+                if other and not is_ground_name(other) and not other.startswith("Net-(") and is_power_net_name(other, power_rails):
+                    return True
+        return False
+
     out = []
     for ic in footprints:
         ref = ic.get("reference", "")
         if ref not in covered:
             continue
+        linear = bool(_LINEAR_REGULATOR.match(str(ic.get("value") or "")))
         pins: dict[str, list[str]] = {}
+        outputs = set()
         for pad in ic.get("pads", []):
-            net = pad.get("net_name")
-            if (net and str(pad.get("pintype", "")).split("+")[0] == "power_in" and not is_ground_name(net)
-                    and not net.startswith("Net-(") and is_power_net_name(net, power_rails)):
-                pins.setdefault(net, []).append(str(pad.get("pinfunction") or pad.get("number")))
+            net, kind, name = pad.get("net_name"), str(pad.get("pintype", "")).split("+")[0], str(pad.get("pinfunction") or "")
+            if not net or is_ground_name(net):
+                continue
+            named = bool(_SUPPLY_PIN.fullmatch(name))
+            if net.startswith("Net-("):
+                supply = kind in ("power_in", "passive", "") and named and behind_a_filter(net)
+            elif is_power_net_name(net, power_rails):
+                supply = kind == "power_in" or named and kind in ("passive", "unspecified", "") or linear and kind == "power_out"
+            else:
+                supply = kind == "power_in" and bool(_SUPPLY_LABEL.fullmatch(net.rsplit("/", 1)[-1]))
+            if supply:
+                pins.setdefault(net, []).append(name or str(pad.get("number")))
+                if kind == "power_out":
+                    outputs.add(net)
         for net in sorted(set(pins) - covered[ref]):
             names = sorted(set(pins[net]))
+            what = "output" if net in outputs else "pin"
             out.append(make_finding(
                 detector="find_bare_supplies", rule_id="DC-010", category="decoupling",
-                summary=f"No capacitor to ground within 10 mm of the {net} pin{'s' * (len(names) > 1)} of {ref} ({', '.join(names[:4])})",
+                summary=f"No capacitor to ground within 10 mm of the {net} {what}{'s' * (len(names) > 1)} of {ref} ({', '.join(names[:4])})",
                 description=f"{ref} ({ic.get('value', '')}) has capacitors at its other supplies, but none between {net} and ground within 10 mm "
                             f"of {', '.join(names)}.",
                 severity="warning", confidence="heuristic", evidence_source="geometry", components=[ref], nets=[net],
-                recommendation=f"Look up what the datasheet of {ref} asks for at {', '.join(names[:4])}, usually 100 nF next to the pin.",
-                report_section="Supply capacitors", impact="Noise or resets when the chip switches", source="pcb"))
+                recommendation=f"Look up what the datasheet of {ref} asks for at {', '.join(names[:4])}" + (
+                    ". Many linear regulators oscillate without their output capacitor." if net in outputs else ", usually 100 nF next to the pin."),
+                report_section="Supply capacitors",
+                impact="The supply may oscillate" if net in outputs else "Noise or resets when the chip switches", source="pcb"))
     return out
 
 
@@ -289,6 +344,25 @@ _EDGE_MOUNT_LIBRARY_KEYWORDS = (
 _EDGE_MOUNT_VALUE_KEYWORDS = (
     'EDGE', 'VERTICAL',                   # value-string hints
 )
+
+
+_EDGE_REFERENCE = re.compile(r"^(J|P|CN|CON|CONN|USB|RJ|BUS|TB|SW|BTN|ANT|AE|H|MH|MK|FID|FD|TP|LOGO)[_-]?\d*[A-Z]?$|^(G|REF|LOGO)\*+$", re.I)
+_EDGE_LIBRARY = re.compile(r"connector|conn_|fiducial|logo|symbol:|testpoint|test_point|button_switch|antenna|mountinghole", re.I)
+
+
+def _belongs_at_edge(fp: dict) -> bool:
+    """A connector, switch, antenna, mounting hole, fiducial or logo: near or over the edge is normal for it."""
+    lib = fp.get("library") or fp.get("footprint") or ""
+    return (bool(_EDGE_REFERENCE.match(fp.get("reference") or "") or _EDGE_LIBRARY.search(lib))
+            or not fp.get("pads") and not re.match(r"^[A-Z]{1,2}\d", fp.get("reference") or ""))
+
+
+def _pads_off_board(fp: dict, loops: list) -> list[str]:
+    """Numbers of the pads whose centre is outside the outline."""
+    if not loops:
+        return []
+    return [str(p.get("number") or "?") for p in fp.get("pads", [])
+            if "abs_x" in p and "abs_y" in p and not point_in_outline(p["abs_x"], p["abs_y"], loops)]
 
 
 def _is_edge_mount_footprint(fp: dict) -> bool:
@@ -544,6 +618,9 @@ def analyze_placement(footprints: list[dict], outline: dict, *,
                 # to info with a hint.
                 is_rf = _is_rf_module(fp)
                 is_edge_mount = _is_edge_mount_footprint(fp)
+                # a connector may hang over the edge, but its pads may not (SMA and card-edge parts sit on it)
+                stray = [] if is_edge_mount else _pads_off_board(fp, loops)
+                is_edge_mount = is_edge_mount or _belongs_at_edge(fp) and not stray
                 if is_off_board:
                     severity = 'warning'
                     rf_suffix = ''
@@ -553,7 +630,8 @@ def analyze_placement(footprints: list[dict], outline: dict, *,
                                  'verify antenna clearance, not a body collision)')
                 elif is_edge_mount:
                     severity = 'info'
-                    rf_suffix = (' (edge-mount footprint — by-design at board edge)')
+                    rf_suffix = (' (edge-mount footprint — by-design at board edge)'
+                                 if _is_edge_mount_footprint(fp) else ' (normal for this kind of part)')
                 elif clearance < 0.5:
                     severity = 'error'
                     rf_suffix = ''
@@ -584,7 +662,8 @@ def analyze_placement(footprints: list[dict], outline: dict, *,
                     # nonsense there. Applies regardless of the RF/edge-mount
                     # exemption (those only demote severity, not the message).
                     _summary = (f"{fp['reference']} courtyard overhangs board "
-                                f"edge by {abs(clearance)}mm")
+                                f"edge by {abs(clearance)}mm"
+                                + (f", with pad {', '.join(stray[:4])} off the board" if stray else ""))
                     _description = (f"Component {fp['reference']} on {fp['layer']} has "
                                     f"a courtyard extending {abs(clearance)}mm past the "
                                     f"board outline. If not intentional (castellated or "
@@ -610,7 +689,7 @@ def analyze_placement(footprints: list[dict], outline: dict, *,
                     "report_context": {"section": "Placement", "impact": "manufacturability", "standard_ref": ""},
                 })
 
-    edge_close.sort(key=lambda e: e["edge_clearance_mm"])
+    edge_close.sort(key=lambda e: (e["severity"] == "info", e["edge_clearance_mm"]))
 
     # Placement density
     board_area = board_area_mm2
@@ -633,7 +712,7 @@ def analyze_placement(footprints: list[dict], outline: dict, *,
         result["courtyard_overlaps"] = overlaps[:50]
         result["overlap_count"] = len(overlaps)
     if edge_close:
-        result["edge_clearance_warnings"] = edge_close[:20]
+        result["edge_clearance_warnings"] = edge_close
 
     return result
 
@@ -1073,7 +1152,8 @@ def analyze_fiducials(footprints: list[dict]) -> dict:
 
         # Pitch-aware severity: use finest SMD pad dimension as pitch proxy
         min_pad_dim = _finest_smd_pad_dim(footprints, side)
-        severity, pitch_note = _fiducial_severity_from_pitch(min_pad_dim)
+        _, pitch_note = _fiducial_severity_from_pitch(min_pad_dim)
+        severity = "info"           # a missing aid to assembly, not a fault: the assembler can put marks on the panel's edge
 
         if count == 0:
             summary = f"No fiducials on {side} ({smd_count} SMD components){pitch_note}"
@@ -1133,12 +1213,7 @@ def analyze_test_point_coverage(footprints: list[dict], net_names: dict) -> dict
     covered = len(tp_nets & all_signal_nets)
     pct = (covered / total * 100) if total > 0 else 100
 
-    if pct >= 95:
-        severity = "info"
-    elif pct >= 50:
-        severity = "info"
-    else:
-        severity = "warning"
+    severity = "info"               # useful for a first bring-up, not a fault
 
     finding = {
         "total_signal_nets": total,

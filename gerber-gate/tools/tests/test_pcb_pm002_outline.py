@@ -135,7 +135,7 @@ class TestPm002Outline(unittest.TestCase):
         # body in the notch, pads at (18, 27) on the board: an overhang, not off-board; the
         # farthest corner (30, 30) is 10 mm from the notch edges x = 20 and y = 20
         w = _pm002(_read(L_OUTLINE, _fp("J1", 25, 25, 30, 30, pads=[(18, 27)])))["J1"]
-        self.assertEqual((w["severity"], w["edge_clearance_mm"]), ("error", -10.0))
+        self.assertEqual((w["severity"], w["edge_clearance_mm"]), ("info", -10.0))      # Gerber Gate: a connector may overhang
         self.assertIn("overhangs", w["summary"])
 
     def test_edge_mount_part_in_the_notch_keeps_its_exemption(self):

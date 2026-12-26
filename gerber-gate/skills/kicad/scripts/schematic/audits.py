@@ -329,6 +329,14 @@ def audit_datasheet_coverage(components: list[dict],
             candidates.append((_base, _name, "extracted"))
         candidates.append((_base, "docs", "datasheets"))
         candidates.append((_base, "documentation", "datasheets"))
+    # "05-datasheets", "Data Sheets", "datasheets_pdf", also one level down in a documents folder
+    for _base in _bases:
+        for _docs in ((), ("docs",), ("doc",), ("documentation",), ("documents",), ("hardware",)):
+            try:
+                _names = sorted(_os.listdir(_os.path.join(_base, *_docs)))
+            except OSError:
+                continue
+            candidates.extend((_base, *_docs, n) for n in _names if re.match(r"(?i)[\d\W_]*data[ _-]?sheets?(?![a-z])", n))
 
     def _on_disk(base: str, *names: str) -> str:
         # Each folder as its directory entry is spelled: a case-insensitive filesystem
@@ -440,7 +448,7 @@ def audit_datasheet_coverage(components: list[dict],
         findings.append({
             "detector": "audit_datasheet_coverage",
             "rule_id": "DS-001",
-            "severity": "error",
+            "severity": "info",
             "confidence": "deterministic",
             "evidence_source": "bom",
             "category": "verification",
@@ -477,7 +485,7 @@ def audit_datasheet_coverage(components: list[dict],
         findings.append({
             "detector": "audit_datasheet_coverage",
             "rule_id": "DS-002",
-            "severity": "warning",
+            "severity": "info",
             "confidence": "deterministic",
             "evidence_source": "bom",
             "category": "verification",
@@ -551,13 +559,13 @@ def audit_sourcing_fields(components: list[dict]) -> dict:
 
 
 def audit_sourcing_gate(components: list[dict]) -> list[dict]:
-    """Emit rich findings that gate fabrication on BOM completeness.
+    """Say how many BOM lines have a part number. Missing ones are paperwork, not a board fault: always info.
 
     `audit_sourcing_fields()` returns a numeric summary; this surfaces
     the gap as findings so the stage filter and severity rollups see
     it. Rule tiers:
-      SS-001  mpn_percent < 50        severity=error  (pre-fab blocker)
-      SS-002  50 <= mpn_percent < 80  severity=warning
+      SS-001  mpn_percent < 50        severity=info
+      SS-002  50 <= mpn_percent < 80  severity=info
       SS-003  80 <= mpn_percent < 100 severity=info
     mpn_percent == 100 emits nothing.
     """
@@ -593,11 +601,11 @@ def audit_sourcing_gate(components: list[dict]) -> list[dict]:
     if pct >= 100.0:
         return findings
     if pct < 50.0:
-        rid, sev = "SS-001", "error"
-        headline = ("Sourcing blocker: BOM has <50% MPN coverage "
-                    f"({covered}/{total} unique parts). Board is not pre-fab ready.")
+        rid, sev = "SS-001", "info"
+        headline = (f"Few part numbers: {covered}/{total} unique parts have one (<50%). "
+                    "Needed to order parts or assembly, not to make the board.")
     elif pct < 80.0:
-        rid, sev = "SS-002", "warning"
+        rid, sev = "SS-002", "info"
         headline = (f"Sourcing gap: {covered}/{total} unique BOM lines have an MPN "
                     f"({pct:.0f}%). Populate before fab.")
     else:
@@ -615,10 +623,8 @@ def audit_sourcing_gate(components: list[dict]) -> list[dict]:
         "summary": headline,
         "description": (f"Sourcing audit: {covered} of {total} unique BOM "
                         f"lines (grouped by value + footprint) carry a "
-                        f"manufacturer part number ({pct:.1f}%). Pre-fab "
-                        f"readiness requires 100% coverage; production "
-                        f"assembly requires all parts sourceable via one of "
-                        f"the supported distributors."),
+                        f"manufacturer part number ({pct:.1f}%). An assembler "
+                        f"needs one for every part it places."),
         "components": missing[:50],
         "nets": [],
         "pins": [],
@@ -632,8 +638,7 @@ def audit_sourcing_gate(components: list[dict]) -> list[dict]:
             "when the MPN isn't already known)."),
         "report_context": {
             "section": "Sourcing",
-            "impact": ("Pre-fab gate: board cannot be ordered until MPN "
-                       "coverage reaches 100%."),
+            "impact": "Parts cannot be ordered from the file alone.",
             "standard_ref": "",
         },
     })

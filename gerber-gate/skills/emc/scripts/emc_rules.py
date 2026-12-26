@@ -49,6 +49,7 @@ from kicad_core.render import normalize_severity
 from kicad_core.sexp import unescape_string
 from detector_helpers import is_fitted
 from finding_schema import Det, get_findings
+from pcb.assembly import has_no_supply_pin, is_ic_reference
 from pcb.geometry import (_outline_shape_points, outline_edge_distance, outline_loops,
                           point_in_outline)
 
@@ -184,22 +185,42 @@ _AUTO_NET = re.compile(r'^(?:Net|unconnected)-\((?:[^()]*?[A-Za-z_]*\d+[A-Za-z]?
 _STATIC_WORDS = frozenset(
     'ID GPIO BOOT EN ENABLE NEN RST RESET NRST NRESET INT IRQ LED DET DETECT CC CC1 CC2 SBU SBU1 SBU2 PWR POWER VBUS VDD VCC SHIELD SHLD '
     'SEL FAULT FLT PG PGOOD OC OE SENSE DIS DISABLE STAT STATUS WAKE CFG CONFIG ADDR ADR SW BTN BUTTON KEY MODE STRAP PU PD ACT ACTIVE LINK '
-    'SPEED FLAG CHG ALERT READY RDY BUSY OK GOOD ON OFF ONOFF SUSPEND PRESENT INSERT INSERTED CONN CONNECTED TEMP RBIAS BIAS PLUG VSENSE CS NCS CSN SS NSS CE CKE WP HOLD'.split())
-_CLOCK_WORD = re.compile(r'(?:CLK|CLOCK|XTAL|SCK|(?<![A-Z])(?:OSC|HSE|LSE|XIN|XOUT|TCXO))', re.I)
+    'SPEED FLAG CHG ALERT READY RDY BUSY OK GOOD ON OFF ONOFF SUSPEND PRESENT INSERT INSERTED CONN CONNECTED TEMP RBIAS BIAS PLUG VSENSE CS NCS CSN SS NSS CE CKE WP HOLD '
+    # HDMI's and other slow side lines, bias resistors, port power, hand-turned and bit-banged clocks
+    'SCL SDA CEC HPD HOTPLUG RTS DTR CTS DSR UART SERIAL PERST CD PWM DC DRDY REXT RREF RSET ISET EXRES TOCAP CT CHASSIS OVC OVR PRTPWR VREF VTT '
+    'NONREM I2C SMB SMBCLK TOUCH ENC ENCODER ROT ROTARY KBD PS2 HX711 TM1637 RTC'.split())
+_RAIL_NAME = re.compile(r'(?:^|[^A-Z0-9])[+-]?\d+V\d*(?![A-Z0-9])|(?:USB|ETH|HDMI)\d*(?:\d+V\d*|VCC|VDD)|VUSB|V[+-]$', re.I)
+_USB_SERIAL = re.compile(r'(?=.*USB)(?:.*[^A-Z])?(?:USB)?[TR]XD?\d?(?![A-Z0-9+-]|_?[PN+-]$)', re.I)     # UART_USB_TXD, USBTX; not USB3_TX_P
+_CLOCK_WORD = re.compile(r'(?:CLK|(?<![A-Z])J?TCK(?![A-Z])|CLOCK(?!WISE)|XTAL|SCK|(?<![A-Z\d])\d+M(?:HZ)?(?![A-Z\d])|(?<![A-Z])(?:OSC(?!ILLO)|HSE|LSE|XIN|XOUT|TCXO))', re.I)
 _FAST_WORD = re.compile(r'(?:USB|HDMI|TMDS|(?<![A-Z])ETH|MII|PCIE|(?<![A-Z])L?P?DDR|SDRAM|LVDS|MIPI|SATA|(?<![A-Z])[QO]?SPI\d*(?![A-Z])|MOSI|MISO|'
-                        r'(?<![A-Z])SDIO|SDMMC|(?<![A-Z])RF(?![A-Z])|(?<![A-Z])ANT(?:ENNA)?(?![A-Z]))', re.I)
+                        r'(?<![A-Z])SDIO|SDMMC|(?<![A-Z])RF(?:IN|OUT|IO)?(?![A-Z])|(?<![A-Z])LNA_?IN|DCMI|(?<![A-Z])[CD]SI\d?_(?:D|CK)|(?<![A-Z])SD\d?_(?:CMD|D(?:AT|ATA)?\d)|(?<![A-Z])(?:FLASH|PSRAM)_(?:D[IO]?|IO|SIO)\d?$|(?<![A-Z])[SQ]IO\d$|(?<![A-Z])CRS_DV|(?<![A-Z])ANT(?:ENNA)?(?![A-Z]))', re.I)
+
+
+# One line of a pair, as the whole name or its last part: D+, /USB/D_P, CH340_D-, USB_GPIO19_DN, TXP, TD_N, MDI0_P
+_PAIR_NAME = re.compile(r'(?:^|[_/ ])(?:U?D[+-]|D_[PN]|TX[PN]|RX[PN]|(?:TX|RX|TD|RD|TRD|MDI|TP(?:OUT|IN))\d?_[PN]|(?:TD|RD|TPOUT|TPIN)[+-]|MDI\d[PN]|MDI[PN]\d)$|_D[PMN]$', re.I)
+_CRYSTAL_NET = re.compile(r'Net-\(Y\d+-', re.I)       # the only name KiCad gives an unlabelled crystal pin
+_PORT_WORD = re.compile(r'(?:^|(?<=[^A-Z0-9]))(?:GPIO|IO|P[A-K])\d+(?![A-Z0-9])', re.I)
 
 
 def _own_name(name: str) -> str:
-    """The net's own name: no sheet path, and only the pin of Net-(U1-PIN)."""
+    """The net's own name: no sheet path, and only the pin of Net-(U1-PIN) or Net-(J1-PIN-PadA6)."""
     leaf = net_leaf(unescape_string(name or ''))
     auto = _AUTO_NET.match(leaf)
-    return auto.group(1) if auto else leaf
+    return re.sub(r'(?<=.)-Pad\w+$', '', auto.group(1)) if auto else leaf
 
 
 def _says_static(own: str) -> bool:
+    if _RAIL_NAME.search(own) or _USB_SERIAL.match(own):
+        return True
+    if _PAIR_NAME.search(own):
+        own = _PORT_WORD.sub('', own)                   # GPIO19/USB_D-: the port it sits on says nothing
     words = [w for w in re.split(r'[^A-Z0-9]+', own.upper()) if w]
-    return any(w in _STATIC_WORDS or re.sub(r'\d+$', '', w) in _STATIC_WORDS for w in words)
+    if re.search(r'SCK|S?CLK|MOSI|MISO', own, re.I):
+        words = [w for w in words if w not in ('CFG', 'CONFIG', 'SS')]      # an FPGA's configuration bus is a real bus
+    if re.search(r'MII|(?:^|_)TX_?EN$', own, re.I):
+        words = [w for w in words if w != 'EN']
+    bare = [re.sub(r'\d+$', '', w) for w in words]
+    return any(w in _STATIC_WORDS or b in _STATIC_WORDS or b.endswith('LED') or b.startswith('LED') for w, b in zip(words, bare))
 
 
 def _is_clock_net(name: str) -> bool:
@@ -211,13 +232,20 @@ def _is_clock_net(name: str) -> bool:
 def _is_high_speed_net(name: str) -> bool:
     """Heuristic: is this net likely high-speed (>10 MHz edge rates)?"""
     own = _own_name(name)
-    return _is_clock_net(name) or (bool(_FAST_WORD.search(own)) and not _says_static(own))
+    return _is_clock_net(name) or (bool(_FAST_WORD.search(own) or _PAIR_NAME.search(own) or _CRYSTAL_NET.match(net_leaf(name or '')))
+                                   and not _says_static(own))
 
 
 # Pin names that carry fast edges whatever the net is called. Whole names only: PA5/SPI1_SCK says what a pin
 # can do, not what this one does.
-_FAST_PIN = re.compile(r'(?:USB_?)?D[+-]|USB_?D[PMN]|S?CLK[PN+-]?|SCK|MOSI|MISO|S?CLK_?(?:IN|OUT)|XTAL\d?|TX[CD]?[PN+-]|RX[CD]?[PN+-]|'
-                       r'MD[IX]?_?\d?[PN+-]|TXC|RXC|RF_?(?:IN|OUT|IO)?|ANT(?:ENNA)?', re.I)
+_FAST_PIN = re.compile(r'(?:USB_?|U)?D[+-]|USB_?D[PMN]|D_?[PMN]\d?|S?CLK[PN+-]?|SCK|MOSI|MISO|S?CLK_?(?:IN|OUT)|XTAL\d?|XTAL_?(?:[PN]|IN|OUT)|X(?:IN|OUT)|'
+                       r'OSC_(?:IN|OUT)|QSPI_(?:SCLK|SCK|CLK|SS_N|SD\d|D\d|IO\d)|TX[CD]?[PN+-]|RX[CD]?[PN+-]|TX[OI][PN]|RX[OI][PN]|T[DX]_?[PN+-]|R[DX]_?[PN+-]|'
+                       r'TP(?:OUT|IN)[+-]|MD[IX]?_?\d?_?[PN+-]|MDI[PN]\d|TXC|RXC|RF_?(?:IN|OUT|IO)?|LNA_IN|ANT(?:ENNA)?', re.I)
+_PAD_SUFFIX = re.compile(r'(?<=.)_[A-Z]?\d+$')           # KiCad tells pins of one name apart by their pad: D+_A6, SCK_8
+
+
+def _is_fast_pin(pin: str) -> bool:
+    return bool(_FAST_PIN.fullmatch(pin) or _FAST_PIN.fullmatch(_PAD_SUFFIX.sub('', pin)))
 
 
 def _fast_pin_nets(pcb: Dict) -> set:
@@ -227,7 +255,7 @@ def _fast_pin_nets(pcb: Dict) -> set:
         if fp.get('dnp'):
             continue
         for pad in (fp.get('pad_nets') or {}).values():
-            if isinstance(pad, dict) and pad.get('net') and _FAST_PIN.fullmatch(str(pad.get('pin') or '')):
+            if isinstance(pad, dict) and pad.get('net') and _is_fast_pin(str(pad.get('pin') or '')):
                 out.add(pad['net'])
     return out
 
@@ -634,8 +662,10 @@ def _split_crossing_findings(pcb: Dict, touch: set) -> List[Dict]:
         by_net.setdefault(ch.get('net', ''), []).append(ch)
 
     findings = []
+    fast_pins = _fast_pin_nets(pcb)
     for net_name in sorted(by_net):
-        if net_name in touch or not _is_high_speed_net(net_leaf(net_name)):
+        if net_name in touch or not (_is_high_speed_net(net_name)
+                                     or net_name in fast_pins and not _says_static(_own_name(net_name))):
             continue
         changes = by_net[net_name]
         pairs = sorted({' / '.join(sorted((c['net_a'], c['net_b']))) for c in changes})
@@ -869,9 +899,9 @@ def check_missing_decoupling(pcb: Dict, schematic: Optional[Dict] = None) -> Lis
     # All IC-like footprints
     for fp in footprints:
         ref = fp.get('reference', '')
-        if not re.match(r'^(U|IC)(\d|[_-]\w)', ref):
+        if not is_ic_reference(fp) or has_no_supply_pin(fp):
             continue
-        if sch_types.get(ref) not in (None, 'ic', 'oscillator'):
+        if sch_types.get(ref) not in (None, 'ic', 'oscillator') and re.match(r'U|IC', ref):
             continue
         supplies = _supply_nets(schematic, fp)
         if supplies == []:
@@ -880,8 +910,8 @@ def check_missing_decoupling(pcb: Dict, schematic: Optional[Dict] = None) -> Lis
         raw_val = fp.get('value', '')
         val = (raw_val if isinstance(raw_val, str) else str(raw_val)).lower()
         if (ref in protection_refs
-                or any(p in val for p in ('esd', 'tvs', 'test', 'net_tie'))
-                or re.match(r'tpd\d', val)  # TI TPD ESD arrays
+                or any(p in val for p in ('esd', 'tvs', 'net_tie'))
+                or re.match(r'tpd\d|test ?(?:point|pad)|test$', val)  # TI TPD ESD arrays
                 or 'tp' in re.split(r'[^a-z0-9]+', val)):
             continue
         if ref not in ics_with_caps:

@@ -35,7 +35,7 @@ class MissingDecoupling(unittest.TestCase):
 
     def test_a_fuse_in_the_protection_list_does_not_exempt_the_ref(self):
         sch = {"findings": [{"detector": Det.PROTECTION_DEVICES, "ref": "U1", "type": "fuse"}]}
-        self.assertEqual(_flagged([("U1", "USBLC6-2SC6")], sch), ["U1"])
+        self.assertEqual(_flagged([("U1", "LM358")], sch), ["U1"])
 
     def test_u_refs_the_schematic_types_as_passive_or_mechanical_are_skipped(self):
         # A crystal, connector, test point or motor on a U reference has no supply pins.
