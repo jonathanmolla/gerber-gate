@@ -29,8 +29,8 @@ Better than kicad-happy means: at least as many real problems found, clearly few
 ## Order of work
 
 1. Study kicad-happy and list its gaps (done 2026-12-25: `gaps.md`, `judged.md`).
-2. Owner picks the gaps to fix (**waiting for the owner**; build nothing before that).
-3. Board-purpose questions, then the chosen fixes, then a second check of what is left.
+2. Owner picked gaps 1 to 11; all fixed (done 2026-12-25: `fixes.md`).
+3. Board-purpose questions, then a second check of what is left. Gaps 12 to 17 are open; the owner picks.
 4. High speed, then RF.
 
 ## "Before" results (kicad-happy 84dd153, v3.0.3)
@@ -77,6 +77,8 @@ GitHub issues at aklofas/kicad-happy: #87 bus entries join crossing wires; #85 p
 
 ## Where things are
 
+- The skill: `gerber-gate/` (README there). Tests: `python gerber-gate/run_tests.py`.
+- `study/score.py <pivot> gerber-gate/skills <tag>` runs all 35 board copies in about 70 s; `study/cuts.py` compares RT-001 with KiCad on cut tracks.
 - Scripts used: `docs/gerber-gate/study/` (first argument is the pivot folder).
 - `study/mini.py` builds small test schematics and `study/boards.py` edits board copies; both run kicad-happy on them. `net.py`, `pads.py` and `cover.py` check a finding against KiCad's data.
 - Pivot folder (temporary): `C:/Users/Jonathan/AppData/Local/Temp/claude/s/842751786645/scratchpad/pivot`. It holds `dl/kicad-happy` (the clone), `orig/` (board copies), `before/` (results), `planted/`, and `study/open.md` (issue texts).

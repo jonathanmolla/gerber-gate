@@ -1,5 +1,7 @@
 # Gaps in kicad-happy, ranked
 
+**Status 2026-12-25: gaps 1 to 11 are fixed (`fixes.md`). 12 to 17 are open.** The text below describes the unmodified version.
+
 Version 84dd153 (v3.0.3), unmodified, scripts only. Its written review with Claude was not tested and may catch some of the misses.
 
 On three finished boards it gave 228 errors and warnings: **5 real, 64 false, 156 harmless or arguable, 3 not settled** (`judged.md`). Of 12 mistakes put into two of the boards, it flagged 2, listed 3 only as information, and said nothing about 7.
