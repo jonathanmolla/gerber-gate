@@ -1,0 +1,28 @@
+# Second set of test boards, chosen 2026-12-25.  name  repository  commit  project (without ending)  # licence
+ups        aronreid/ups-to-esp32 36530c087ae3bb0af330d6361c9a73356319f1c3 hardware/kicad/ups-adaptor # GPL-3.0
+tokay      maxlab-io/tokay-lite-pcb fd04d94a332d745ad4c09e4e2da0fbb61fde3218 ai-camera-rev3.2/ai-camera-rev3.2 # CERN-OHL-P-2.0
+dmxio      OpenLightingProject/rp2040-dmxsun f3b1749c982da85770dc9a11eada035404edc25d hardware/ioboard_2ports_rdm_isolated/ioboard_2ports_rdm_isolated # Apache-2.0
+rpmicro    siderakb/rp-micro a7baf36025b974ed55b4676ad1e9f7e79f16bba1 hardware/rp-micro # CERN-OHL-P-2.0
+solarmesh  h0lad/SolarMeshtasticNode 84a856f61c059745d9ac1f0b26ea4f7c7c8f25a3 pcb/MeshtasticNode_BQ25185 # CERN-OHL-S-2.0
+mitayi     CIRCUITSTATE/Mitayi-Pico-D1 8411224b5795dd74843ff87e8ead096f1e13e11d Mitayi-Pico-D1 # MIT
+reflow     ikajdan/reflow-hot-plate d010bf531b21eb3f7932e7c0831125a53e426cb1 hardware/control_board/control_board # MIT
+moco       ziteh/moco e0caae5762ac5f7731c79ccb5e8fe11ee3f4468e hardware/moco-rd321/moco-rd321 # CERN-OHL-P-2.0
+echoguard  rmingon/EchoGuard-8 3a46ba446f9ba602247b4d241535cd9f917c5ce5 hardware/hardware # CERN-OHL-S-2.0
+analog     Jana-Marie/analog-toolkit c97bcc3512fb96a0b8f981e363db583b22aa6423 analog-toolkit # CERN-OHL-S-2.0
+espatx     valletw/esp-atx-power aa33f61b839b2c357b7aa94e3c55a752e198a9f3 kicad/esp-atx-power # MIT
+gem        arlenko/gem-solder decc529c95e5ed7e00feaa9f83a49d8eb9eafa48 hardware/Gem-solder # CERN-OHL-S-2.0
+pedal      GuitarML/GuitarPedalSTM32 72dfd26114fa515f8440eb86c7d32173be304a98 hardware/STM32H7B0_GuitarPedal/STM32H7_GuitarPedal # MIT
+gnssclock  Tosainu/gnss-7-seg-clock dde22654c1850322e4584b122b13c33049ba7cd3 hardware/gnss-7-seg-clock # MIT
+diva       diva-eng/diva-card 1847dd3bc66381621fd5080875f9477778005724 diva-card # MIT
+stm32dev   devnithw/stm32-devboard 9c80b74b151aad1fe5f825a7dd0430029ac644f8 stm32_board # MIT
+doorbell   espena/dual-button-doorbell f5ea69f8906694e4f9622a884c5e71e10d13d569 door_bell # GPL-3.0
+prismo     nu31hackerspace/prismo 602306c289a6d07fe9426998214a652ba4b33b81 hardware/main/pcb # MIT
+stmlora    tomtor/STM32-RFM95-PCB 5bc3abfc7fafb9c0257237f01dd81a30a5f4eddf STM-LORA # GPL-3.0
+orbit      mohamedboubaker/Battery-Powered-STM32-Board-With-USB a33a81c9199174a9116dfb75a76a126d2341667e Hardware/ORBIT # MIT
+openfc     OpenDrone-hw/OpenFC-Lite 58d93c663bfa55b897d0334bcda8363e97454b53 hardware/OpenFC # CERN-OHL-S-2.0
+sf-veml    sparkfun/SparkFun_Ambient_Light_Sensor-VEML7700 fcb1508b899984c2c4a1f3df43377ab22e32229c Hardware/SparkFun_VEML7700 # CC BY-SA 4.0 (hardware)
+sf-redboard sparkfun/SparkFun_IoT_RedBoard-RP2350 46926c417395f6b195cc8077b2b0012884b60475 Hardware/SparkFun_IoT_RedBoard-RP2350 # CC BY-SA 4.0 (hardware)
+sf-diode   sparkfun/SparkFun_Ideal_Diode_Breakout c950f439b55c08009e14fecc60f0fecd5832a42e Hardware/SparkFun_Ideal_Diode_Breakout # CC BY-SA 4.0 (hardware)
+sf-rfid    sparkfun/SparkFun_RFID_USB-C_Reader 63c7a5d71cbd1df8f9b420ec320d239ea6a86d33 Hardware/SparkFun_USB_RFID_Reader # CC BY-SA 4.0 (hardware)
+sf-dvi     sparkfun/SparkFun_HSTX_to_DVI_Breakout 817bf5a05a6e77e48831d0f24c5156b6fa9f822b Hardware/SparkFun_HSTX_to_DVI_Breakout # CC BY-SA 4.0 (hardware)
+sf-adc     sparkfun/SparkFun_Qwiic_ADC_ADS1219 de0f42821a29a3d36fa2ad246ed3274344f4e731 Hardware/Qwiic_ADC_ADS1219 # CC BY-SA 4.0 (hardware)

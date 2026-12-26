@@ -28,6 +28,18 @@ On three finished boards it gave 228 errors and warnings: **5 real, 64 false, 15
 | 16 | Paste check counts vias | false alarm | Says solder paste is missing, because vias and through-hole pads are counted | servo Gerbers: two warnings (35% and 15%); robot had none. Reports from users agree; I did not check each servo pad | Medium | Small |
 | 17 | Level shifter direction | wrong detail | Calls the two-way TXS0108E one-way | repeated; information only | Low | Small |
 
+## New gaps from the second set (27 boards, `second-set.md`), most important first. None is fixed
+
+| # | Gap | Type | Proof | Size |
+|---|---|---|---|---|
+| 18 | KiCad's own check is not used, and copper over a drilled hole is not seen | missed | openfc: +3.3V track through a hole, silent. Also hole spacing or ring width on 3 boards | Small: run KiCad's DRC when it is installed |
+| 19 | The same small remark repeated | noise | via in pad 255, thin signal track 119, via near edge 37: 411 of 1079. One line per board would do | Small |
+| 20 | Connectors and diodes named U are taken for chips | false alarm | 8 on 2 boards, 4 of them errors about 10 V on a 3.3 V pin | Small |
+| 21 | Plane gaps on short tracks are errors | noise | 50 errors on 13 boards, many on tracks of a few mm; none shown harmful | Medium |
+| 22 | Built-in manufacturer limits shown as errors | against our rule | DFM-001 and DFM-002: 23. Limits should come only from imported capabilities | Small |
+| 23 | Pull-up check misses switches, 0 ohm links and timing pins | false alarm | 5 of 10 | Small |
+| 24 | Logos, half-hole pads, isolated grounds | false alarm | 6, 3 and 1 | Small |
+
 ## Recommended first five
 
 1. **Backwards parts (1)**, starting with polarity. Chip pin swaps come later, because they need datasheet data.
