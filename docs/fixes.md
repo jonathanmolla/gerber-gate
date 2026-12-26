@@ -69,6 +69,22 @@ Left as it is:
 - The trust level counts lines, so a board with many joined remarks reads as more certain than before.
 
 
+## Gap 27: faults from real boards
+
+The faults come from `real-faults.md`: 4 of 17 caught before, 10 of 17 after. The new checks were written with these faults in view, so 10 is not a fair score.
+
+| Check | What is new |
+|---|---|
+| PO-006 | a chip whose ground pin is on a positive supply; an error when its supply pin is on ground as well |
+| XP-002 | USB-C contacts on the wrong nets, by the contact numbers that the USB-C standard fixes |
+| PO-001 | a plain capacitor symbol on a polarised (`CP_`) footprint counts as polarised |
+| PO-002, PO-003 | diodes and LEDs without pin names: pad 1 of KiCad's own footprints is the cathode. Only for parts known to conduct one way |
+| PO-004 | a protection transistor behind a fuse, with its gate straight on ground, or with two gate resistors and a clamp |
+
+On 89 board folders (fixed versions and the older sets included) the new checks added no finding that proved false. One Sonnet tester ran 166 small circuits, then 83 more in the recheck; what it found is fixed and has tests. The last four repairs (gate straight on ground, more diode names, more ground pin names, "NP" without a space) had no second recheck.
+
+Known and left as it is: a chip with its ground pin on one supply and its supply pin on another is taken to float on purpose, so nothing is said.
+
 ## Gaps 14, 21 to 24 and 26
 
 | Gap | What changed | Rules | Tests |

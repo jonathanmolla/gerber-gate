@@ -1,6 +1,6 @@
 # Gaps in kicad-happy, ranked
 
-**Status 2026-12-26: gaps 1 to 11 and 18 to 20 are fixed (`fixes.md`). So are 14, 21, 22, 23, 24 and 26. 12, 13, 15, 16, 17 and 25 are open.** The text below describes the unmodified version.
+**Status 2026-12-26: gaps 1 to 11 and 18 to 20 are fixed (`fixes.md`). So are 14, 21, 22, 23, 24, 26 and 27. 12, 13, 15, 16, 17, 25 and 28 to 32 are open.** The text below describes the unmodified version.
 
 Version 84dd153 (v3.0.3), unmodified, scripts only. Its written review with Claude was not tested and may catch some of the misses.
 
@@ -41,6 +41,17 @@ On three finished boards it gave 228 errors and warnings: **5 real, 64 false, 15
 | 24 | Logos, half-hole pads, isolated grounds | false alarm | 6, 3 and 1 | Small |
 | 25 | A drill larger than its pad is not reported | missed | made-up case: 2.0 mm drill in a 1.7 mm pad. KiCad's check is silent too. Not seen on a real board | Small |
 | 26 | Supplies said to have no source | false alarm | RS-001: 46 warnings on the 27 boards, 7 judged false. The supply comes in at a connector, or through a fuse, diode or transistor | Medium |
+| 27 | Parts wired backwards in ways the checks skipped | missed | `study/real_faults.txt`: chip supplied backwards, polarised footprint under a plain capacitor symbol, diodes without pin names, protection transistor behind a fuse, USB-C contacts swapped. 6 of the 13 misses on 17 real faults (`real-faults.md`) | Medium |
+
+## New gaps from the learning boards (15 boards, 398 errors and warnings), found 2026-12-26, all open
+
+| # | Gap | Type | Proof | Size |
+|---|---|---|---|---|
+| 28 | One line for each unused pin | noise | NT-001: 69 of 398, on 9 boards. Mostly spare chip pins without KiCad's "no connect" mark. One line per board would do, but a feedback or enable pin left open must keep its own line | Small |
+| 29 | The same value or footprint written two ways | false alarm | XV-002 and XV-003: 50 lines on 2 boards. "100uF 50V" against "100uF/50V" (airsensor), and an added `_169009` at the end of footprint names (icesio). Real differences, such as PDTC114TM against PDTC114TYM, must stay | Small |
+| 30 | "No supply capacitor" when there is one, or when the part needs none | false alarm | DC-002: 5 of 8 errors. The capacitor sits under or inside a large part (printerio U3, paw3395 U2), or the part is a logo, a bare display or a plug-in module (bitaxe U3, icesio U$2, acidsynth U1). The other 3 (airsensor U1, skysweep U1 and U3) hold up: the nearest one is 21, 18 and 10 mm away | Medium |
+| 31 | Supplies made inside a chip | false alarm | bitaxe, processor U14: 2 errors "no path to a supply" and 6 warnings "no source" on pins with only their own capacitor. The pattern points to supplies made in the chip; its datasheet is still to be checked | Medium |
+| 32 | Surge protection compared with the wrong connector | false alarm | ES-001 on airsensor: D1 protects the 24 V input at J1, but its distance is measured to J3 | Small |
 
 ## Recommended first five
 

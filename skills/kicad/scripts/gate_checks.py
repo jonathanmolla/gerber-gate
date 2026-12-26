@@ -3,6 +3,7 @@
 PO-001  polarised capacitor backwards          PO-004  transistor drain/source or collector/emitter reversed
 PO-002  diode, zener or TVS backwards          PO-005  symbol and footprint disagree about pin 1
 PO-003  LED backwards                          XP-001  two signals swapped at a chip
+PO-006  chip supplied backwards                XP-002  USB-C contacts on the wrong nets
 RV-001  a regulator set to another voltage than its output net is named after
 
 Each check needs evidence on both sides of the part. Where the schematic does not show which way current
@@ -22,6 +23,7 @@ from kicad_types import AnalysisContext
 from signal_detectors import _bootstrap_capacitor, _is_bootstrap_pin_name, _names_pchannel
 
 GND, POS, NEG = "ground", "positive", "negative"
+_RETURN_NET = re.compile(r"(?:\+?\d+V\d*|V[A-Z]+|PWR|POWER|SUPPLY)[_-]?(?:RTN|RET|RETURN)")       # 5V_RTN is the way back, not a supply
 _THROUGH = ("fuse", "ferrite_bead", "switch", "inductor", "jumper", "net_tie")
 
 
@@ -37,14 +39,14 @@ class _Wiring:
         """GND, POS, NEG, or None for a signal."""
         if not net:
             return None
-        if self.ctx.is_ground(net):
+        if self.ctx.is_ground(net) or _RETURN_NET.fullmatch(net_leaf(net).upper()):
             return GND
         if not self.ctx.is_power_net(net):
             return None
         leaf = net_leaf(net).upper()
         v = self.volts(net)
         if (v is not None and v < 0 or net in self.negative or leaf.startswith(("-", "VEE", "VNEG", "NEG"))
-                or leaf.endswith(("-", "NEG")) or leaf in ("V-", "VSS", "VSSA")):
+                or leaf.endswith(("-", "NEG")) or leaf in ("V-", "VN", "VSS", "VSSA")):
             return NEG
         return POS
 
@@ -140,7 +142,9 @@ def _plus_minus(w, comp):
         if set(named) == {plus, minus}:
             return named[plus], named[minus]
     sym, fp = symbol_name(comp.get("lib_id") or "").lower(), (comp.get("footprint") or "").split(":")[-1].lower()
-    if re.search(r"unpol|nonpol|non-pol|non_pol|bipol", sym + " " + _text(comp).lower()) or "nonpol" in fp:
+    # KiCad's plain C symbol calls itself unpolarized: that is its default text, and a CP_ footprint knows better
+    own = " ".join(str(comp.get(k) or "") for k in ("value", "mpn")) if fp.startswith("cp_") and sym in ("c", "c_small") else _text(comp)
+    if re.search(r"unpol|non[-_ ]?pol|bi-?pol|(?:(?<![a-z.])|(?<=[unµμ]f))(?:n\.?p\.?l?|b\.?p\.?)(?![a-z0-9])", sym + " " + own.lower()) or "nonpol" in fp:
         return None
     polarised = "polar" in sym or re.match(r"cp\d*(_|$)", sym) or fp.startswith("cp_")
     return (pins["1"][1], pins["2"][1]) if polarised and set(pins) == {"1", "2"} else None
@@ -173,10 +177,21 @@ _ZENER = re.compile(r"ZENER|(?:^|[\s:_])(?:BZ[XTVGWQ]|MM[1-5]Z|MMSZ|1N47\d\d|1N5
 _SWITCH_PIN = re.compile(r"^(?:SW|LX|PH|VSW|VLX|SWE|SWC|SWITCH|OUT|VOUT|OUTPUT)(?:_?\d+)?$")   # LM2596 calls its switch pin OUT, MC34063 SwE
 
 
+# Parts that conduct one way only. An ESD part without pin names may work both ways, so the footprint proves nothing there
+_ONE_WAY = re.compile(r"SCHOTTKY|RECTIF|ZENER|FLYBACK|(?:^|[\s:_])(?:1N\d{3,4}|S[SKRB]\d{2,3}|S?M[14]00\d|[SMU]F?4007|UF400\d|M7(?![A-Z0-9])|(?:FR|MUR|CDBA|DSK|SL)\d\d|1SS\d{3}|RB\d{3}|B[1-5]\d\d[AB]?(?![A-Z0-9])|"
+                      r"(?:SM[ABC]J|SMF|P[46]KE|P[46]SM[AB]|1\.5KE)\d+(?:\.\d+)?A(?![A-Z0-9])|SS1[0-9]|B5[128]\d|MBR|PMEG|STPS|"
+                      r"BAT[45]\d|BAS[13]\d|LL4148|[UER]S[123][A-M]|S[123][A-M](?![A-Z0-9])|BZ[XTV]|MM[1-5]Z|MMSZ)", re.I)
+_PAD_1_CATHODE = ("Diode_SMD", "Diode_THT", "LED_SMD", "LED_THT")        # KiCad's own footprints
+
+
 def _anode_cathode(w, comp):
+    """(anode net, cathode net) by the pin names, or by the footprint when the pins have no names."""
     pins = w.pins(comp["reference"])
     if len(pins) != 2:
         return None
+    if (set(pins) == {"1", "2"} and (comp["type"] == "led" or _ONE_WAY.search(_text(comp))) and all(name.strip() in ("", "~", num) for num, (name, _) in pins.items())
+            and (comp.get("footprint") or "").partition(":")[0] in _PAD_1_CATHODE and pins["1"][1] != pins["2"][1]):
+        return pins["2"][1], pins["1"][1]
     a = [n for name, n in pins.values() if name.strip().upper() in _ANODE]
     k = [n for name, n in pins.values() if name.strip().upper() in _CATHODE]
     return (a[0], k[0]) if len(a) == len(k) == 1 and a[0] != k[0] else None
@@ -308,7 +323,7 @@ def check_diode_footprints(ctx, w):
     out = []
     for comp in ctx.components:
         lib, _, fp = (comp.get("footprint") or "").partition(":")
-        if comp["type"] not in ("diode", "led") or lib not in ("Diode_SMD", "Diode_THT", "LED_SMD", "LED_THT") or not is_fitted(comp):
+        if comp["type"] not in ("diode", "led") or lib not in _PAD_1_CATHODE or not is_fitted(comp):
             continue
         pins = w.pins(comp["reference"])
         if set(pins) != {"1", "2"} or pins["1"][0].strip().upper() not in _ANODE or pins["2"][0].strip().upper() not in _CATHODE:
@@ -344,17 +359,45 @@ def _terminals(w, comp):
     return out if set(out) in ({"D", "S", "G"}, {"C", "E", "B"}) else {}
 
 
-def _always_on_gate(w, gate, ref, rails):
-    """The net the gate is tied to through a resistor when nothing on the board switches the gate, else None."""
+def _past_fuse(w, net, *without):
+    """The net itself when it is a supply, else the supply right behind a fuse, bead or coil on it."""
+    if w.level(net):
+        return net
+    for c, _, _ in w.on(net, *without):
+        if c["type"] in ("fuse", "ferrite_bead", "inductor") and w.level(w.far(c["reference"], net)) == POS:
+            return w.far(c["reference"], net)
+    return net
+
+
+def _always_on_gate(w, gate, ref, rails, further=True):
+    if further and w.level(gate) in (GND, POS):
+        return gate
+    return _tied_gate(w, gate, ref, rails, further)
+
+
+def _slowed_gate(w, gate, ref, rails):
+    """A capacitor from the gate to the source or drain makes the transistor turn on slowly: an inrush limiter,
+    whose source belongs on the input."""
+    if w.level(gate):
+        return False
+    near = [gate] + [w.far(c["reference"], gate) for c, _, _ in w.on(gate, ref) if c["type"] == "resistor"]
+    return any(c["type"] == "capacitor" and w.far(c["reference"], n) in rails for n in near if n and not w.level(n) for c, _, _ in w.on(n, ref))
+
+
+def _tied_gate(w, gate, ref, rails, further):
+    """The net the gate is tied to through a resistor, or through two with a clamp between them, when
+    nothing on the board switches the gate, else None."""
     tied = None
     for c, _, _ in w.on(gate, ref):
         other = w.far(c["reference"], gate) if c["type"] in ("resistor", "capacitor", "diode") else None
         if c["type"] == "resistor":
             if other not in rails:
+                if further and other and not w.level(other):
+                    other = _tied_gate(w, other, c["reference"], rails, False)
                 if tied not in (None, other) or not w.level(other):
                     return None
                 tied = other
-        elif c["type"] not in ("capacitor", "test_point") and not (c["type"] == "diode" and other):
+        elif c["type"] not in ("capacitor", "test_point") and not (c["type"] == "diode" and other in rails):
             return None
     return tied
 
@@ -373,9 +416,10 @@ def check_transistor_polarity(ctx, w):
             ld, ls = w.level(d), w.level(s)
             tied = _always_on_gate(w, g, ref, (d, s)) if d != s else None
             # reverse-polarity protection: current must enter at the drain, so that the body diode blocks a reversed supply
-            if tied and w.level(tied) == GND and channel != "N" and GND not in (ld, ls) and NEG not in (ld, ls) and POS in (ld, ls):
+            load = _past_fuse(w, d, ref)
+            if tied and w.level(tied) == GND and channel != "N" and GND not in (ld, ls) and NEG not in (ld, ls) and POS in (w.level(load), ls):
                 # the input side feeds no chip itself, and nothing on the load side could be the source
-                if (w.fed_from_outside(s, (ref,)) and not w.fed_from_outside(d, (ref,)) and _takes_power(w, d) and not _takes_power(w, s)
+                if (not _slowed_gate(w, g, ref, (d, s)) and w.fed_from_outside(s, (ref,)) and not w.fed_from_outside(d, (ref,)) and _takes_power(w, load) and not _takes_power(w, s)
                         and not any(c["type"] == "test_point" or kd == "power_out" for c, _, kd in w.on(d, ref))):
                     out.append(_protection(ctx, comp, "source", s, d))
                 continue
@@ -411,10 +455,82 @@ def _takes_power(w, net):
 def _protection(ctx, comp, side, supply, load):
     ref = comp["reference"]
     return _finding(ctx, "PO-004", comp, f"{_label(comp)} does not protect against a reversed supply: its {side} faces the input {_name(supply)}",
-                    f"The gate of {ref} is tied through a resistor and nothing on the board switches it, which is how reverse-polarity protection is wired. "
+                    f"The gate of {ref} is tied to one supply and nothing on the board switches it, which is how reverse-polarity protection is wired. "
                     f"That needs the drain on the input side ({_name(supply)}) and the source on the load side ({_name(load)}). Here it is the other way round, "
                     "so the body diode conducts when the supply is connected backwards.",
                     f"Swap drain and source of {ref}.", (supply, load), False, "A reversed supply reaches the board")
+
+
+# --- PO-006: chips supplied backwards -------------------------------------------------------------------------
+
+_GROUND_PIN = re.compile(r"(?:(?:[ADPS]|DIG|ANA)?_?GND(?:_?[ADPS]|PWR|IO|REF)?|[ADP]?V_?SS(?:[ADP]|IO)?)(?:[_@]?\d+)?(?:/EP)?")
+_SUPPLY_PIN = re.compile(r"(?:[ADP]?V_?(?:CC|DD)(?:[AD]|IO)?|IOV(?:DD|CC)|VBAT|P?VIN|\+?VS|VM)(?:[_@]?\d+)?")
+
+
+def check_chip_supply(ctx, w):
+    """A ground pin on a positive supply. Sure when the chip's supply pin is on ground as well. A chip that
+    floats on another supply (a battery's upper cell, an isolated side) has both pins on supplies: nothing is said."""
+    out = []
+    for comp in ctx.components:
+        if comp["type"] != "ic" or not is_fitted(comp):
+            continue
+        ground_up, supply_down, supplies, right = [], [], set(), False
+        power = {name for name, kind in _pin_kinds(w, comp["reference"]) if kind == "power_in"}
+        for num, (name, net) in w.pins(comp["reference"]).items():
+            pin, lv = re.sub(r"[{}~]", "", name).strip().upper(), w.level(net)
+            if _GROUND_PIN.fullmatch(pin) or pin == "V-" and name in power:
+                ground_up += [(name, net)] if lv == POS else []
+                right |= lv == GND
+            elif _SUPPLY_PIN.fullmatch(pin) or pin == "V+" and name in power:
+                supplies |= {net} if lv == POS else set()
+                supply_down += [(name, net)] if lv == GND else []
+        if not ground_up or not supply_down and (right or supplies - {n for _, n in ground_up}):
+            continue
+        sure = bool(supply_down) and not right
+        (g, gnet), ref = ground_up[0], comp["reference"]
+        also = f" and its supply pin {supply_down[0][0]} is on {_name(supply_down[0][1])}" if supply_down else ""
+        out.append(_finding(ctx, "PO-006", comp, f"{_label(comp)} is supplied backwards: its ground pin {g} is on {_name(gnet)}{also}",
+                            f"The ground pin {g} of {ref} is on {_name(gnet)}, a positive supply{also}.",
+                            f"Swap the supply connections of {ref}, and check the pin numbers in its datasheet.",
+                            [gnet] + [n for _, n in supply_down[:1]], sure, "A reversed supply usually destroys the chip at power-up"))
+    return out
+
+
+# --- XP-002: USB-C contacts -----------------------------------------------------------------------------------
+
+_USB_C_CONTACT = {"1": "GND", "12": "GND", "4": "VBUS", "9": "VBUS", "5": "CC", "6": "D+", "7": "D-"}        # USB Type-C specification, table 3-1
+
+
+def check_usb_c_contacts(ctx, w):
+    """The contact numbers of a USB-C plug or socket are fixed, whatever the symbol calls them."""
+    out = []
+    for comp in ctx.components:
+        if comp["type"] != "connector" or not is_fitted(comp):
+            continue
+        pins, wrong, seen = w.pins(comp["reference"]), [], 0
+        words = f"{comp.get('lib_id')} {comp.get('value')} {comp.get('footprint')}"
+        names = {re.sub(r"[{}~\s_]", "", name).upper() for name, _ in pins.values()}
+        if not (re.search(r"USB[-_ ]?C(?![A-Z])|TYPE[-_ ]?C(?![A-Z])", words, re.I) or re.search("USB", words, re.I) and names & {"CC", "CC1", "CC2"}):
+            continue
+        plug = bool(re.search(r"plug|male(?<!female)", words, re.I)) or "VCONN" in names       # a plug has VCONN on one CC contact, or both on ground
+        for num, (name, net) in pins.items():
+            for contact in re.findall(r"[AB](\d{1,2})(?!\d)", num) if re.fullmatch(r"(?:[AB]\d{1,2}[-_/]?)+", num) else ():
+                want = _USB_C_CONTACT.get(contact)
+                seen += contact in ("1", "4", "9", "12")
+                pin = re.sub(r"[{}~\s_]", "", name).upper()
+                has = "GND" if w.level(net) == GND else "VBUS" if w.level(net) == POS else None
+                says = "D+" if pin in ("D+", "DP", "DP1", "DP2") else "D-" if pin in ("D-", "DN", "DM", "DN1", "DN2") else "CC" if pin in ("CC", "CC1", "CC2") else None
+                if want in ("GND", "VBUS") and (has and has != want or says) or want in ("CC", "D+", "D-") and not (plug and want == "CC") and (has or says and says != want):
+                    wrong.append((num, want, has or says, net))
+        if seen < 3 or not wrong:
+            continue
+        ref = comp["reference"]
+        what = "; ".join(f"{num} is {want} but carries {got}" for num, want, got, _ in wrong[:4]) + (f"; and {len(wrong) - 4} more" if len(wrong) > 4 else "")
+        out.append(_finding(ctx, "XP-002", comp, f"{_label(comp)} has USB-C contacts on the wrong nets: {what}",
+                            f"On every USB-C connector contacts A1, A12, B1 and B12 are ground, A4, A9, B4 and B9 are VBUS, A5 and B5 are CC, A6 and B6 are D+, A7 and B7 are D-. On {ref}, {what}.",
+                            f"Correct the pin numbers of the symbol {comp.get('lib_id')}, and check them against the footprint.",
+                            list(dict.fromkeys(n for *_, n in wrong))[:6], True, "The supply is shorted, or the port does not work"))
+    return out
 
 
 # --- XP-001: swapped signals ---------------------------------------------------------------------------------
@@ -767,5 +883,6 @@ def check_charge_pump(ctx, w, _regulators, _crystals):
 def run_gate_checks(ctx: AnalysisContext, regulators: list[dict] = (), crystals: list[dict] = ()) -> list[dict]:
     w = _Wiring(ctx)
     helpers = [f for check in (check_bootstrap, check_crystal_capacitors, check_charge_pump) for f in check(ctx, w, regulators, crystals)]
-    return check_output_voltage(ctx, w, regulators) + helpers + [f for check in (check_capacitor_polarity, check_diode_polarity, check_diode_footprints, check_transistor_polarity, check_swapped_signals)
+    return check_output_voltage(ctx, w, regulators) + helpers + [f for check in (check_capacitor_polarity, check_diode_polarity, check_diode_footprints, check_transistor_polarity,
+                                                                check_chip_supply, check_usb_c_contacts, check_swapped_signals)
             for f in check(ctx, w)]

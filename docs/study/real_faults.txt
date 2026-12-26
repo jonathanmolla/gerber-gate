@@ -1,0 +1,18 @@
+# Faults that makers found and fixed in their own boards: the version before the fix is the test, the one after it the control.
+# The owner allowed private testing of boards without a licence on 2026-12-26: never copy their files into this repository.
+# name | repository | commit of the fix | project (without ending) | the fault, in the maker's words, shortened
+coinhat | bgautrea/coin_sorter | 2fd7bd30ef | hardware/coin_hat/coin_hat | D1, D3, D4: diode symbols had the anode on pin 1, footprints have the cathode there; StepStick pinout
+b03 | galopago/misistemhil | 9a15b7547f | b-hil-boards/b03_hil/b03 | LED D7 reversed
+b02 | galopago/misistemhil | 6a4c2d00e2 | b-hil-boards/b02_hil/b02 | LED D3 reversed
+buck | TylerK1551/Buck-Converter | de71552ff6 | Buck Converter | C6 (330 uF polymer output capacitor) reversed; its symbol was unpolarised
+buzz | BlueBuzzah/BlueBuzzah-Hardware | 7f81f0228e | PCB/v3/kicad/BlueBuzzah_v3 | battery connector J1 has VBAT and GND swapped
+rccar | strawbot/ActiveRobot | 3266e39744 | board-NanoRP2040/PCB/rc_car | D1 reversed; MT3608 feedback resistors R3, R4 guessed
+trashboy | shaeberling/trashboy | be2c8e5878 | kicad/trashboy | 3v3 label; reversed supply on the port expander
+airq1 | hubertciebiada/open-ambient-sensor | d24d855353 | hardware/kicad/oas | Q1 reverse-polarity transistor the wrong way round
+airj4 | hubertciebiada/open-ambient-sensor | 85d8a7a662 | hardware/kicad/oas | J4 pin order reversed against the HLK-LD2410B datasheet
+life3 | jhitesma/cosmac-color-life | 5b122e1345 | variants/tms9918/hw/pcb/life3 | reset diode D1 reversed (layout only)
+cyberkeys | h3nr1-d14z/RPi-Cyberdeck | 43bea41a0a | hardware/keyboard/keyboard | all 43 matrix diodes reversed (schematic only)
+osl | d3athstr/office-status-lights | ea439e2762 | hardware/osl-carrier/osl-carrier | Schottky symbol had pin 1 = anode, its footprint has the cathode there (schematic only)
+welld | kinggh0stee/WellD | 7fe54f5b79 | hardware/pcb/welld | AP63205 feedback divider missing, and three more gaps
+ambusb | Sancte3D/AMBIENT | 5ca0bcbc21 | field-ambience-current/kicad/* | USB-C symbol: VBUS and GND pin numbers swapped
+ambamp | Sancte3D/AMBIENT | d30ab77e6b | field-ambience-current/kicad/* | PAM8403H pinout wrong
