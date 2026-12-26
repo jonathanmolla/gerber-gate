@@ -11,7 +11,7 @@ from kicad_core.hotloop import polygon_loop_area
 from kicad_core.netnames import IC_SIGNAL_PIN_TYPES, is_ground_name, is_power_net_name, unbracket
 from pcb.geometry import (_outline_shape_points, _refined_overlap_mm2, _signed_depth,
                           courtyards_collide, outline_edge_distance, outline_loops,
-                          overlap_area_mm2, point_in_outline)
+                          overlap_area_mm2, point_in_outline, segment_to_pad_distance)
 
 
 # Whole-name match: VIN+/VINA/VBAT_OK/VREF/VCOUT and op-amp "+" pins are signals.
@@ -297,7 +297,7 @@ def find_bare_supplies(footprints: list[dict], decoupling: list[dict], power_rai
                 recommendation=f"Look up what the datasheet of {ref} asks for at {', '.join(names[:4])}" + (
                     ". Many linear regulators oscillate without their output capacitor." if net in outputs else ", usually 100 nF next to the pin."),
                 report_section="Supply capacitors",
-                impact="The supply may oscillate" if net in outputs else "Noise or resets when the chip switches", source="pcb"))
+                impact="The supply may oscillate" if net in outputs else "Noise or resets when the chip switches", source="pcb", schema_era="v3.0"))
     return out
 
 
@@ -346,7 +346,7 @@ _EDGE_MOUNT_VALUE_KEYWORDS = (
 )
 
 
-_EDGE_REFERENCE = re.compile(r"^(J|P|CN|CON|CONN|USB|RJ|BUS|TB|SW|BTN|ANT|AE|H|MH|MK|FID|FD|TP|LOGO)[_-]?\d*[A-Z]?$|^(G|REF|LOGO)\*+$", re.I)
+_EDGE_REFERENCE = re.compile(r"^(J|JP|P|CN|CON|CONN|USB|RJ|BUS|TB|S|SW|BTN|RV|ANT|AE|H|MH|MK|FID|FD|TP|LOGO)[_-]?\d*[A-Z]?$|^(J|USB|CN|CON|CONN)_\w+$|^(G|REF|LOGO)\*+$", re.I)
 _EDGE_LIBRARY = re.compile(r"connector|conn_|fiducial|logo|symbol:|testpoint|test_point|button_switch|antenna|mountinghole", re.I)
 
 
@@ -357,12 +357,28 @@ def _belongs_at_edge(fp: dict) -> bool:
             or not fp.get("pads") and not re.match(r"^[A-Z]{1,2}\d", fp.get("reference") or ""))
 
 
-def _pads_off_board(fp: dict, loops: list) -> list[str]:
+def _pads_off_board(fp: dict, loops: list, edges: list[dict]) -> list[str]:
     """Numbers of the pads whose centre is outside the outline."""
     if not loops:
         return []
     return [str(p.get("number") or "?") for p in fp.get("pads", [])
-            if "abs_x" in p and "abs_y" in p and not point_in_outline(p["abs_x"], p["abs_y"], loops)]
+            if "abs_x" in p and "abs_y" in p and not point_in_outline(p["abs_x"], p["abs_y"], loops)
+            and (outline_edge_distance(p["abs_x"], p["abs_y"], edges) or 0.0) > 0.005]            # a castellation sits on the edge
+
+
+def _copper_edge_gap(fp: dict, edges: list[dict]) -> tuple[float, str]:
+    """(smallest distance from a pad's copper to the outline, that pad's number)."""
+    best = (math.inf, "")
+    for e in edges:
+        shape = _outline_shape_points(e)
+        if shape is None:
+            continue
+        pts, closed = shape
+        for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1] if closed else pts[1:]):
+            for p in fp.get("pads", []):
+                if "abs_x" in p and "abs_y" in p and p.get("type") != "np_thru_hole":
+                    best = min(best, (segment_to_pad_distance({"x1": x1, "y1": y1, "x2": x2, "y2": y2}, p), str(p.get("number") or "?")))
+    return best
 
 
 def _is_edge_mount_footprint(fp: dict) -> bool:
@@ -477,7 +493,8 @@ def _courtyard_sides(fp: dict) -> dict:
 
 def analyze_placement(footprints: list[dict], outline: dict, *,
                       check_overlaps: bool = True,
-                      board_area_mm2: float | None = None) -> dict:
+                      board_area_mm2: float | None = None,
+                      copper_edge_mm: float | None = None) -> dict:
     """Component placement analysis — courtyard overlaps and edge clearance.
 
     Reports:
@@ -489,6 +506,7 @@ def analyze_placement(footprints: list[dict], outline: dict, *,
     ``check_overlaps`` False skips the overlaps (the project ignores KiCad's
     ``courtyards_overlap`` check). ``board_area_mm2`` is the area the density is taken over (the
     summed board area of a file with several boards); None uses the outline's bounding box.
+    ``copper_edge_mm`` is the board's own limit from copper to the edge (None when it has none).
     """
     # Courtyard overlap detection. One entry per footprint and courtyard layer: KiCad tests
     # F.CrtYd against F.CrtYd and B.CrtYd against B.CrtYd, whichever side each part is
@@ -619,8 +637,12 @@ def analyze_placement(footprints: list[dict], outline: dict, *,
                 is_rf = _is_rf_module(fp)
                 is_edge_mount = _is_edge_mount_footprint(fp)
                 # a connector may hang over the edge, but its pads may not (SMA and card-edge parts sit on it)
-                stray = [] if is_edge_mount else _pads_off_board(fp, loops)
-                is_edge_mount = is_edge_mount or _belongs_at_edge(fp) and not stray
+                stray = [] if is_edge_mount else _pads_off_board(fp, loops, edges)
+                too_close = None
+                if loops and copper_edge_mm and _belongs_at_edge(fp) and not stray and fp.get("pads"):
+                    gap = _copper_edge_gap(fp, edges)
+                    too_close = gap if gap[0] < copper_edge_mm - 0.005 else None
+                is_edge_mount = (is_edge_mount or _belongs_at_edge(fp) and not stray) and not too_close
                 if is_off_board:
                     severity = 'warning'
                     rf_suffix = ''
@@ -670,6 +692,13 @@ def analyze_placement(footprints: list[dict], outline: dict, *,
                                     f"edge-mount part), it will collide with the edge.")
                     _recommendation = (f"Verify the overhang on {fp['reference']} is "
                                        f"intentional; if not, place it inside the outline.")
+                if too_close and not is_off_board:
+                    severity = 'error'
+                    _summary = (f"Copper of {fp['reference']} is {too_close[0]:.2f}mm from the board edge at pad "
+                                f"{too_close[1]}; the board's own limit is {copper_edge_mm:g}mm")
+                    _description = (f"{fp['reference']} may sit at the edge, but its copper is closer to it than the design rules "
+                                    f"of this board allow. Cutting the board can expose or tear it.")
+                    _recommendation = f"Move {fp['reference']} inwards, or confirm the distance with the board maker and change the rule."
                 edge_close.append({
                     "component": fp["reference"],
                     "layer": fp["layer"],

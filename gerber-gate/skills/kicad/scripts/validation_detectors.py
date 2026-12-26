@@ -230,8 +230,27 @@ def _next_to_rail(ctx: AnalysisContext, net: str) -> bool:
 
 
 # Outputs that can only pull down. INT, DRDY, BUSY and the like are often push-pull, so they are not here.
-_OPEN_DRAIN_OUTPUTS = frozenset(('FAULT', 'FLT', 'FLAG', 'ALERT', 'PG', 'PGOOD', 'POWERGOOD', 'STAT', 'STAT1', 'STAT2', 'CHG', 'OPENDRAIN', 'SDA', 'SCL'))
+_OPEN_DRAIN_OUTPUTS = frozenset(('FAULT', 'FLT', 'FLAG', 'ALERT', 'PG', 'PGOOD', 'POWERGOOD', 'STAT', 'STAT1', 'STAT2', 'CHG', 'OPENDRAIN', 'SDA', 'SCL',
+                                 'INTSQW', 'SQWINT'))      # clock chips: DS3231, DS1307
 _PULLED_UP_INSIDE = re.compile(r'TXS0?1|LSF010', re.I)
+
+
+# Parts whose interrupt, alert or data pin can only pull down
+_OPEN_DRAIN_PARTS = re.compile(r'PCF857[45]|[PT]CA(?:95|64)\d\d|DS3231|DS1307|PCF85[26]3|RV-?3028|DS18[BS]20|LM75|INA2[1-3]\d|TMP1\d\d', re.I)
+_OPEN_DRAIN_PART_PINS = re.compile(r'INT[AB]?|ALERT|SQW(?:OUT)?|DQ|INTCLKOUT|OS')
+# Processors whose reset pin has a pull-up of its own that is always on (STM32, AVR, SAM D, RP2040, nRF5)
+_RESET_PULLED_INSIDE = re.compile(r'STM32|GD32|AT(?:MEGA|TINY|SAM)|SAMD|RP2[03]\d0|NRF5', re.I)
+
+
+def _part_text(comp) -> str:
+    return f"{comp.get('value') or ''} {comp.get('mpn') or ''}"
+
+
+def _on_line(ctx: AnalysisContext, nets: list[str], part: re.Pattern, pin: str = '') -> bool:
+    """A fitted part matching *part* sits on the line, with a pin matching *pin*."""
+    return any((c := ctx.comp_lookup.get(p['component'])) and is_fitted(c) and part.search(_part_text(c))
+               and re.search(pin, p.get('pin_name') or '', re.I)
+               for n in nets for p in (ctx.nets.get(n) or {}).get('pins', []))
 
 
 def _plain_pin(name: str) -> str:
@@ -290,6 +309,9 @@ _INTERNAL_EN_PULLUP_REGULATOR_PREFIXES = (
     'MCP1727',                 # Microchip LDO
     'MP2315', 'MP2303',        # MPS sync bucks
     'LMR33630',                # TI sync buck
+    'TPS5433',                 # TPS54331 SLVS839 pin functions: "Float this pin to enable"
+    'MP1584',                  # MP1584 Rev. 1.0: floating EN is pulled to about 3 V by 1 uA
+    'XL6009',                  # XL6009 pin description: "Floating is default high"
 )
 _EN_PIN_PATTERN_SET = frozenset((
     'EN', 'ENABLE', 'CE', 'SHDN', 'SHUTDOWN', 'NSHDN', 'ON', 'ONOFF', 'RUN',
@@ -398,7 +420,18 @@ def validate_pullups(ctx: AnalysisContext, voltage_dividers: list[dict] | None =
                 continue  # LED1/SCL: the pin has another use, and nothing says that this is a bus
 
             # Check if this pin needs a pull-up
-            needs_pullup = _plain_pin(pin_name) in _OPEN_DRAIN_OUTPUTS and pin_name.upper() != 'FLT'  # FLT alone is often a filter pin
+            pin_kind = next((str(np.get('pin_type') or '').split('+')[0] for np in ctx.nets.get(net, {}).get('pins', [])
+                             if np['component'] == ref and np['pin_number'] == pnum), '')
+            always_low = pin_kind == 'open_collector' or bool(
+                _OPEN_DRAIN_PARTS.search(_part_text(ic)) and _OPEN_DRAIN_PART_PINS.fullmatch(_plain_pin(pin_name)))
+            if (pin_kind == 'output' and not always_low and _plain_pin(pin_name) not in _OPEN_DRAIN_OUTPUTS
+                    and not _names_open_drain(pin_name, {(p.get('name') or '').upper() for p in ic.get('pins', [])})):
+                continue  # the symbol says that it drives both ways
+            if re.search(r'RE?SE?T', pin_upper) and _on_line(ctx, line, _RESET_PULLED_INSIDE, r'RE?SE?T'):
+                continue
+            if re.fullmatch(r'~\{(?:RESET|RST)\}', pin_upper):
+                pin_upper = pin_upper[2:-1]
+            needs_pullup = always_low or _plain_pin(pin_name) in _OPEN_DRAIN_OUTPUTS and pin_name.upper() != 'FLT'  # FLT alone is often a filter pin
             for pn in _PULLUP_PIN_NAMES:
                 if pn.replace('-', '').replace('_', '') == pin_upper or pin_upper.endswith(pn.replace('-', '').replace('_', '')):
                     needs_pullup = True
@@ -419,12 +452,12 @@ def validate_pullups(ctx: AnalysisContext, voltage_dividers: list[dict] | None =
                     needs_pulldown = True
                     break
 
+            needs_by_name = _plain_pin(pin_name) in _OPEN_DRAIN_OUTPUTS or any(
+                pin_upper.endswith(n.replace('_', '')) for n in _PULLUP_PIN_NAMES)
             if not needs_pullup and not needs_pulldown:
                 continue
             if needs_pullup and _is_tristate_status(ctx, ref, _bare_pin_name(pin_name)):
                 continue
-            pin_kind = next((str(np.get('pin_type') or '').split('+')[0] for np in ctx.nets.get(net, {}).get('pins', [])
-                             if np['component'] == ref and np['pin_number'] == pnum), '')
             # A pin wired to its own part's power output is tied to that rail, not pulled.
             if any(q['component'] == ref and str(q.get('pin_type') or '').split('+')[0] == 'power_out'
                    for q in _net_info.get('pins', [])):
@@ -459,11 +492,13 @@ def validate_pullups(ctx: AnalysisContext, voltage_dividers: list[dict] | None =
                 pullups = _find_pullups_on_net(ctx, net, resistor_nets, net_to_resistors)
                 if not pullups:
                     plain = _plain_pin(pin_name)
-                    pulls_down_only = plain in _OPEN_DRAIN_OUTPUTS or pin_kind in ('open_collector', 'open_emitter')
+                    pulls_down_only = always_low or plain in _OPEN_DRAIN_OUTPUTS or pin_kind in ('open_collector', 'open_emitter')
                     others = _who_else(ctx, line, ref)
                     if 'load' in others or 'array' in others or (
-                            'ic' in others and _PULLED_UP_INSIDE.search(str(ctx.comp_lookup[others['ic']].get('value') or ''))):
+                            _on_line(ctx, line, _PULLED_UP_INSIDE)):
                         continue
+                    if pin_kind == 'open_collector' and 'ic' not in others and not (needs_by_name or _OPEN_DRAIN_PARTS.search(_part_text(ic))):
+                        continue  # RT/CLK with its resistor, a driver into a load: nothing reads a level here
                     if not pulls_down_only and 'ic' in others:
                         continue  # driven, or read by a pin that may well be push-pull
                     if not pulls_down_only and any(
@@ -1495,6 +1530,8 @@ _I2C_IC_KEYWORDS = (
     'as5600', 'as5048', 'vl53l',
     'is31fl', 'lp5024', 'pca9685',
     'stusb', 'fusb302', 'bq2597',
+    'mpu-6050', 'mpu-9250', 'ssd1306', 'sh1106', 'bh1750', 'aht2', 'htu21', 'mlx90614', 'max3010', 'mma845', 'hmc5883', 'qmc5883', 'bno055', 'bmp388', 'bmp390',
+    'veml', 'tsl25', 'tcs3472', 'apds99', 'ccs811', 'sgp30', 'sgp40',
 )
 _I2C_SDA_NAMES = ('SDA', 'I2C_SDA', 'TWI_SDA', 'SDAI', 'SDA1', 'SDA2', 'SDATA')
 _I2C_SCL_NAMES = ('SCL', 'I2C_SCL', 'TWI_SCL', 'SCLI', 'SCL1', 'SCL2', 'SCLK')
@@ -1542,6 +1579,12 @@ def validate_i2c_bus(ctx: AnalysisContext) -> list[dict]:
             continue
         sda_net = get_pin_net(ctx, ref, _I2C_SDA_NAMES)
         scl_net = get_pin_net(ctx, ref, _I2C_SCL_NAMES)
+        select = get_pin_net(ctx, ref, ('CS', 'CSB', '~{CS}', '~{CSB}', 'NCS', 'CS_N'))
+        if not sda_net and not scl_net and select and ctx.is_power_net(select):
+            # a sensor named for its SPI use (BME280 SDI and SCK), set to I2C by CSB on the supply
+            sda_net, scl_net = get_pin_net(ctx, ref, ('SDI',)), get_pin_net(ctx, ref, ('SCK', 'SCLK'))
+        elif select and not ctx.is_power_net(select) and len((ctx.nets.get(select) or {}).get('pins', [])) > 1:
+            continue  # its select pin is used: SPI
         if not sda_net or not scl_net:
             continue
         bus_key = f'{sda_net}:{scl_net}'
@@ -1554,9 +1597,12 @@ def validate_i2c_bus(ctx: AnalysisContext) -> list[dict]:
 
         sda_pullups = _find_pullups_on_net_with_bridged(ctx, sda, resistor_nets, net_to_resistors)
         scl_pullups = _find_pullups_on_net_with_bridged(ctx, scl, resistor_nets, net_to_resistors)
+        # pull-ups to a supply that a processor switches: both lines have a resistor to the same net
+        switched = {n for r in net_to_resistors.get(sda, []) for n in resistor_nets[r]} & {n for r in net_to_resistors.get(scl, []) for n in resistor_nets[r]}
+        shared_pull = any(n and not ctx.is_ground(n) for n in switched - {sda, scl})
         for line, net, found in (('SDA', sda, sda_pullups), ('SCL', scl, scl_pullups)):
             others = _who_else(ctx, line_nets(ctx, net), '')
-            if found or 'array' in others:
+            if found or 'array' in others or shared_pull or _on_line(ctx, line_nets(ctx, net), _PULLED_UP_INSIDE):
                 continue
             away = others.get('connector')
             findings.append(make_finding(

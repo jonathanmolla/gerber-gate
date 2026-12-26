@@ -1,7 +1,7 @@
 """Pull-up resistors: found behind series parts, and missing ones named."""
 import unittest
 
-from circuit import D, J, LED, R, chip, circuit, part
+from circuit import C, D, J, LED, R, chip, circuit, part
 from validation_detectors import validate_i2c_bus, validate_pullups
 
 MCU = "STM32F405"
@@ -41,6 +41,38 @@ class PullUps(unittest.TestCase):
             u = chip("U1", "DRV8874", VM="+12V:power_in", more={name: "FLT:open_collector"})
             self.assertEqual(found(u, mcu), [("PU-001", "warning", "FLT")], name)
             self.assertEqual(found(u, mcu, R("R9", "10k", "+3V3", "FLT")), [], name)
+
+    def test_sensor_pins_named_for_spi(self):
+        def bme(csb):
+            return chip("U1", "BME280", VDD="+3V3:power_in", SDI="A", SCK="B", CSB=csb)
+        self.assertEqual([(r, s) for r, s, _ in found(bme("+3V3"), chip("U2", MCU, PB7="A", PB6="B"))], [("PR-001", "error")] * 2)
+        self.assertEqual(found(bme("+3V3"), chip("U2", MCU, PB7="A", PB6="B"), R("R1", "4.7k", "+3V3", "A"), R("R2", "4.7k", "+3V3", "B")), [])
+        self.assertEqual(found(bme("CS"), chip("U2", MCU, PB7="A", PB6="B", PB5="CS")), [])
+        u = chip("U1", "LSM6DSO", VDD="+3V3:power_in", SDA="MOSI", SCL="SCK", CS="CS")
+        self.assertEqual(found(u, chip("U2", MCU, PB7="MOSI", PB6="SCK", PB5="CS")), [])
+
+    def test_i2c_pulled_up_elsewhere(self):
+        shifter = chip("U3", "TXS0108E", VCCA="+3V3:power_in", A1="SDA", A2="SCL")
+        self.assertEqual(found(sensor(), shifter), [])
+        self.assertEqual(found(sensor(), R("R1", "4.7k", "SENS", "SDA"), R("R2", "4.7k", "SENS", "SCL"), chip("U2", MCU, PA1="SENS")), [])
+
+    def test_outputs_that_only_pull_down(self):
+        for value, pin, net in (("DS3231M", "~{INT}/SQW", "X"), ("PCF8574", "~{INT}", "X"), ("DS18B20", "DQ", "X"), ("LM393", "OUT1", "X:open_collector")):
+            mcu = chip("U2", MCU, PA0="X")
+            self.assertEqual(found(chip("U1", value, more={pin: net}), mcu), [("PU-001", "warning", "X")], value)
+            self.assertEqual(found(chip("U1", value, more={pin: net}), mcu, R("R1", "10k", "+3V3", "X")), [], value)
+
+    def test_open_collector_that_nobody_reads(self):
+        self.assertEqual(found(chip("U1", "LMZ31704", more={"RT/CLK": "X:open_collector"}), R("R1", "90k", "X", "GND")), [])
+        self.assertEqual(found(chip("U1", "TPS3840", more={"~{MR}": "X:input"}), part("SW1", "switch", {"1": ("~", "X"), "2": ("~", "GND")})), [])
+
+    def test_push_pull_and_inside_pull_ups(self):
+        self.assertEqual(found(chip("U1", "MPU-6000", INT="X:output"), J("J1", "X")), [])
+        self.assertEqual(found(chip("U1", MCU, NRST="RST"), C("C1", "100nF", "RST")), [])
+        self.assertEqual(found(chip("U1", "APX803", more={"~{RESET}": "RST:open_collector"}), chip("U2", MCU, NRST="RST")), [])
+        self.assertEqual(found(chip("U1", "MCP23017", more={"~{RESET}": "RST:input"}), C("C1", "100nF", "RST")), [("PU-001", "warning", "RST")])
+        for value in ("TPS54331", "MP1584EN", "XL6009E1"):
+            self.assertEqual(found(chip("U1", value, EN="X:input"), C("C1", "10nF", "X")), [], value)
 
     def test_says_possible(self):
         c = circuit(chip("U1", "DRV8874", FAULT_N="FLT:open_collector"), chip("U2", MCU, PA0="FLT"))

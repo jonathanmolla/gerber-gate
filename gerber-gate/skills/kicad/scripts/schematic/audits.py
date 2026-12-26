@@ -331,12 +331,12 @@ def audit_datasheet_coverage(components: list[dict],
         candidates.append((_base, "documentation", "datasheets"))
     # "05-datasheets", "Data Sheets", "datasheets_pdf", also one level down in a documents folder
     for _base in _bases:
-        for _docs in ((), ("docs",), ("doc",), ("documentation",), ("documents",), ("hardware",)):
+        for _docs in ((), ("docs",), ("doc",), ("documentation",), ("documents",), ("hardware",), ("hardware", "docs"), ("parts",), ("reference",), ("references",)):
             try:
                 _names = sorted(_os.listdir(_os.path.join(_base, *_docs)))
             except OSError:
                 continue
-            candidates.extend((_base, *_docs, n) for n in _names if re.match(r"(?i)[\d\W_]*data[ _-]?sheets?(?![a-z])", n))
+            candidates.extend((_base, *_docs, n) for n in _names if re.match(r"(?i)(?:.*[\W\d_])?data[ _-]?sheets?(?![a-z])", n))
 
     def _on_disk(base: str, *names: str) -> str:
         # Each folder as its directory entry is spelled: a case-insensitive filesystem

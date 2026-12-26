@@ -5898,7 +5898,7 @@ _INTERNAL_REG_PART_PINS = (
 
 # Charge-pump pins, which take only a capacitor. CPH, CPL, VCP: DRV8874 SLVSF66A pin functions;
 # C1+, C1-, C2+, C2-: MAX202; CAP+, CAP-: ICL7660; CPO, CPI, VCP: TMC2209.
-_CHARGE_PUMP_PIN = re.compile(r"CP[HLPNOI12]|CP[12]?[HLPN+-]|C[P]?[1-4]?[+-]|C[1-4][PN]|CFLY[12]?[PN+-]?|CAP[12]?[+-]|V?CP|VCHP|VPUMP|CPOUT")
+_CHARGE_PUMP_PIN = re.compile(r"CP[HLPNMOI12]|CP[12]?[HLPN+-]|C[P]?[1-4]?[+-]|C[1-4][PN]|CFLY[12]?[PN+-]?|CAP[12]?[PNM+-]|CPUMP|V?CP|VCHP|VPUMP|CPOUT")
 
 
 def is_charge_pump_pin(pin_name: str) -> bool:

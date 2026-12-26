@@ -537,7 +537,9 @@ def run_checks(board: BoardData, facts: PcbFacts, *, include_trace_segments: boo
     ignored_checks = project_settings.get('_ignored_drc_checks', frozenset())
     placement = analyze_placement(footprints, outline,
                                   check_overlaps='courtyards_overlap' not in ignored_checks,
-                                  board_area_mm2=board.board_area_mm2)
+                                  board_area_mm2=board.board_area_mm2,
+                                  copper_edge_mm=None if 'copper_edge_clearance' in ignored_checks
+                                  else (project_settings.get('design_rules') or {}).get('min_copper_edge_clearance'))
 
     # DFM (Design for Manufacturing) scoring
     design_rules = (project_settings.get('design_rules')

@@ -659,6 +659,8 @@ def check_output_voltage(ctx, w, regulators):
 
 
 _NODE_PIN = re.compile(r"(?:SW|LX|PH|PHASE|SWITCH|SWN|VSW|SW_?OUT)_?([A-D1-4]?)", re.I)
+_BRIDGE_PIN = re.compile(r"(?:VS|HS|SH)_?([A-D1-4]?)", re.I)                # a gate driver's: IR2104 VS, UCC27211 HS, DRV8301 SH_A
+_OTHER_BOOT_NAMES = re.compile(r"(?:BS|CB|BOOST|HB|VB)_?[A-D1-4]?", re.I)   # MP2307 BS, LMR51430 CB, MCP16301 BOOST; counted only beside a switch pin in use
 _NO_MODE_PINS = re.compile(r"STM32|GD32|AT32|CH32|ESP|MCU|IMX|RT10|LPC|KINETIS|MK\d", re.I)       # their BOOT pin selects the start-up mode
 
 
@@ -666,35 +668,42 @@ def check_bootstrap(ctx, w, _regulators, _crystals):
     """HP-001: a switching regulator's bootstrap pin without its capacitor to the switch pin."""
     out = []
     for comp in ctx.components:
-        if comp["type"] != "ic" or not is_fitted(comp) or _NO_MODE_PINS.search(_text(comp)):
+        if comp["type"] != "ic" or not is_fitted(comp) or _NO_MODE_PINS.search(f"{comp.get('value') or ''} {symbol_name(comp.get('lib_id') or '')}"):
             continue
         ref = comp["reference"]
         pins = w.pins(ref)
         switches = [(m[1].upper(), net) for name, net in pins.values() if net and (m := _NODE_PIN.fullmatch(re.sub(r"[~{}]", "", name)))]
         for name, net in pins.values():
-            if not net or not _is_bootstrap_pin_name(name):
+            if not net or w.level(net) or not (_is_bootstrap_pin_name(name) or _OTHER_BOOT_NAMES.fullmatch(name)):
                 continue
             channel = m[1] if (m := re.search(r"_?([A-D1-4])$", name.upper())) else ""
             mine = [n for c, n in switches if not channel or not c or c == channel]
             # only a channel in use: something other than capacitors, usually the coil, hangs on its switch pin
             mine = [n for n in mine if any(c["type"] in ("inductor", "transformer") for c, _, _ in w.on(n, ref))]
+            if not mine:
+                mine = [n for nm, n in pins.values() if n and (m := _BRIDGE_PIN.fullmatch(nm)) and (not channel or not m[1] or m[1].upper() == channel)
+                        and not w.level(n) and any(c["type"] == "transistor" for c, _, _ in w.on(n, ref))]
             if not mine or _bootstrap_capacitor(ctx, ref, net):
                 continue
             rest = [c for c, _, _ in w.on(net, ref) if c["type"] != "test_point"]
             to_ground = [c for c in rest if c["type"] == "capacitor" and w.level(w.far(c["reference"], net)) == GND]
-            if rest and not to_ground:
+            if any(c["type"] != "diode" for c in rest) and not to_ground:
                 continue                                                                      # some other arrangement
-            wrong = f"{to_ground[0]['reference']} goes to ground instead of the switch pin" if to_ground else "nothing is connected to it"
+            wrong = f"{to_ground[0]['reference']} goes to ground instead of the switch pin" if to_ground else "only a diode is connected to it" if rest else "nothing is connected to it"
             out.append(_finding(
                 ctx, "HP-001", comp, f"{_label(comp)} has no bootstrap capacitor at pin {name}: {wrong}",
-                f"The capacitor from {name} to the switch pin ({_name(mine[0])}) powers the upper transistor of {ref}. Without it the regulator does not start, "
-                "or gives a wrong voltage.", f"Fit the capacitor that the datasheet of {ref} asks for between {name} and the switch pin, usually 100 nF.",
-                [net, mine[0]], not to_ground, "The supply does not work", [c["reference"] for c in to_ground]))
+                f"The capacitor from {name} to the switch pin ({_name(mine[0])}) drives the upper transistor. Without it the circuit does not start, "
+                "or works badly.", f"Fit the capacitor that the datasheet of {ref} asks for between {name} and the switch pin, usually 100 nF.",
+                [net, mine[0]], not to_ground, "The supply or driver does not work", [c["reference"] for c in to_ground]))
     return out
 
 
 # The largest load a crystal is made for is about 30 pF; most ask for 6 to 20 pF.
 _MOST_CRYSTAL_LOAD = 33.0
+
+
+def _farads(value):
+    return next(f"{value * k:g} {u}" for k, u in ((1e12, "pF"), (1e9, "nF"), (1e6, "uF")) if value * k < 1000 or u == "uF")
 
 
 def check_crystal_capacitors(ctx, w, _regulators, crystals):
@@ -706,7 +715,7 @@ def check_crystal_capacitors(ctx, w, _regulators, crystals):
         if len(legs) != 2 or not comp or x.get("load_cap_status") in ("out_of_spec", "marginal"):
             continue
         a, b = sorted(legs, key=lambda leg: leg["farads"])
-        pf = lambda leg: f"{' + '.join(leg['refs'])} ({leg['farads'] * 1e12:g} pF)"
+        pf = lambda leg: f"{' + '.join(leg['refs'])} ({_farads(leg['farads'])})"
         load = x.get("effective_load_pF") or 0
         if a["farads"] > 0 and b["farads"] >= 3 * a["farads"]:
             what = f"The two capacitors of crystal {comp['reference']} differ a lot: {pf(b)} and {pf(a)}"
@@ -722,7 +731,11 @@ def check_crystal_capacitors(ctx, w, _regulators, crystals):
     return out
 
 
-_FLYING = [(re.compile(p, re.I), q) for p, q in ((r"CPH(\d?)", "CPL{}"), (r"CP1", "CP2"), (r"C(\d)\+", "C{}-"), (r"CAP(\d?)\+", "CAP{}-"), (r"C(\d)P", "C{}N"), (r"CP(\d?)P", "CP{}N"))]
+# Parts whose C1+ and C1- are a charge pump; on others these names are comparator inputs
+_RS232 = re.compile(r"(?:MAX|ST|SP|ICL|ADM|LT|TRS|SN65C|HIN|ISL)\d*(?:232|202|2[0-4]\d|32[2-4]\d)", re.I)
+_PUMP_PARTS = re.compile(r"DRV8[1-8]\d\d|TMC[25]\d{3}|A49\d\d", re.I)
+
+_FLYING = [(re.compile(p, re.I), q) for p, q in ((r"CPH(\d?)", "CPL{}"), (r"CP1", "CP2"), (r"C(\d)\+", "C{}-"), (r"CAP(\d?)\+", "CAP{}-"), (r"C(\d)P", "C{}N"), (r"CP(\d?)P", "CP{}N"), (r"CPO", "CPI"), (r"CFLY(\d?)\+", "CFLY{}-"), (r"C\+", "C-"))]
 
 
 def check_charge_pump(ctx, w, _regulators, _crystals):
@@ -733,15 +746,18 @@ def check_charge_pump(ctx, w, _regulators, _crystals):
             continue
         ref = comp["reference"]
         nets = {re.sub(r"[_ ]", "", name).upper(): net for name, net in w.pins(ref).values() if name}
-        bare = lambda net: net and not w.level(net) and not [c for c, _, _ in w.on(net, ref) if c["type"] != "test_point"]
+        known = bool(_PUMP_PARTS.search(str(comp.get("value") or "")))
+        rs232 = bool(_RS232.search(str(comp.get("value") or "")))
+        bare = lambda net: net and not w.level(net) and not (ctx.nets.get(net) or {}).get("no_connect") and not [c for c, _, _ in w.on(net, ref) if c["type"] != "test_point"]
         pairs = [(name, other) for name in nets for rx, q in _FLYING if (m := rx.fullmatch(name)) and (other := q.format(*m.groups())) in nets]
-        used = [p for p in pairs if not (bare(nets[p[0]]) and bare(nets[p[1]]))]
+        if not rs232:
+            pairs = [p for p in pairs if not re.fullmatch(r"C\d[+P]", p[0])]
         for a, b in pairs:
-            if bare(nets[a]) and bare(nets[b]) and (used or a.startswith(("CPH", "CAP"))):
+            if bare(nets[a]) and bare(nets[b]) and (rs232 or known or a.startswith(("CPH", "CAP", "CFLY"))):
                 out.append(_finding(ctx, "HP-003", comp, f"{_label(comp)} has no capacitor between its charge-pump pins {a} and {b}",
                                     f"{ref} makes an extra voltage by charging a capacitor between these pins. Without it, the outputs that need that voltage do not work.",
                                     f"Fit the capacitor that the datasheet of {ref} asks for between {a} and {b}.", [nets[a], nets[b]], True, "The chip does not work as intended"))
-        if "VCP" in nets and pairs and bare(nets["VCP"]):
+        if "VCP" in nets and (pairs or known) and bare(nets["VCP"]):
             out.append(_finding(ctx, "HP-003", comp, f"{_label(comp)} has no capacitor at its charge-pump output VCP",
                                 "The charge pump stores its voltage in a capacitor from VCP to the supply pin.",
                                 f"Fit the capacitor that the datasheet of {ref} asks for at VCP.", [nets["VCP"]], True, "The chip does not work as intended"))

@@ -25,7 +25,7 @@ def edge(part):
 
 class Edge(unittest.TestCase):
     def test_connectors_marks_and_logos(self):
-        for part in (fp("J1", 49, "mylib:XT30"), fp("P4", 47.8), fp("USB1", 49), fp("FD1", 47.2), fp("G***", 47.2, pads=()), fp("H1", 47.6), fp("X9", 49, "Connector_USB:USB_C"), fp("SW1", 49)):
+        for part in (fp("J1", 49, "mylib:XT30"), fp("P4", 47.8), fp("USB1", 49), fp("FD1", 47.2), fp("G***", 47.2, pads=()), fp("H1", 47.6), fp("X9", 49, "Connector_USB:USB_C"), fp("SW1", 49), fp("JP1", 47.8), fp("RV1", 49), fp("USB_C1", 49), fp("J3", 50)):
             with self.subTest(part["reference"]):
                 self.assertEqual(edge(part), [("PM-002", "info")])
 
@@ -35,6 +35,13 @@ class Edge(unittest.TestCase):
         self.assertEqual(edge(fp("J1", 49.5, pads=((-1, 0), (1, 0)))), [("PM-002", "error")])
         self.assertEqual(edge(fp("J1", 60)), [("PM-002", "warning")])
         self.assertEqual(edge(fp("J1", 25)), [])
+
+    def test_copper_keeps_the_boards_own_distance(self):
+        for x, limit, want in ((49.3, 0.5, "error"), (49.3, 0.1, "info"), (49.3, None, "info"), (48.9, 0.5, "info")):
+            part = fp("J5", x)
+            part["pads"][0].update(width=1.0, height=1.0, shape="rect")
+            got = analyze_placement([part], OUTLINE, copper_edge_mm=limit)["edge_clearance_warnings"]
+            self.assertEqual([f["severity"] for f in got], [want], (x, limit))
 
 
 class Paperwork(unittest.TestCase):
@@ -48,7 +55,7 @@ class Paperwork(unittest.TestCase):
             self.assertEqual({f["rule_id"]: f["severity"] for f in got}, {"DS-001": "info", "SS-001": "info"})
 
     def test_datasheet_folder_names(self):
-        for name in ("05-datasheets", "Data Sheets", "docs/datasheets-pdf", "05_Datasheet", "datasheets"):
+        for name in ("05-datasheets", "Data Sheets", "docs/datasheets-pdf", "05_Datasheet", "component-datasheets", "parts/datasheets", "hardware/docs/datasheets", "datasheets"):
             with self.subTest(name), tempfile.TemporaryDirectory() as d:
                 project = Path(d) / "a" / "b"
                 (project / name).mkdir(parents=True)
