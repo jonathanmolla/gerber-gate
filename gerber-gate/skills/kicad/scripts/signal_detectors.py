@@ -5896,6 +5896,15 @@ _INTERNAL_REG_PART_PINS = (
 )
 
 
+# Charge-pump pins, which take only a capacitor. CPH, CPL, VCP: DRV8874 SLVSF66A pin functions;
+# C1+, C1-, C2+, C2-: MAX202; CAP+, CAP-: ICL7660; CPO, CPI, VCP: TMC2209.
+_CHARGE_PUMP_PIN = re.compile(r"CP[HLPNOI12]|CP[12]?[HLPN+-]|C[P]?[1-4]?[+-]|C[1-4][PN]|CFLY[12]?[PN+-]?|CAP[12]?[+-]|V?CP|VCHP|VPUMP|CPOUT")
+
+
+def is_charge_pump_pin(pin_name: str) -> bool:
+    return bool(_CHARGE_PUMP_PIN.fullmatch((pin_name or "").upper().replace("_", "")))
+
+
 def _is_internal_regulator_pin(pin_name: str, part: str = "") -> bool:
     """True for an IC pin named as its internal regulator's output; *part* is the part's
     value, lib_id and MPN text, for the names that count only on a named part."""
@@ -6237,6 +6246,9 @@ def audit_power_pin_dc_paths(ctx: AnalysisContext,
                 continue
 
             if _is_bootstrap_supply_pin(ctx, ref, net_name, pin_name):
+                continue
+            # A charge pump makes its own voltage and takes only a capacitor (HP-003 reports a missing one)
+            if is_charge_pump_pin(pin_name):
                 continue
 
             # If a connector is on this net, external DC supply is plausible.

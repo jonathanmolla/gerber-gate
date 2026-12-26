@@ -33,7 +33,7 @@ _STAGE_RULES: Dict[str, List[str]] = {
         'PU-', 'VM-', 'PR-', 'PS-001',
         'LR-', 'FS-', 'IA-',
         # Gerber Gate's own
-        'PO-', 'XP-', 'RV-',
+        'PO-', 'XP-', 'RV-', 'HP-',
         # *-DET rules (schematic-level detectors)
         'VD-DET', 'RC-DET', 'LC-DET', 'XL-DET', 'OA-DET', 'TR-DET',
         'BR-DET', 'LD-DET', 'PR-DET', 'IL-DET', 'DC-DET', 'CS-DET',

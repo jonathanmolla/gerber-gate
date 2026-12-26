@@ -582,7 +582,7 @@ def run_domain_detectors(ctx: AnalysisContext, topo: dict) -> dict:
     pm_001_findings = detect_wrong_signal_type(ctx)
     ex_001_findings = detect_missing_required_components(ctx, power_regulators)
 
-    gate_findings = run_gate_checks(ctx, power_regulators)
+    gate_findings = run_gate_checks(ctx, power_regulators, crystal_circuits)
 
     # New domain detectors (rich format)
     wireless_modules = detect_wireless_modules(ctx)

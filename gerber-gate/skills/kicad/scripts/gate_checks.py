@@ -16,9 +16,10 @@ import re
 from detector_helpers import is_fitted, is_tvs_diode, symbol_name
 from finding_schema import make_finding, make_provenance
 from kicad_core.netnames import net_leaf, negative_split_rails, parse_voltage_from_net_name
+from kicad_core.passives import crystal_load_legs
 from kicad_core.parts import _REGULATOR_VREF, _longest_vref_key
 from kicad_types import AnalysisContext
-from signal_detectors import _names_pchannel
+from signal_detectors import _bootstrap_capacitor, _is_bootstrap_pin_name, _names_pchannel
 
 GND, POS, NEG = "ground", "positive", "negative"
 _THROUGH = ("fuse", "ferrite_bead", "switch", "inductor", "jumper", "net_tie")
@@ -117,11 +118,11 @@ def _name(net):
 
 def _finding(ctx, rule, comp, what, why, fix, nets, sure, impact, others=(), severity=None):
     return make_finding(
-        detector="gate_checks", rule_id=rule, category={"PO": "polarity", "RV": "power"}.get(rule[:2], "wiring"),
+        detector="gate_checks", rule_id=rule, category={"PO": "polarity", "RV": "power", "HP": "missing_part"}.get(rule[:2], "wiring"),
         summary=("" if sure else "Possible: ") + what, description=why, severity=severity or ("error" if sure else "warning"),
         confidence="deterministic" if sure else "heuristic", evidence_source="topology",
         components=[comp["reference"], *others], nets=[n for n in nets if n], recommendation=fix,
-        report_section={"PO": "Parts fitted the wrong way round", "RV": "Supply voltages"}.get(rule[:2], "Swapped signals"), impact=impact,
+        report_section={"PO": "Parts fitted the wrong way round", "RV": "Supply voltages", "HP": "Missing helper parts"}.get(rule[:2], "Swapped signals"), impact=impact,
         provenance=make_provenance("gate_" + rule.lower().replace("-", "_"), "deterministic" if sure else "heuristic", [comp["reference"]]),
         schema_era="v1.4", source=ctx.source)
 
@@ -657,7 +658,98 @@ def check_output_voltage(ctx, w, regulators):
     return out
 
 
-def run_gate_checks(ctx: AnalysisContext, regulators: list[dict] = ()) -> list[dict]:
+_NODE_PIN = re.compile(r"(?:SW|LX|PH|PHASE|SWITCH|SWN|VSW|SW_?OUT)_?([A-D1-4]?)", re.I)
+_NO_MODE_PINS = re.compile(r"STM32|GD32|AT32|CH32|ESP|MCU|IMX|RT10|LPC|KINETIS|MK\d", re.I)       # their BOOT pin selects the start-up mode
+
+
+def check_bootstrap(ctx, w, _regulators, _crystals):
+    """HP-001: a switching regulator's bootstrap pin without its capacitor to the switch pin."""
+    out = []
+    for comp in ctx.components:
+        if comp["type"] != "ic" or not is_fitted(comp) or _NO_MODE_PINS.search(_text(comp)):
+            continue
+        ref = comp["reference"]
+        pins = w.pins(ref)
+        switches = [(m[1].upper(), net) for name, net in pins.values() if net and (m := _NODE_PIN.fullmatch(re.sub(r"[~{}]", "", name)))]
+        for name, net in pins.values():
+            if not net or not _is_bootstrap_pin_name(name):
+                continue
+            channel = m[1] if (m := re.search(r"_?([A-D1-4])$", name.upper())) else ""
+            mine = [n for c, n in switches if not channel or not c or c == channel]
+            # only a channel in use: something other than capacitors, usually the coil, hangs on its switch pin
+            mine = [n for n in mine if any(c["type"] in ("inductor", "transformer") for c, _, _ in w.on(n, ref))]
+            if not mine or _bootstrap_capacitor(ctx, ref, net):
+                continue
+            rest = [c for c, _, _ in w.on(net, ref) if c["type"] != "test_point"]
+            to_ground = [c for c in rest if c["type"] == "capacitor" and w.level(w.far(c["reference"], net)) == GND]
+            if rest and not to_ground:
+                continue                                                                      # some other arrangement
+            wrong = f"{to_ground[0]['reference']} goes to ground instead of the switch pin" if to_ground else "nothing is connected to it"
+            out.append(_finding(
+                ctx, "HP-001", comp, f"{_label(comp)} has no bootstrap capacitor at pin {name}: {wrong}",
+                f"The capacitor from {name} to the switch pin ({_name(mine[0])}) powers the upper transistor of {ref}. Without it the regulator does not start, "
+                "or gives a wrong voltage.", f"Fit the capacitor that the datasheet of {ref} asks for between {name} and the switch pin, usually 100 nF.",
+                [net, mine[0]], not to_ground, "The supply does not work", [c["reference"] for c in to_ground]))
+    return out
+
+
+# The largest load a crystal is made for is about 30 pF; most ask for 6 to 20 pF.
+_MOST_CRYSTAL_LOAD = 33.0
+
+
+def check_crystal_capacitors(ctx, w, _regulators, crystals):
+    """HP-002: crystal capacitors that no crystal asks for. A load that the value states is checked by XT-001."""
+    out = []
+    for x in crystals:
+        legs = crystal_load_legs(x.get("load_caps") or [])
+        comp = ctx.comp_lookup.get(x.get("reference"))
+        if len(legs) != 2 or not comp or x.get("load_cap_status") in ("out_of_spec", "marginal"):
+            continue
+        a, b = sorted(legs, key=lambda leg: leg["farads"])
+        pf = lambda leg: f"{' + '.join(leg['refs'])} ({leg['farads'] * 1e12:g} pF)"
+        load = x.get("effective_load_pF") or 0
+        if a["farads"] > 0 and b["farads"] >= 3 * a["farads"]:
+            what = f"The two capacitors of crystal {comp['reference']} differ a lot: {pf(b)} and {pf(a)}"
+        elif load > _MOST_CRYSTAL_LOAD:
+            what = f"The capacitors of crystal {comp['reference']} look too large: {pf(a)} and {pf(b)} load it with about {load:.0f} pF"
+        else:
+            continue
+        out.append(_finding(ctx, "HP-002", comp, what,
+                            "The two capacitors are normally equal, and together they give the load that the crystal's datasheet names, mostly 6 to 20 pF. "
+                            "Other values shift the frequency or stop the crystal from starting.",
+                            f"Compare both values with the load capacitance in the datasheet of {comp['reference']}.",
+                            [leg["net"] for leg in legs], False, "The clock may not start", [r for leg in legs for r in leg["refs"]], severity="warning"))
+    return out
+
+
+_FLYING = [(re.compile(p, re.I), q) for p, q in ((r"CPH(\d?)", "CPL{}"), (r"CP1", "CP2"), (r"C(\d)\+", "C{}-"), (r"CAP(\d?)\+", "CAP{}-"), (r"C(\d)P", "C{}N"), (r"CP(\d?)P", "CP{}N"))]
+
+
+def check_charge_pump(ctx, w, _regulators, _crystals):
+    """HP-003: a charge pump without its capacitor. Reported only when nothing else is on the pins: C1+ also names a comparator input."""
+    out = []
+    for comp in ctx.components:
+        if comp["type"] != "ic" or not is_fitted(comp):
+            continue
+        ref = comp["reference"]
+        nets = {re.sub(r"[_ ]", "", name).upper(): net for name, net in w.pins(ref).values() if name}
+        bare = lambda net: net and not w.level(net) and not [c for c, _, _ in w.on(net, ref) if c["type"] != "test_point"]
+        pairs = [(name, other) for name in nets for rx, q in _FLYING if (m := rx.fullmatch(name)) and (other := q.format(*m.groups())) in nets]
+        used = [p for p in pairs if not (bare(nets[p[0]]) and bare(nets[p[1]]))]
+        for a, b in pairs:
+            if bare(nets[a]) and bare(nets[b]) and (used or a.startswith(("CPH", "CAP"))):
+                out.append(_finding(ctx, "HP-003", comp, f"{_label(comp)} has no capacitor between its charge-pump pins {a} and {b}",
+                                    f"{ref} makes an extra voltage by charging a capacitor between these pins. Without it, the outputs that need that voltage do not work.",
+                                    f"Fit the capacitor that the datasheet of {ref} asks for between {a} and {b}.", [nets[a], nets[b]], True, "The chip does not work as intended"))
+        if "VCP" in nets and pairs and bare(nets["VCP"]):
+            out.append(_finding(ctx, "HP-003", comp, f"{_label(comp)} has no capacitor at its charge-pump output VCP",
+                                "The charge pump stores its voltage in a capacitor from VCP to the supply pin.",
+                                f"Fit the capacitor that the datasheet of {ref} asks for at VCP.", [nets["VCP"]], True, "The chip does not work as intended"))
+    return out
+
+
+def run_gate_checks(ctx: AnalysisContext, regulators: list[dict] = (), crystals: list[dict] = ()) -> list[dict]:
     w = _Wiring(ctx)
-    return check_output_voltage(ctx, w, regulators) + [f for check in (check_capacitor_polarity, check_diode_polarity, check_diode_footprints, check_transistor_polarity, check_swapped_signals)
+    helpers = [f for check in (check_bootstrap, check_crystal_capacitors, check_charge_pump) for f in check(ctx, w, regulators, crystals)]
+    return check_output_voltage(ctx, w, regulators) + helpers + [f for check in (check_capacitor_polarity, check_diode_polarity, check_diode_footprints, check_transistor_polarity, check_swapped_signals)
             for f in check(ctx, w)]
