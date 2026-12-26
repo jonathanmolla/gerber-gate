@@ -1985,6 +1985,27 @@ def _drives_external_pass(ctx: AnalysisContext, ref: str) -> bool:
     return False
 
 
+# TI's TPS54xxx converters and others call the feedback pin VSENSE. The same names are used for remote
+# or current sensing, so they count only with a resistor divider on the net.
+_SENSE_FEEDBACK_PINS = frozenset({"VSENSE", "VSNS", "VSEN", "SENSE", "SNS", "FBX", "FEEDBACK"})
+
+
+def _sits_on_divider(ctx: AnalysisContext, net: str | None) -> bool:
+    """One resistor on *net* goes to ground and another to something else."""
+    to_ground = elsewhere = False
+    for p in (ctx.nets.get(net) or {}).get("pins", []):
+        if (ctx.comp_lookup.get(p["component"]) or {}).get("type") != "resistor":
+            continue
+        n1, n2 = ctx.get_two_pin_nets(p["component"])
+        far = n2 if n1 == net else n1
+        if far and far != net:
+            if ctx.is_ground(far):
+                to_ground = True
+            elif (ctx.parsed_values.get(p["component"]) or 0) >= 100:
+                elsewhere = True
+    return to_ground and elsewhere
+
+
 def _screen_regulator_candidate(ctx: AnalysisContext, ic: dict) -> _RegulatorCandidate | dict | None:
     """Reject non-regulators; return the keyword-only PMIC record finished, else the candidate."""
     ref = ic["reference"]
@@ -2049,6 +2070,8 @@ def _screen_regulator_candidate(ctx: AnalysisContext, ic: dict) -> _RegulatorCan
             # Composite names like "FB/VOUT" also set vout_pin
             if not vout_pin and pn_parts & _VOUT_PIN_NAMES:
                 vout_pin = (pname, net)
+        elif pn_parts & _SENSE_FEEDBACK_PINS and _sits_on_divider(ctx, net):
+            fb_candidates.append((pname, net))
         elif pn_parts & {"SW", "PH", "LX"} or (pn_base in ("VLX", "VLXSMPS")
                                                and _drives_smps_inductor(ctx, ref, net)):
             if not sw_pin:

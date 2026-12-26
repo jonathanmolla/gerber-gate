@@ -179,31 +179,69 @@ def _touch_nets(pcb: Dict) -> set:
     return nets
 
 
+_AUTO_NET = re.compile(r'^(?:Net|unconnected)-\((?:[^()]*?[A-Za-z_]*\d+[A-Za-z]?)-(.+)\)$', re.I)
+# A net whose name says it holds still, or moves at human speed, is not fast because it also says USB or ETH.
+_STATIC_WORDS = frozenset(
+    'ID GPIO BOOT EN ENABLE NEN RST RESET NRST NRESET INT IRQ LED DET DETECT CC CC1 CC2 SBU SBU1 SBU2 PWR POWER VBUS VDD VCC SHIELD SHLD '
+    'SEL FAULT FLT PG PGOOD OC OE SENSE DIS DISABLE STAT STATUS WAKE CFG CONFIG ADDR ADR SW BTN BUTTON KEY MODE STRAP PU PD ACT ACTIVE LINK '
+    'SPEED FLAG CHG ALERT READY RDY BUSY OK GOOD ON OFF ONOFF SUSPEND PRESENT INSERT INSERTED CONN CONNECTED TEMP RBIAS BIAS PLUG VSENSE CS NCS CSN SS NSS CE CKE WP HOLD'.split())
+_CLOCK_WORD = re.compile(r'(?:CLK|CLOCK|XTAL|SCK|(?<![A-Z])(?:OSC|HSE|LSE|XIN|XOUT|TCXO))', re.I)
+_FAST_WORD = re.compile(r'(?:USB|HDMI|TMDS|(?<![A-Z])ETH|MII|PCIE|(?<![A-Z])L?P?DDR|SDRAM|LVDS|MIPI|SATA|(?<![A-Z])[QO]?SPI\d*(?![A-Z])|MOSI|MISO|'
+                        r'(?<![A-Z])SDIO|SDMMC|(?<![A-Z])RF(?![A-Z])|(?<![A-Z])ANT(?:ENNA)?(?![A-Z]))', re.I)
+
+
+def _own_name(name: str) -> str:
+    """The net's own name: no sheet path, and only the pin of Net-(U1-PIN)."""
+    leaf = net_leaf(unescape_string(name or ''))
+    auto = _AUTO_NET.match(leaf)
+    return auto.group(1) if auto else leaf
+
+
+def _says_static(own: str) -> bool:
+    words = [w for w in re.split(r'[^A-Z0-9]+', own.upper()) if w]
+    return any(w in _STATIC_WORDS or re.sub(r'\d+$', '', w) in _STATIC_WORDS for w in words)
+
+
 def _is_clock_net(name: str) -> bool:
     """Heuristic: is this net name likely a clock signal?"""
-    if not name:
-        return False
-    low = name.lower()
-    clock_patterns = ('clk', 'clock', 'xtal', 'osc', 'mclk', 'bclk',
-                      'sclk', 'pclk', 'hclk', 'fclk', 'lrclk', 'sck',
-                      'hse', 'lse', 'xin', 'xout', 'clkin', 'clkout')
-    for p in clock_patterns:
-        if p in low:
-            return True
-    return False
+    own = _own_name(name)
+    return bool(_CLOCK_WORD.search(own)) and not _says_static(own)
 
 
 def _is_high_speed_net(name: str) -> bool:
     """Heuristic: is this net likely high-speed (>10 MHz edge rates)?"""
-    if _is_clock_net(name):
-        return True
-    low = name.lower()
-    hs_patterns = ('usb', 'hdmi', 'eth', 'rgmii', 'sgmii', 'pcie',
-                   'ddr', 'sdram', 'lvds', 'mipi', 'sata')
-    for p in hs_patterns:
-        if p in low:
-            return True
-    return False
+    own = _own_name(name)
+    return _is_clock_net(name) or (bool(_FAST_WORD.search(own)) and not _says_static(own))
+
+
+# Pin names that carry fast edges whatever the net is called. Whole names only: PA5/SPI1_SCK says what a pin
+# can do, not what this one does.
+_FAST_PIN = re.compile(r'(?:USB_?)?D[+-]|USB_?D[PMN]|S?CLK[PN+-]?|SCK|MOSI|MISO|S?CLK_?(?:IN|OUT)|XTAL\d?|TX[CD]?[PN+-]|RX[CD]?[PN+-]|'
+                       r'MD[IX]?_?\d?[PN+-]|TXC|RXC|RF_?(?:IN|OUT|IO)?|ANT(?:ENNA)?', re.I)
+
+
+def _fast_pin_nets(pcb: Dict) -> set:
+    """Nets on a pin of a fitted part whose whole name is a fast function (SCK, USB_DP, D+)."""
+    out = set()
+    for fp in (pcb or {}).get('footprints') or []:
+        if fp.get('dnp'):
+            continue
+        for pad in (fp.get('pad_nets') or {}).values():
+            if isinstance(pad, dict) and pad.get('net') and _FAST_PIN.fullmatch(str(pad.get('pin') or '')):
+                out.add(pad['net'])
+    return out
+
+
+def _slow_net_note(rule: str, category: str, rows: list, what: str, act: str) -> Dict:
+    """One info finding for every net without a sign of fast edges, so none is dropped and none is an alarm."""
+    names = [r[0] for r in rows]
+    return _make_finding(
+        category, 'INFO', rule,
+        title=f'{len(rows)} net{"s" * (len(rows) != 1)} {what}, with no sign of fast signals',
+        description=(
+            'Nothing in the net or pin names says that these carry fast edges, and then the gap does no harm: '
+            + '; '.join(f'{n} ({d})' for n, d in rows[:25]) + (f'; and {len(rows) - 25} more' if len(rows) > 25 else '') + '.'),
+        nets=names, recommendation=act, confidence='heuristic', is_high_speed_or_clock=False, schema_era="v3.0")
 
 
 def _safe_float(val, default=0.0):
@@ -475,6 +513,8 @@ def check_return_path_coverage(pcb: Dict, severity_threshold: str = 'all') -> Li
         return findings
 
     touch = _touch_nets(pcb)
+    fast_pins = _fast_pin_nets(pcb)
+    slow = []
 
     for entry in rpc:
         net_name = entry.get('net', '')
@@ -505,19 +545,20 @@ def check_return_path_coverage(pcb: Dict, severity_threshold: str = 'all') -> Li
             ))
             continue
 
-        is_hs = _is_high_speed_net(net_name) or _is_clock_net(net_name)
+        is_hs = _is_high_speed_net(net_name) or (net_name in fast_pins and not _says_static(_own_name(net_name)))
+        if not is_hs:
+            slow.append((net_name, coverage, trace_mm))
+            continue
 
         if coverage < 50:
             severity = 'CRITICAL'
             title = 'Signal has major reference plane gap'
         elif coverage < 80:
-            severity = 'CRITICAL' if is_hs else 'HIGH'
+            severity = 'CRITICAL'
             title = 'Signal has significant reference plane gap'
-        elif coverage < 95:
-            severity = 'HIGH' if is_hs else 'MEDIUM'
-            title = 'Signal has partial reference plane gap'
         else:
-            continue
+            severity = 'HIGH'
+            title = 'Signal has partial reference plane gap'
 
         findings.append(_make_finding(
             'ground_plane', severity, 'GP-001',
@@ -540,6 +581,12 @@ def check_return_path_coverage(pcb: Dict, severity_threshold: str = 'all') -> Li
             schema_era="v3.0",
         ))
 
+    if slow:
+        slow.sort(key=lambda r: r[1])
+        findings.append(_slow_net_note(
+            'GP-001', 'ground_plane', [(n, f'{c:.0f}% covered over {mm:.0f} mm') for n, c, mm in slow],
+            'cross gaps in the reference plane',
+            'Check only whether one of them does carry a fast signal, such as a clock, USB, or a bus above about 10 MHz. If so, route it over solid ground.'))
     findings.extend(_split_crossing_findings(pcb, touch))
     return findings
 
@@ -767,6 +814,43 @@ def check_decoupling_distance(pcb: Dict) -> List[Dict]:
     return findings
 
 
+def _supply_nets(schematic: Optional[Dict], fp: Dict) -> Optional[List[str]]:
+    """The non-ground nets on the IC's supply pins, by the schematic's pin types. None when the
+    schematic is missing or its symbol leaves pins untyped; [] when no pin takes power."""
+    nets, kinds = set(), set()
+    for name, net in ((schematic or {}).get('nets') or {}).items():
+        for p in net.get('pins', []) if isinstance(net, dict) else []:
+            if p.get('component') == fp.get('reference'):
+                kind = str(p.get('pin_type') or '').split('+')[0]
+                kinds.add(kind)
+                if kind == 'power_in' and not is_ground_name(name):
+                    nets.add(name)
+    if not nets and (not kinds or kinds & {'', 'passive', 'unspecified', 'power_in', 'power_out'}):
+        return None
+    # the board writes a sheet's net with its path, the schematic check may not
+    board = {p.get('net') for p in (fp.get('pad_nets') or {}).values() if p.get('net')}
+    return sorted(n for n in board if n in nets or n.rsplit('/', 1)[-1] in nets) or (None if nets else [])
+
+
+def _what_is_there(fp: Dict, supplies: Optional[List[str]], footprints: List[Dict]) -> str:
+    """Names the nearest capacitor to ground on the same supply, and any close one that goes elsewhere."""
+    if not supplies or fp.get('x') is None:
+        return ''
+    close, best = [], None
+    for cap in footprints:
+        nets = {p.get('net') for p in (cap.get('pad_nets') or {}).values()}
+        if not cap.get('reference', '').startswith('C') or len(nets) != 2 or not nets & set(supplies) or cap.get('x') is None:
+            continue
+        d = math.hypot(cap['x'] - fp['x'], cap['y'] - fp['y'])
+        other = next(iter(nets - set(supplies)), None)
+        if other and is_ground_name(other):
+            best = min(best or (d, cap['reference']), (d, cap['reference']))
+        elif other and d <= 10:
+            close.append(f"{cap['reference']} is close, but goes to {other}, not to ground.")
+    text = f" {' '.join(close)}" if close else ''
+    return text + (f' The nearest one to ground on the same supply is {best[1]}, about {best[0]:.0f}mm away (part centre to part centre).' if best else '')
+
+
 def check_missing_decoupling(pcb: Dict, schematic: Optional[Dict] = None) -> List[Dict]:
     """Check for ICs without any nearby decoupling capacitor."""
     findings = []
@@ -785,10 +869,13 @@ def check_missing_decoupling(pcb: Dict, schematic: Optional[Dict] = None) -> Lis
     # All IC-like footprints
     for fp in footprints:
         ref = fp.get('reference', '')
-        if not re.match(r'^(U|IC)\d', ref):
+        if not re.match(r'^(U|IC)(\d|[_-]\w)', ref):
             continue
         if sch_types.get(ref) not in (None, 'ic', 'oscillator'):
             continue
+        supplies = _supply_nets(schematic, fp)
+        if supplies == []:
+            continue  # the symbol types every pin, and none takes power
         # Skip known non-ICs (ESD, TVS, etc.)
         raw_val = fp.get('value', '')
         val = (raw_val if isinstance(raw_val, str) else str(raw_val)).lower()
@@ -802,10 +889,10 @@ def check_missing_decoupling(pcb: Dict, schematic: Optional[Dict] = None) -> Lis
                 'decoupling', 'HIGH', 'DC-002',
                 title=f'No decoupling cap found near {ref}',
                 description=(
-                    f'{ref} ({fp.get("value", "?")}) has no capacitor within '
-                    f'10mm. Every IC with power pins needs at least one '
-                    f'decoupling capacitor.'
-                ),
+                    f'{ref} ({fp.get("value", "?")}) has no capacitor between a supply '
+                    f'pin and ground within 10mm. Every IC with power pins needs at '
+                    f'least one decoupling capacitor.'
+                ) + _what_is_there(fp, supplies, footprints),
                 components=[ref],
                 recommendation=(
                     f'Add 100nF X7R 0402 + 1µF X5R 0603 close to {ref} power pins. '
@@ -4270,6 +4357,8 @@ def check_layer_transition_stitching(pcb: Dict,
             dp_nets.add(pair.get('negative', ''))
 
     flagged_nets = set()
+    fast_pins = _fast_pin_nets(pcb)
+    fast, slow = [], []
     touch = _touch_nets(pcb)  # Touch-net transitions cross an intentional void
 
     for lt in layer_trans:
@@ -4299,19 +4388,13 @@ def check_layer_transition_stitching(pcb: Dict,
             continue
 
         flagged_nets.add(net_name)
-        is_dp = net_name in dp_nets
-        is_hs = _is_high_speed_net(net_name) or _is_clock_net(net_name)
-
-        if is_dp:
-            severity = 'HIGH'
-        elif is_hs:
-            severity = 'HIGH'
-        elif unstitched_count == total_transitions:
-            severity = 'MEDIUM'
-        else:
-            severity = 'LOW'
-
         is_touch = net_name in touch
+        is_hs = net_name in dp_nets or _is_high_speed_net(net_name) or (
+            net_name in fast_pins and not _says_static(_own_name(net_name)))
+        if not is_touch:
+            (fast if is_hs else slow).append((net_name, f'{unstitched_count} of {total_transitions} vias'))
+            continue
+        severity = 'HIGH' if is_hs else 'MEDIUM' if unstitched_count == total_transitions else 'LOW'
         if is_touch:
             recommendation = (
                 'Route the layer transition outside the touch-pad void and '
@@ -4356,6 +4439,22 @@ def check_layer_transition_stitching(pcb: Dict,
             ))
             break
 
+    if fast:
+        names = [n for n, _ in fast]
+        findings.append(_make_finding(
+            'return_path', 'MEDIUM', 'RP-001',
+            title=f'{len(fast)} fast net{"s" * (len(fast) != 1)} change layers without a ground via nearby: '
+                  + ', '.join(names[:4]) + (' and more' if len(names) > 4 else ''),
+            description=(
+                f'The return current has no ground via within {search_radius:.1f}mm at these layer changes, so it takes a longer way and '
+                'the loop radiates more. This rarely stops a board from working; it matters most for emission tests. '
+                + '; '.join(f'{n} ({d})' for n, d in fast) + '.'),
+            nets=names, recommendation=f'Add a ground via within {search_radius:.1f}mm of each signal via, clocks and USB first.',
+            confidence='heuristic', schema_era="v3.0"))
+    if slow:
+        findings.append(_slow_net_note(
+            'RP-001', 'return_path', slow, f'change layers without a ground via within {search_radius:.1f} mm',
+            'Check only whether one of them does carry a fast signal. If so, put a ground via next to its layer change.'))
     return findings
 
 

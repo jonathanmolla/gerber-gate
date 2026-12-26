@@ -101,8 +101,22 @@ class Diodes(Case):
 
     def test_catch_diode(self):
         self.silent(*self.buck(D("D1", "GND", "SW", "SS34")))
-        u = chip("U1", "LM2676", VIN="+12V:power_in", SW="SW:output", FB="+5V", GND="GND:power_in")
-        self.flagged("PO-002", "D1", u, *self.buck(D("D1", "SW", "GND", "SS34"))[1:], severity="error")
+        self.flagged("PO-002", "D1", *self.buck(D("D1", "SW", "GND", "SS34")), severity="error")
+
+    def test_boost_diode(self):
+        rest = chip("U1", "MT3608", IN="+5V:power_in", SW="SW", FB="FB", GND="GND:power_in"), L("L1", "+5V", "SW"), C("C1", "22uF", "OUT")
+        for out in ("+12V", "OUT"):
+            self.silent(D("D1", "SW", out, "SS34"), *rest)
+            self.flagged("PO-002", "D1", D("D1", out, "SW", "SS34"), *rest, severity="error")
+
+    def test_bridge_driver_diodes(self):
+        rest = chip("U1", "L298N", OUT1="M1:output", VS="+12V:power_in"), J("J1", "M1", "M2")
+        self.silent(D("D1", "M1", "+12V"), D("D2", "GND", "M1"), *rest)
+        self.flagged("PO-002", "D1", D("D1", "+12V", "M1"), *rest)
+
+    def test_module_that_feeds_an_output(self):
+        got = found(chip("A1", "ESP32-DevKit", more={"5V": "+5V:power_in"}), D("D1", "+5V", "SERVO_V"), J("J1", "SERVO_V", "GND"))
+        self.assertTrue(all(g[2] == "warning" for g in got))
 
     def test_relay_diode(self):
         rest = part("K1", "relay", {"1": ("~", "+12V"), "2": ("~", "COIL")}), fet("Q1", "COIL", "SIG", "GND", "2N7002"), MCU
@@ -142,6 +156,11 @@ class Transistors(Case):
         rest = R("R1", "33k", "G", "VBUS"), J("J1", "VBUS", "GND"), chip("U1", "LDO", VIN="VCC:power_in")
         self.silent(fet("Q1", "VCC", "G", "VBUS", "AO3401"), fet("Q2", "G", "SIG", "GND", "2N7002"), MCU, *rest)
 
+    def test_header_on_the_protected_side(self):
+        rest = R("R1", "100k", "G", "GND"), J("J2", "VCC", "GND"), chip("U1", "LDO", VIN="VCC:power_in")
+        self.silent(fet("Q1", "BATIN", "G", "VCC", "AO3401"), part("TP1", "test_point", {"1": ("1", "BATIN")}), *rest)
+        self.silent(fet("Q1", "BATIN", "G", "VCC", "AO3401"), chip("U2", "TP4056", BAT="BATIN:power_out"), *rest)
+
     def test_battery_power_path(self):
         self.silent(fet("Q1", "VBAT", "VBUS", "VCC", "AO3401"), R("R1", "100k", "VBUS", "GND"), J("J1", "VBUS", "GND"), J("J2", "VBAT", "GND"))
 
@@ -175,9 +194,18 @@ class Swapped(Case):
         self.flagged("XP-001", "U1", j, *r, chip("U1", "RP2040", USB_DP="B", USB_DM="A"), severity="error")
 
     def test_spi(self):
-        pins = dict(CS="CS", SCK="SCK")
+        pins = dict(CS="CS:input", SCK="SCK")
         self.silent(chip("U1", "ADC", SDI="SPI_MOSI", SDO="SPI_MISO", **pins))
         self.flagged("XP-001", "U1", chip("U1", "ADC", SDI="SPI_MISO", SDO="SPI_MOSI", **pins), severity="error")
+
+        self.flagged("XP-001", "U1", chip("U1", "MCP3008", Din="SPI_MISO", Dout="SPI_MOSI", **pins), severity="error")
+        self.flagged("XP-001", "U1", chip("U1", "bridge", DO="SPI_MOSI", DI="SPI_MISO", CS="CS", SCK="SCK"), severity="warning")
+
+    def test_usb_pin_names(self):
+        j = part("J1", "connector", {"2": ("D-", "DM"), "3": ("D+", "DP")})
+        for plus, minus in (("UD+", "UD-"), ("IO20/USB_D+", "IO19/USB_D-")):
+            self.silent(j, chip("U1", "X", more={plus: "DP", minus: "DM"}))
+            self.flagged("XP-001", "U1", j, chip("U1", "X", more={plus: "DM", minus: "DP"}), severity="error")
 
     def test_can(self):
         self.silent(chip("U1", "SN65HVD230", CANH="CANH", CANL="CANL"))

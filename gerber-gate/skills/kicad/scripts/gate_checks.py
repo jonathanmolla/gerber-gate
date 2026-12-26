@@ -3,6 +3,7 @@
 PO-001  polarised capacitor backwards          PO-004  transistor drain/source or collector/emitter reversed
 PO-002  diode, zener or TVS backwards          PO-005  symbol and footprint disagree about pin 1
 PO-003  LED backwards                          XP-001  two signals swapped at a chip
+RV-001  a regulator set to another voltage than its output net is named after
 
 Each check needs evidence on both sides of the part. Where the schematic does not show which way current
 flows, nothing is reported. A finding says "possible" when a correct design could look the same.
@@ -15,6 +16,7 @@ import re
 from detector_helpers import is_fitted, is_tvs_diode, symbol_name
 from finding_schema import make_finding, make_provenance
 from kicad_core.netnames import net_leaf, negative_split_rails, parse_voltage_from_net_name
+from kicad_core.parts import _REGULATOR_VREF, _longest_vref_key
 from kicad_types import AnalysisContext
 from signal_detectors import _names_pchannel
 
@@ -115,11 +117,11 @@ def _name(net):
 
 def _finding(ctx, rule, comp, what, why, fix, nets, sure, impact, others=(), severity=None):
     return make_finding(
-        detector="gate_checks", rule_id=rule, category="polarity" if rule.startswith("PO") else "wiring",
+        detector="gate_checks", rule_id=rule, category={"PO": "polarity", "RV": "power"}.get(rule[:2], "wiring"),
         summary=("" if sure else "Possible: ") + what, description=why, severity=severity or ("error" if sure else "warning"),
         confidence="deterministic" if sure else "heuristic", evidence_source="topology",
         components=[comp["reference"], *others], nets=[n for n in nets if n], recommendation=fix,
-        report_section="Parts fitted the wrong way round" if rule.startswith("PO") else "Swapped signals", impact=impact,
+        report_section={"PO": "Parts fitted the wrong way round", "RV": "Supply voltages"}.get(rule[:2], "Swapped signals"), impact=impact,
         provenance=make_provenance("gate_" + rule.lower().replace("-", "_"), "deterministic" if sure else "heuristic", [comp["reference"]]),
         schema_era="v1.4", source=ctx.source)
 
@@ -167,7 +169,7 @@ def check_capacitor_polarity(ctx, w):
 _CATHODE, _ANODE = {"K", "C", "KATHODE", "CATHODE", "CAT"}, {"A", "ANODE", "AN"}
 _TWO_WAY = re.compile(r"BIDIR|BI-DIR|\d(?:\.\d+)?CA(?:[-_\s]|$)|PESD\w+B[AL](?:[-_,\s]|$)|ESD\d+B", re.I)
 _ZENER = re.compile(r"ZENER|(?:^|[\s:_])(?:BZ[XTVGWQ]|MM[1-5]Z|MMSZ|1N47\d\d|1N52\d\d|1N53\d\d|UDZ|TZM|SZMM|PDZ|DDZ)", re.I)
-_SWITCH_PIN = re.compile(r"^(?:SW|LX|PH|VSW|VLX)(?:_?\d+)?$")
+_SWITCH_PIN = re.compile(r"^(?:SW|LX|PH|VSW|VLX|SWE|SWC|SWITCH|OUT|VOUT|OUTPUT)(?:_?\d+)?$")   # LM2596 calls its switch pin OUT, MC34063 SwE
 
 
 def _anode_cathode(w, comp):
@@ -193,6 +195,21 @@ def _low_side_switch(w, net, ref):
         if c["type"] == "ic" and kind in ("open_collector", "open_drain"):
             return c
     return None
+
+
+def _switching_node(w, net, ref):
+    """(coils, switches) on the net."""
+    parts = w.on(net, ref)
+    return ([c for c, _, _ in parts if c["type"] in ("inductor", "relay", "motor", "transformer")],
+            [c for c, pin, _ in parts if c["type"] == "transistor" or c["type"] == "ic" and _SWITCH_PIN.match(pin.strip().upper())])
+
+
+def _has_ground_cap(w, net):
+    return any(c["type"] == "capacitor" and w.level(w.far(c["reference"], net)) == GND for c, _, _ in w.on(net))
+
+
+def _pin_kinds(w, ref):
+    return [(pin, kind) for _, net in w.pins(ref).values() for c, pin, kind in w.on(net) if c["reference"] == ref]
 
 
 def _only_takes(w, net, ref):
@@ -237,17 +254,24 @@ def check_diode_polarity(ctx, w):
             elif la == POS and lk is None and not _diode_pins(w, k, ref, _CATHODE):
                 hit = f"it always conducts from {_name(a)} instead of clamping", False, f"{_name(k).capitalize()} is held near {_name(a)}, and the clamp does not protect it"
         elif lk == GND and la is None:
-            coil = [c for c, _, _ in w.on(a, ref) if c["type"] in ("inductor", "relay", "motor", "transformer")]
-            driver = [c for c, pin, _ in w.on(a, ref) if c["type"] == "transistor" or c["type"] == "ic" and _SWITCH_PIN.match(pin.upper())]
+            coil, driver = _switching_node(w, a, ref)
             if coil and driver:
                 hit = f"it shorts the switching node between {driver[0]['reference']} and {coil[0]['reference']} to ground", True, "Shorts the switch each time it turns on"
         elif la == POS and lk is None and (sw := _low_side_switch(w, k, ref)):
             hit = f"it connects {_name(a)} straight to {sw['reference']}, which pulls the other side to ground when it turns on", True, "Shorts the supply through the switch"
+        elif lk is None and (la == POS or la is None and _has_ground_cap(w, a)) and all(_switching_node(w, k, ref)):
+            coil, driver = _switching_node(w, k, ref)
+            if not any(w.far(c["reference"], k) == a for c in coil):
+                hit = f"it cannot carry current from {coil[0]['reference']} and {driver[0]['reference']} to {_name(a)}", True, f"{_name(a)} is not supplied, and the switch can be destroyed"
+        elif la == POS and lk is None and (chips := [c for c, pin, kd in w.on(k, ref) if c["type"] == "ic" and kd == "output" and re.match(r"^OUT", pin.upper())]):
+            hit = f"it connects {_name(a)} straight to an output of {chips[0]['reference']}", False, "Shorts the supply when the output goes low"
         if not hit and not clamp and la in (POS, None) and lk != GND and (users := _only_takes(w, a, ref)):
-            source = w.fed_from_outside(k, (ref,)) or any(kd == "power_out" or c["type"] == "inductor" for c, _, kd in w.on(k, ref))
-            if source:
+            inside = any(kd == "power_out" or c["type"] == "inductor" for c, _, kd in w.on(k, ref))
+            if inside or w.fed_from_outside(k, (ref,)):
+                # a module can also feed its own supply pin, and the connector then be an output: only a regulator settles it
+                regulator = any(kd == "power_out" or _SWITCH_PIN.match(name.upper()) for u in users for name, kd in _pin_kinds(w, u["reference"]))
                 hit = (f"{users[0]['reference']} is supplied from {_name(a)}, but nothing feeds that net and the diode blocks current from {_name(k)}",
-                       True, f"{users[0]['reference']} gets no supply")
+                       inside or regulator, f"{users[0]['reference']} gets no supply")
         if hit:
             out.append(_finding(ctx, "PO-002", comp, f"{_label(comp)} is backwards: {hit[0]}",
                                 f"The {kind} {ref} has its anode on {_name(a)} and its cathode on {_name(k)}. That way round, {hit[0]}.",
@@ -349,7 +373,9 @@ def check_transistor_polarity(ctx, w):
             tied = _always_on_gate(w, g, ref, (d, s)) if d != s else None
             # reverse-polarity protection: current must enter at the drain, so that the body diode blocks a reversed supply
             if tied and w.level(tied) == GND and channel != "N" and GND not in (ld, ls) and NEG not in (ld, ls) and POS in (ld, ls):
-                if w.fed_from_outside(s, (ref,)) and not w.fed_from_outside(d, (ref,)):
+                # the input side feeds no chip itself, and nothing on the load side could be the source
+                if (w.fed_from_outside(s, (ref,)) and not w.fed_from_outside(d, (ref,)) and _takes_power(w, d) and not _takes_power(w, s)
+                        and not any(c["type"] == "test_point" or kd == "power_out" for c, _, kd in w.on(d, ref))):
                     out.append(_protection(ctx, comp, "source", s, d))
                 continue
             if tied and w.level(tied) == POS and channel == "N" and GND in (ld, ls):
@@ -377,6 +403,10 @@ def check_transistor_polarity(ctx, w):
     return out
 
 
+def _takes_power(w, net):
+    return any(c["type"] == "ic" and kind == "power_in" for c, _, kind in w.on(net))
+
+
 def _protection(ctx, comp, side, supply, load):
     ref = comp["reference"]
     return _finding(ctx, "PO-004", comp, f"{_label(comp)} does not protect against a reversed supply: its {side} faces the input {_name(supply)}",
@@ -393,8 +423,8 @@ _ROLES = (
     (re.compile(r"^(?:I2C\d*_?|SMB_?|TWI_?)?SCL\d*$"), "I2C", "SCL"),
     (re.compile(r"^(?:SPI\d*_?)?(?:MOSI|COPI)\d*$"), "SPI", "MOSI"),
     (re.compile(r"^(?:SPI\d*_?)?(?:MISO|CIPO)\d*$"), "SPI", "MISO"),
-    (re.compile(r"^(?:USB\d*_?)?(?:D\+|DP|D_P)\d*$"), "USB", "D+"),
-    (re.compile(r"^(?:USB\d*_?)?(?:D-|DM|D_M|D_N)\d*$"), "USB", "D-"),
+    (re.compile(r"^(?:USB\d*_?)?U?(?:D\+|DP|D_P)\d*$"), "USB", "D+"),
+    (re.compile(r"^(?:USB\d*_?)?U?(?:D-|DM|D_M|D_N)\d*$"), "USB", "D-"),
     (re.compile(r"^(?:CAN\d*_?H|CAN_?HI|CAN_?HIGH)$"), "CAN", "H"),
     (re.compile(r"^(?:CAN\d*_?L|CAN_?LO|CAN_?LOW)$"), "CAN", "L"),
     (re.compile(r"^SWDIO$"), "SWD", "SWDIO"),
@@ -410,7 +440,9 @@ def _role(text):
     for pattern, family, role in _ROLES:
         if pattern.match(t):
             return family, role
-    return None
+    # a pin with several functions (IO19/USB_D-) counts for USB only: a microcontroller can move the others
+    usb = {r for part in t.split("/") if "/" in t and "USB" in part and (r := _role(part)) and r[0] == "USB"}
+    return usb.pop() if len(usb) == 1 else None
 
 
 def _net_role(net):
@@ -472,21 +504,27 @@ def check_swapped_signals(ctx, w):
                     wrong.append((name, net, f"{family} {role}", f"{family} {bad[0][0]}", bad[0][1]))
             elif comp["type"] == "ic" and (r := _net_role(net)) and r[0] == "SPI" and _is_spi_slave(pins):
                 bare = re.sub(r"[~{}]", "", name).strip().upper()
-                role = "MOSI" if bare in ("DI", "SI", "SDI") else "MISO" if bare in ("DO", "SO", "SDO") else None
+                role = "MOSI" if bare in ("DI", "SI", "SDI", "DIN") else "MISO" if bare in ("DO", "SO", "SDO", "DOUT") else None
                 if role and role != r[1]:
                     wrong.append((name, net, f"SPI {role}", f"SPI {r[1]}", f"net {_name(net)}"))
+        # DI and DO read the other way round on a master; only a chip select typed as an input shows a slave
+        sure = len(wrong) >= 2 and not flash and (any(pins[num][1] in [x[1] for x in wrong] for num in own) or _select_is_input(w, ref))
         if len(wrong) >= 2 or wrong and not flash:
             pairs = "; ".join(f"pin {n} ({a}) goes to {b}, {e}" for n, _, a, b, e in wrong)
             out.append(_finding(ctx, "XP-001", comp, f"Signals look swapped at {_label(comp)}: {pairs}",
                                 f"The pin names of {ref} do not match what they are connected to: {pairs}.",
                                 f"Check these pins of {ref} against its datasheet, then swap them. Ignore this if the chip or its firmware swaps them on purpose.",
-                                [x[1] for x in wrong], len(wrong) >= 2 and not flash, "The chip cannot communicate", severity="error" if len(wrong) >= 2 else "warning"))
+                                [x[1] for x in wrong], sure, "The chip cannot communicate", severity="error" if sure or flash else "warning"))
     return out
 
 
 def _is_spi_slave(pins):
     names = {re.sub(r"[~{}\s]", "", n).upper() for n, _ in pins.values()}
     return len(pins) <= 32 and bool(names & {"CS", "NCS", "SS", "NSS", "CSB", "CSN", "CS#", "/CS", "CE#", "CE"}) and bool(names & {"CLK", "SCK", "SCLK", "SPC"})
+
+
+def _select_is_input(w, ref):
+    return any(kind == "input" and re.match(r"^[~{/]*N?(CS|SS)", pin.upper()) for pin, kind in _pin_kinds(w, ref))
 
 
 def _flash_pins(pins):
@@ -504,7 +542,68 @@ def _flash_pins(pins):
     return out if sorted(out.values()) == [0, 1, 2, 3] else {}
 
 
-def run_gate_checks(ctx: AnalysisContext) -> list[dict]:
+# --- RV-001: wrong supply voltage ----------------------------------------------------------------------------
+
+# Feedback references found in common regulators' datasheets (the values in kicad_core.parts, and 0.4, 0.7, 1.1 and 2.5 V)
+_USUAL_VREFS = sorted({*(v for v in _REGULATOR_VREF.values() if v <= 1.3), 0.4, 0.7, 1.1, 2.5})
+
+
+def _named_volts(w, net, depth=2, seen=()):
+    """(net, voltage in its name), also for the net behind a bead, shunt, fuse or net tie."""
+    v = parse_voltage_from_net_name(net) if net and not net.startswith("__unnamed") else None
+    if v or not net or not depth or w.level(net) == GND:
+        return (net, abs(v)) if v else None
+    for c, _, _ in w.on(net, *seen):
+        ohms = w.ctx.parsed_values.get(c["reference"])
+        if c["type"] in ("ferrite_bead", "fuse", "net_tie") or c["type"] == "resistor" and ohms is not None and ohms < 0.5:
+            if hit := _named_volts(w, w.far(c["reference"], net), depth - 1, (*seen, c["reference"])):
+                return hit
+    return None
+
+
+def check_output_voltage(ctx, w, regulators):
+    out = []
+    for reg in regulators:
+        comp, vout = ctx.comp_lookup.get(reg.get("ref")), reg.get("estimated_vout")
+        if not comp or not vout or not is_fitted(comp):
+            continue
+        named = _named_volts(w, reg.get("output_rail"))
+        if not named or abs(abs(vout) - named[1]) <= 0.1 * named[1]:
+            continue
+        net, volts = named
+        ref, div, vref = comp["reference"], reg.get("feedback_divider"), reg.get("assumed_vref")
+        if reg.get("vref_source") == "fixed_suffix" or not div:
+            out.append(_finding(ctx, "RV-001", comp, f"{_name(net)} is made by {_label(comp)}, which is a {abs(vout):g} V part",
+                                f"The part number of {ref} names a fixed {abs(vout):g} V output, but its output net is called {_name(net)}.",
+                                f"Fit the {volts:g} V version of {ref}, or rename the net.", [reg.get("output_rail"), net], True,
+                                f"Everything on {_name(net)} gets {abs(vout):g} V"))
+            continue
+        top, bottom, ratio = div["r_top"], div["r_bottom"], div["ratio"]
+        three_terminal = div.get("reference") == "out_adj"
+        needed = volts * (1 - ratio if three_terminal else ratio)               # the reference that would give the named voltage
+        table_key = _longest_vref_key((comp.get("mpn") or comp.get("value") or "").upper()) or ""
+        known = three_terminal or reg.get("vref_source") == "datasheet" or reg.get("vref_source") == "lookup" and len(table_key) != 3
+        if not known and any(abs(needed - v) <= 0.04 * v for v in _USUAL_VREFS):
+            continue
+        used = {r for arm in (top, bottom) for r in arm.get("parallel_refs") or [arm["ref"]]}
+        extra = [c for c, _, _ in w.on(reg.get("fb_net"), ref) if c["type"] == "resistor" and c["reference"] not in used]
+        sure = known and not extra
+        r1, r2 = f"{top['ref']} ({top['value']})", f"{bottom['ref']} ({bottom['value']})"
+        what = f"{_name(net)} is set to about {abs(vout):.3g} V, not {volts:g} V, by {r1} and {r2} at {_label(comp)}"
+        if not known:
+            what = f"{_name(net)} may not be {volts:g} V: {r1} and {r2} at {_label(comp)} give that only with an unusual {needed:.2f} V reference"
+        out.append(_finding(
+            ctx, "RV-001", comp, what,
+            f"{ref} sets its output with {r1} and {r2}. "
+            + (f"With its {vref:g} V reference that gives {abs(vout):.3g} V, while the net is named {_name(net)}." if known else
+               f"Its reference voltage is not known here. For {volts:g} V it would have to be {needed:.2f} V.")
+            + (f" {', '.join(c['reference'] for c in extra)} also acts on the feedback pin and was not counted." if extra else ""),
+            f"Check the two resistors against the output voltage formula in the datasheet of {ref}.", [net, reg.get("fb_net")], sure,
+            f"Everything on {_name(net)} gets the wrong voltage", (top["ref"], bottom["ref"])))
+    return out
+
+
+def run_gate_checks(ctx: AnalysisContext, regulators: list[dict] = ()) -> list[dict]:
     w = _Wiring(ctx)
-    return [f for check in (check_capacitor_polarity, check_diode_polarity, check_diode_footprints, check_transistor_polarity, check_swapped_signals)
+    return check_output_voltage(ctx, w, regulators) + [f for check in (check_capacitor_polarity, check_diode_polarity, check_diode_footprints, check_transistor_polarity, check_swapped_signals)
             for f in check(ctx, w)]

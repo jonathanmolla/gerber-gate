@@ -1009,7 +1009,8 @@ def check_trace_width_power(schematic, pcb, recorder=None):
     if not net_current:
         _record(recorder, 'TW-001', False, 'no power regulator current estimates in schematic analysis', 0, findings)
         return findings
-    net_min_width = {}
+    net_min_width, net_max_width = {}, {}
+    area_nets = {z.get('net_name') for z in pcb.get('zones') or []}
     for seg in segments:
         net_id = seg.get('net', 0)
         net_name = net_id_map.get(net_id, '') if isinstance(net_id, int) else str(net_id)
@@ -1017,18 +1018,23 @@ def check_trace_width_power(schematic, pcb, recorder=None):
         if net_name in net_current and w > 0:
             if net_name not in net_min_width or w < net_min_width[net_name]:
                 net_min_width[net_name] = w
+            net_max_width[net_name] = max(w, net_max_width.get(net_name, 0))
     for net_name, current in net_current.items():
         trace_w = net_min_width.get(net_name)
         if trace_w is None:
             continue
         min_w = _min_trace_width_for_current(current)
         if trace_w < min_w * 0.8:
+            # a net that also has a copper area or a wide enough track carries the whole current
+            # there; its narrow tracks are branches with a part of it
+            branch = net_name in area_nets or net_max_width[net_name] >= min_w * 0.8
             findings.append(make_finding(
                 detector='check_trace_width_power', rule_id='TW-001',
                 category='current_capacity',
                 summary=f'Power net {net_name}: trace {trace_w:.2f}mm too narrow for ~{current:.1f}A (est.)',
-                description=f'Power net {net_name} carries ~{current:.1f}A (estimated from {"the power budget" if net_name in from_budget else "regulator output capacitance"}) but narrowest trace is {trace_w:.2f}mm. IPC-2152 recommends >= {min_w:.2f}mm.',
-                severity='warning', confidence='heuristic', evidence_source='topology',
+                description=f'Power net {net_name} carries ~{current:.1f}A (estimated from {"the power budget" if net_name in from_budget else "regulator output capacitance"}) but narrowest trace is {trace_w:.2f}mm. IPC-2152 recommends >= {min_w:.2f}mm.'
+                            + (' The net also has wider copper, so the narrow track may only feed a small load: check what it feeds.' if branch else ''),
+                severity='info' if branch else 'warning', confidence='heuristic', evidence_source='topology',
                 nets=[net_name],
                 recommendation=f'Widen {net_name} traces to >= {min_w:.1f}mm or use copper pour.',
                 fix_params={'type': 'resistor_value_change', 'change': f'trace width -> {min_w:.1f}mm', 'basis': f'IPC-2152: {current:.1f}A'},

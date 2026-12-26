@@ -13,6 +13,7 @@ from pcb.routing import analyze_trace_proximity, board_pin_signals
 from pcb.dfm import analyze_design_rule_compliance
 from pcb.assembly import (
     _compute_switching_loop_areas,
+    find_bare_supplies,
 )
 from finding_schema import compute_trust_summary, show_decoded_names, sort_findings
 
@@ -482,6 +483,8 @@ def assemble_result(board: "BoardData", analyses: "PcbAnalyses", *, proximity: b
     test_point = result.pop('test_point_coverage', None)
     if test_point and isinstance(test_point, dict) and 'rule_id' in test_point:
         findings.append(test_point)
+
+    findings.extend(find_bare_supplies(footprints, decoupling or [], facts.power_rails))
 
     # Nested sections: extract findings, keep summary data
     dfm_data = result.pop('dfm', None)

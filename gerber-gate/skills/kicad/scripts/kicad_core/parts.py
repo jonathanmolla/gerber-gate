@@ -108,6 +108,9 @@ _REGULATOR_VREF: dict[str, float] = {
     "TPS54302": 0.596, "TPS54308": 0.596,                        # TPS54302/08 FB = 0.596V (verified)
     "TPS54202": 0.596,                                            # VFB = 0.596 V (SLVSD26C p5; TPS54202H SLVSDG7A p5)
     "TPS54560": 0.8,                                              # reference = 0.8 V (SLVSBN0A p5; TPS54560B SLVSF00 p5)
+    "TPS54620": 0.8,                                              # voltage reference 0.8 V (TPS54620 SLVS949, Electrical Characteristics)
+    "TPS54622": 0.6,                                              # voltage reference 0.6 V (TPS54622-EP SLVSFN6, Electrical Characteristics)
+    "TPS54821": 0.6,                                              # voltage reference 0.6 V (TPS54821 SLVSB14B, Electrical Characteristics)
     # TPS56 family — split per DigiKey verification (was single 'TPS56': 0.6)
     "TPS56339": 0.8,   "TPS56637": 0.6,                          # TPS56339 = 0.8V, TPS56637 = 0.6V
     "TPS560200": 0.8,                                             # TPS560200 VSENSE = 0.8V
@@ -364,6 +367,7 @@ _FIXED_SUFFIX_FAMILIES: dict[str, dict[str, float]] = {
 _FIXED_OUTPUT_PARTS: dict[str, float] = {
     "TPS61024": 3.0, "TPS61025": 3.3, "TPS61026": 5.0, "TPS61027": 5.0,  # SLVS451G p3 ordering table
     "TPS61031": 3.3, "TPS61032": 5.0,                                    # SLUS534G p3 device comparison table
+    "AP63203": 3.3, "AP63205": 5.0,                                      # AP63200/AP63201/AP63203/AP63205 DS41326: fixed 3.3 V and 5 V members
     "LMR36506MSC5": 5.0, "LMR36506MSC3": 3.3,                            # LMR36506-Q1 SNVSB91C p3 device comparison table
     "LMR36506RS3Q": 3.3,                                                 # LMR36506-Q1 SNVSB91C p3 device comparison table
     "LMR36506R3": 3.3, "LMR36506RF3": 3.3, "LMR36506R5": 5.0,            # LMR36506 SNVSBB6C p3 device comparison table

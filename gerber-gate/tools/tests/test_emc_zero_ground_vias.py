@@ -26,7 +26,7 @@ def _board(zones, ground_vias=(), signal=((10, 10), (30, 30))):
 class TwoGroundPoursNoGroundVia(unittest.TestCase):
     def test_rp001_reports_the_unstitched_transition(self):
         findings = check_layer_transition_stitching(_board(GND_POURS))
-        self.assertEqual([(f["rule_id"], f["severity"]) for f in findings], [("RP-001", "warning")])
+        self.assertEqual([(f["rule_id"], f["severity"]) for f in findings], [("RP-001", "info")])  # SIG has no sign of fast edges
 
     def test_vs001_counts_zero_ground_vias(self):
         (finding,) = check_via_stitching(_board(GND_POURS))

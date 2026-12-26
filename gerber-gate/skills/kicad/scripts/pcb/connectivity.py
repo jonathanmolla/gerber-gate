@@ -14,7 +14,7 @@ import math
 import re
 
 from pcb.geometry import (
-    _point_in_polygon, _segment_segment_distance, pad_copper_layers, pads_touch,
+    _pad_cores, _point_in_polygon, _segment_segment_distance, pad_copper_layers, pads_touch,
     segment_to_pad_distance,
 )
 
@@ -60,6 +60,27 @@ def _node_fill_regions(node: dict,
                 px, py, layer, zones, net_name=net_name):
             regions.add(fill_id)
     return regions
+
+
+def _join_through_fills(uf, net_name: str, layers: list[str], pv_nodes: list[dict], net_segs: list[dict],
+                        zone_fills, zones: list[dict]) -> None:
+    """Joins what overlaps each fill of the net by the copper's real shape, and fills that overlap."""
+    for layer in layers:
+        fills = zone_fills.net_fills(layer, zones, net_name)
+        if not fills:
+            continue
+        items = [(n['key'], _pad_cores(n['shape'])) for n in pv_nodes if n['layer'] == layer and not n.get('no_zone')]
+        items += [(s['a'], [(s, s['width'] / 2.0)]) for s in net_segs if s['layer'] == layer]
+        for fid in fills:
+            uf.make_set(f"fill_{fid}")
+        for i, fid in enumerate(fills):
+            for key, cores in items:
+                if uf.find(key) != uf.find(f"fill_{fid}") and any(
+                        zone_fills.segment_touches(fid, c['x1'], c['y1'], c['x2'], c['y2'], r + _CONTACT_EPS) for c, r in cores):
+                    uf.union(key, f"fill_{fid}")
+            for other in fills[i + 1:]:
+                if uf.find(f"fill_{fid}") != uf.find(f"fill_{other}") and zone_fills.fills_touch(fid, other):
+                    uf.union(f"fill_{fid}", f"fill_{other}")
 
 
 def _bucket_coord(value: float, tolerance: float) -> int:
@@ -605,8 +626,14 @@ def build_connectivity_graph(
                     for i in range(1, len(members)):
                         uf.union(members[0], members[i])
 
+            # The probes above miss a track that only crosses a fill, a pad that a fill touches between
+            # two probes, and two fills that overlap. Exact, so only for a net that is still in pieces.
+            if len({uf.find(k) for k in all_keys if not k.startswith('via_')}) > 1:
+                _join_through_fills(uf, net_name, node_layers, pv_nodes, net_segs, zone_fills, zones)
+
         # Build island map
-        components_map = uf.components()
+        components_map = {root: kept for root, members in uf.components().items()
+                          if (kept := [m for m in members if not m.startswith("fill_")])}
         island_id_map: dict[str, int] = {}
         island_keys: dict[int, list[str]] = {}
         for idx, (root, members) in enumerate(sorted(components_map.items())):

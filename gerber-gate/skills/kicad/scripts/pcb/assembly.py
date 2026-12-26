@@ -4,6 +4,7 @@ tombstoning, switching loops, fiducials, test points, orientation, silkscreen ov
 import math
 import re
 
+from finding_schema import make_finding
 from kicad_core.classify import is_touch_pad
 from kicad_core.diagnostics import record
 from kicad_core.hotloop import polygon_loop_area
@@ -93,25 +94,65 @@ def _ic_signal_nets(ic: dict, power_rails: set[str] | None,
     return signals - rails
 
 
+_RETURN_PIN_NAME = re.compile(r"(?:[ADP]?GND|VSS|VEE|V-|EP|PAD|EXP)", re.I)
+
+
+def is_ic_reference(fp: dict) -> bool:
+    """U7, IC3, and names with letters or separators in them: U_A_1, IC_PWR."""
+    return bool(re.match(r"^(U|IC)(\d|[_-]\w)", fp.get("reference", "")))
+
+
+def is_capacitor_footprint(fp: dict) -> bool:
+    """C7 and C_A_5, or a two-pad part on a capacitor footprint whatever it is called."""
+    if re.match(r"^C(\d|[_-]\w)", fp.get("reference", "")):
+        return True
+    lib, _, name = (fp.get("library") or fp.get("footprint") or "").rpartition(":")
+    return len(fp.get("pads", [])) == 2 and (lib.startswith("Capacitor") or bool(re.match(r"^CP?_\d", name)))
+
+
+def _bypasses(cap: dict, shared: set, cap_nets: set, returns: set, power_rails: set[str] | None) -> bool:
+    """The cap leads from the shared net to ground, the IC's own return pin or another supply. One to a
+    charge-pump or bootstrap pin stores that pin's charge and does not hold up the supply."""
+    if len(cap_nets) < 2 or not shared:
+        return False
+    if len(cap.get("pads", [])) != 2:
+        return True                                         # an array or feed-through: its pairs are not known here
+    if any(is_ground_name(n) or n in returns for n in cap_nets):
+        return True
+    return all(not n.startswith(("Net-(", "unconnected-(")) and is_power_net_name(n, power_rails) for n in cap_nets)
+
+
+def _shared_net_distance(ic: dict, cap: dict, shared: set) -> float:
+    at = lambda fp: [(p["abs_x"], p["abs_y"]) for p in fp.get("pads", [])
+                     if p.get("net_name") in shared and p.get("abs_x") is not None and p.get("abs_y") is not None]
+    a, b = at(ic), at(cap)
+    if not a or not b:
+        return _min_power_pad_distance(ic, cap)
+    return min(math.dist(p, q) for p in a for q in b)
+
+
 def _nearby_decoupling_caps(ic: dict, caps: list[dict],
-                            signals: set[str] | frozenset[str] = frozenset()
-                            ) -> tuple[list[dict], list[str]]:
-    """Caps within 10 mm that share a non-ground net with the IC, other than its *signals*.
+                            signals: set[str] | frozenset[str] = frozenset(),
+                            power_rails: set[str] | None = None) -> tuple[list[dict], list[str]]:
+    """Caps within 10 mm between ground and a net of the IC other than its *signals*. The
+    distance is from the IC's pads on that net to the cap's pad on it.
     Returns (nearby sorted by distance, refs of <=10 mm caps rejected as
     ground-only)."""
     ic_nets = {p.get("net_name") for p in ic.get("pads", []) if p.get("net_name")}
     nearby, rejected = [], []
+    returns = {p.get("net_name") for p in ic.get("pads", []) if _RETURN_PIN_NAME.match(str(p.get("pinfunction", "")))}
     for cap in caps:
-        dist = _min_power_pad_distance(ic, cap)
-        if dist > 10.0:
-            continue
         cap_nets = {p.get("net_name") for p in cap.get("pads", []) if p.get("net_name")}
         shared = {n for n in (ic_nets & cap_nets) if n and not is_ground_name(n)}
         if not shared:
-            rejected.append(cap["reference"])
+            if _min_power_pad_distance(ic, cap) <= 10.0:
+                rejected.append(cap["reference"])
             continue
         shared -= signals
-        if not shared:
+        if not shared or not _bypasses(cap, shared, cap_nets, returns, power_rails):
+            continue
+        dist = _shared_net_distance(ic, cap, shared)
+        if dist > 10.0:
             continue
         nearby.append({"cap": cap["reference"], "value": cap.get("value", ""),
                        "distance_mm": round(dist, 2), "shared_nets": sorted(shared),
@@ -130,10 +171,10 @@ def analyze_decoupling_placement(footprints: list[dict], power_rails: set[str] |
     """
     # EQ-048: d = √(Δx²+Δy²) (cap-to-IC distance)
     ics = [fp for fp in footprints
-           if re.match(r'^(U|IC)\d', fp.get("reference", ""))
+           if is_ic_reference(fp)
            and not any(fp.get("value", "").lower().startswith(p)
                        for p in _ESD_TVS_PREFIXES)]
-    caps = [fp for fp in footprints if re.match(r'^C\d', fp.get("reference", ""))]
+    caps = [fp for fp in footprints if is_capacitor_footprint(fp)]
 
     if not caps:
         return []
@@ -141,7 +182,7 @@ def analyze_decoupling_placement(footprints: list[dict], power_rails: set[str] |
     results = []
     for ic in ics:
         nearby, rejected = _nearby_decoupling_caps(
-            ic, caps, _ic_signal_nets(ic, power_rails, pin_signals))
+            ic, caps, _ic_signal_nets(ic, power_rails, pin_signals), power_rails)
         if nearby:
             entry = {
                 "ic": ic["reference"],
@@ -156,7 +197,7 @@ def analyze_decoupling_placement(footprints: list[dict], power_rails: set[str] |
 
     # ESD protection ICs need bypass caps within 3mm for clamping
     esd_ics = [fp for fp in footprints
-               if re.match(r'^(U|IC)\d', fp.get("reference", ""))
+               if is_ic_reference(fp)
                and any(fp.get("value", "").lower().startswith(p)
                        for p in _ESD_TVS_PREFIXES)]
     for ic in esd_ics:
@@ -175,6 +216,34 @@ def analyze_decoupling_placement(footprints: list[dict], power_rails: set[str] |
             results.append(entry)
 
     return results
+
+
+def find_bare_supplies(footprints: list[dict], decoupling: list[dict], power_rails: set[str] | None = None) -> list[dict]:
+    """DC-010: a supply pin with no capacitor to ground within 10 mm, on an IC whose other supplies have one.
+    An IC with none at all is DC-002 in the EMC check."""
+    covered = {e["ic"]: {n for c in e["nearby_caps"] for n in c["shared_nets"]} for e in decoupling if e.get("category") != "esd_bypass"}
+    out = []
+    for ic in footprints:
+        ref = ic.get("reference", "")
+        if ref not in covered:
+            continue
+        pins: dict[str, list[str]] = {}
+        for pad in ic.get("pads", []):
+            net = pad.get("net_name")
+            if (net and str(pad.get("pintype", "")).split("+")[0] == "power_in" and not is_ground_name(net)
+                    and not net.startswith("Net-(") and is_power_net_name(net, power_rails)):
+                pins.setdefault(net, []).append(str(pad.get("pinfunction") or pad.get("number")))
+        for net in sorted(set(pins) - covered[ref]):
+            names = sorted(set(pins[net]))
+            out.append(make_finding(
+                detector="find_bare_supplies", rule_id="DC-010", category="decoupling",
+                summary=f"No capacitor to ground within 10 mm of the {net} pin{'s' * (len(names) > 1)} of {ref} ({', '.join(names[:4])})",
+                description=f"{ref} ({ic.get('value', '')}) has capacitors at its other supplies, but none between {net} and ground within 10 mm "
+                            f"of {', '.join(names)}.",
+                severity="warning", confidence="heuristic", evidence_source="geometry", components=[ref], nets=[net],
+                recommendation=f"Look up what the datasheet of {ref} asks for at {', '.join(names[:4])}, usually 100 nF next to the pin.",
+                report_section="Supply capacitors", impact="Noise or resets when the chip switches", source="pcb"))
+    return out
 
 
 _RF_MODULE_KEYWORDS = (

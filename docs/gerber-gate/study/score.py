@@ -65,7 +65,7 @@ if __name__ == "__main__":
     else:
         S, tag, only = sys.argv[2], sys.argv[3], sys.argv[4:]
         todo = [b for b in BOARDS if not only or any(o in b for o in only)]
-        with ThreadPoolExecutor(4) as ex:
+        with ThreadPoolExecutor(3) as ex:
             for n, bad in ex.map(lambda b: run(b, S, tag), todo):
                 if bad:
                     print(n, bad)

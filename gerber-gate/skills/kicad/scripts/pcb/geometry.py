@@ -595,6 +595,43 @@ class ZoneFills:
             results.append((fill_id, zone_idx))
         return results
 
+    def net_fills(self, layer: str, zones: list[dict], net_name: str) -> list[int]:
+        """Fill ids of the net's copper areas on the layer."""
+        return [fid for fid, zi, fl, _coords, _bbox in self._fills
+                if fl == layer and zones[zi].get("net_name", "") == net_name]
+
+    def segment_touches(self, fill_id: int, x1: float, y1: float, x2: float, y2: float, r: float) -> bool:
+        """True when copper of radius *r* along the segment overlaps the fill, at any point of it."""
+        _fid, _zidx, _layer, coords, bbox = self._fills[fill_id]
+        r += self._inflate.get(fill_id, 0.0)
+        lo_x, hi_x, lo_y, hi_y = min(x1, x2) - r, max(x1, x2) + r, min(y1, y2) - r, max(y1, y2) + r
+        if hi_x < bbox[0] or lo_x > bbox[2] or hi_y < bbox[1] or lo_y > bbox[3]:
+            return False
+        if self._contains(fill_id, x1, y1, coords) or self._contains(fill_id, x2, y2, coords):
+            return True
+        cell, ncx, ncy, cells = self._segment_grid(fill_id)
+        n = len(coords)
+        seen: set = set()
+        for cx in range(max(0, int((lo_x - bbox[0]) // cell)), min(ncx, int((hi_x - bbox[0]) // cell) + 1)):
+            for cy in range(max(0, int((lo_y - bbox[1]) // cell)), min(ncy, int((hi_y - bbox[1]) // cell) + 1)):
+                for i in cells.get((cx, cy), ()):
+                    if i not in seen:
+                        seen.add(i)
+                        ax, ay = coords[i]
+                        bx, by = coords[(i + 1) % n]
+                        if _segment_segment_distance(x1, y1, x2, y2, ax, ay, bx, by) <= r:
+                            return True
+        return False
+
+    def fills_touch(self, a: int, b: int, eps: float = 0.005) -> bool:
+        """True when two fills overlap or share an edge."""
+        if len(self._fills[a][3]) > len(self._fills[b][3]):
+            a, b = b, a
+        ra = self._inflate.get(a, 0.0) + eps
+        pts = self._fills[a][3]
+        return any(self.segment_touches(b, *pts[i - 1], *pts[i], ra) for i in range(len(pts))) or bool(
+            self._fills[b][3]) and self._contains(a, *self._fills[b][3][0], pts)
+
     def has_copper_at(self, x: float, y: float, layer: str, zone_idxs=None) -> bool:
         """Check if any zone (of zone_idxs, when given) has filled copper at (x, y) on layer."""
         for _fill_id, _zone_idx, fill_layer, coords, bbox in self._fills:
