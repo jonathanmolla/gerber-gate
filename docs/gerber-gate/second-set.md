@@ -41,7 +41,7 @@ Not settled: analog UC-003 (2). It uses the STM32G431's built-in USB-C resistors
 
 ## Missed
 
-- **openfc: a 1.0 mm +3.3V track runs through a 0.6 mm locating hole of the USB connector**, and pads of J15 and J28 overlap the two holes. KiCad DRC reports it (hole clearance 0.0 mm); measured in the file: the track covers the hole. Gerber Gate has no such check and never runs KiCad's own.
+- **openfc: a 1.0 mm +3.3V track runs through a 0.6 mm locating hole of the USB connector**, and pads of J15 and J28 overlap the two holes. KiCad DRC reports it (hole clearance 0.0 mm); measured in the file: the track covers the hole. At the time Gerber Gate had no such check. Fixed since, with the next line: gap 18 in `fixes.md`.
 - Also only in KiCad's DRC: moco 40 pairs of holes 0.20 mm apart (own limit 0.25) and 18 thin pad rings; pedal 10 vias under its own ring limit; sf-dvi 58 vias and 10 hole clearances; sf-redboard a hole in the antenna keep-out.
 - This set has no planted faults, so other misses are unknown.
 

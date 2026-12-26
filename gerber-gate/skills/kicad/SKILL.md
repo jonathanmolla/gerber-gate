@@ -215,8 +215,12 @@ All PCB analysis sections now produce findings with the rich format (detector, r
 - **TE-001**: Test point coverage across signal nets
 - **OR-001**: Passive component orientation consistency
 - **SK-001**: Silkscreen text overlapping exposed pads
-- **VP-001**: Via in an SMD pad — warning when the pad's mask opening exposes it or it is untented, info when tented (--full mode)
+- **VP-001**: Via in an SMD pad — warning when the pad's mask opening exposes it or it is untented, info when tented (--full mode). VP-001, BV-001 and CC-002 are joined into one finding per board when they repeat: `count` says how many, `places` lists every one
 - **BV-001**: Via clearance from board edges (--full mode)
+- **KD-001**: What KiCad's own design rule check found, one finding per kind of problem. `analyze_pcb.py` runs it by itself when `kicad-cli` (KiCad 8 or newer) is installed; it checks a copy and leaves the project untouched. `error` = copper touches other copper, a hole or the edge (half-holes, a pad placed twice and bare copper inside one part are warnings: ask whether they are meant); `warning` = under the board's own limit. `kicad_drc.not_shown` counts the remarks left out (silkscreen, libraries). Set `KICAD_CLI` if it is installed in an unusual place; `--no-kicad-drc` skips it
+- **KD-000** (info): that check did not run, with the reason. Say so in the report, and ask the user to run Inspect, Design Rules Checker in KiCad
+- **KD-002** (info): the board's own settings switch off KiCad checks that matter, so problems of those kinds may be missing. Name them in the report
+- **HC-001**: Copper across an unplated hole, our own check for computers without KiCad (--full mode)
 - **KO-001**: Keepout zone violations
 - **CP-001**: Same-layer foreign zone under a component. Severity is `warning` when the foreign zone is a non-ground net or the component has no GND pad; severity is `info` when the foreign zone is GND and the component has a GND pad (the common case of a bypass cap sitting over the ground pour — expected layout, not a clearance issue).
 

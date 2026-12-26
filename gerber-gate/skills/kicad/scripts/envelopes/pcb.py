@@ -454,6 +454,10 @@ class PCBEnvelope:
         "description": "Not in CLI output: violations move to "
                        "findings[] (detector analyze_dfm), the rest to "
                        "dfm_summary."})
+    kicad_drc: Optional[dict] = field(default=None, metadata={
+        "description": "KiCad's own design rule check: ran, then kicad_version, "
+                       "zones_refilled, violations, unconnected and not_shown "
+                       "(kinds only counted), or reason when it did not run."})
     layer_transitions: Optional[list] = field(default=None, metadata={
         "description": "Signal nets routed on more than one copper layer, when "
                        "any are (power and ground nets are not listed). Items: "

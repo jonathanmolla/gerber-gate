@@ -7,7 +7,7 @@ import re
 from kicad_core.classify import is_touch_pad
 from kicad_core.netnames import is_ground_name, unbracket
 from pcb.dfm import _degenerate_drills, _is_real_drill, _pad_drills
-from pcb.geometry import (ZoneFills, _pad_on_layer, _pad_sample_points, _point_in_pad,
+from pcb.geometry import (arc_points, _segment_segment_distance, segment_to_pad_distance, ZoneFills, _pad_on_layer, _pad_sample_points, _point_in_pad,
                           copper_connected, outline_edge_distance)
 
 
@@ -1441,4 +1441,61 @@ def analyze_board_edge_via_clearance(vias: dict, board_outline: dict) -> list[di
                 "report_context": {"section": "DFM", "impact": "Via damage during routing/depanelization", "standard_ref": ""},
             })
 
-    return findings[:50]  # Cap at 50 findings
+    return findings
+
+
+def analyze_copper_over_holes(footprints: list[dict], tracks: dict, net_names: dict | None = None, vias: dict | None = None) -> list[dict]:
+    """HC-001: a track, a via, or another part's pad, across an unplated hole. The drill cuts it."""
+    holes = []
+    for fp in footprints:
+        for pad in fp.get("pads", []):
+            if pad.get("type") != "np_thru_hole" or not pad.get("drill") or pad.get("abs_x") is None:
+                continue
+            w, h = pad["drill"], pad.get("drill_h") or pad["drill"]
+            r, half = min(w, h) / 2, abs(w - h) / 2
+            # a slot is a hole swept along its longer side; pad angles are board-absolute
+            turn = math.radians(pad.get("angle", 0) + (0 if w >= h else 90))
+            dx, dy = half * math.cos(turn), -half * math.sin(turn)
+            x, y = pad["abs_x"], pad["abs_y"]
+            holes.append((fp, r, x - dx, y - dy, x + dx, y + dy))
+    names = net_names or {}
+    found: dict = {}
+    lines = [(t, "track") for t in tracks.get("segments", [])] if holes else []
+    for a in tracks.get("arcs", []) if holes else []:
+        pts = arc_points(a["start"], a.get("mid"), a["end"])
+        lines += [({**a, "x1": p[0], "y1": p[1], "x2": q[0], "y2": q[1]}, "track") for p, q in zip(pts, pts[1:])]
+    lines += [({"x1": v["x"], "y1": v["y"], "x2": v["x"], "y2": v["y"], "width": v.get("size"), "net": v.get("net"),
+                "layer": "all its layers"}, "via") for v in (vias or {}).get("vias", [])]
+    for fp, r, x1, y1, x2, y2 in holes:
+        for t, what in lines:
+            into = r + (t.get("width") or 0) / 2 - _segment_segment_distance(x1, y1, x2, y2, t["x1"], t["y1"], t["x2"], t["y2"])
+            if into > 0.005:
+                net = t.get("net")
+                name = names.get(net, net) if net else ""
+                found.setdefault((fp.get("reference", ""), round(x1 + x2, 2), round(y1 + y2, 2)), []).append((f"a {name or 'no-net'} {what} on {t.get('layer', '?')}", name, None))
+        for other in footprints:
+            if other is fp:
+                continue
+            for pad in other.get("pads", []):
+                if pad.get("type") == "np_thru_hole" or pad.get("abs_x") is None or not pad.get("width") or not pad.get("height"):
+                    continue
+                if not any(l.endswith(".Cu") for l in pad.get("layers") or []):
+                    continue
+                slot = {"x1": x1, "y1": y1, "x2": x2, "y2": y2}
+                if r - segment_to_pad_distance(slot, pad) > 0.005:
+                    ref = other.get("reference", "")
+                    found.setdefault((fp.get("reference", ""), round(x1 + x2, 2), round(y1 + y2, 2)), []).append(
+                        (f"pad {pad.get('number', '?')} of {ref}", pad.get("net_name") or "", ref))
+    out = []
+    for (ref, sx, sy), rows in found.items():
+        what = list(dict.fromkeys(r[0] for r in rows))
+        out.append({
+            "detector": "analyze_copper_over_holes", "rule_id": "HC-001", "category": "dfm", "severity": "error",
+            "confidence": "deterministic", "evidence_source": "geometry",
+            "summary": f"Copper runs into an unplated hole of {ref or 'a footprint'} at ({sx / 2:.1f}, {sy / 2:.1f}): {', '.join(what[:4])}",
+            "description": f"The hole at ({sx / 2:.2f}, {sy / 2:.2f}) is drilled through {', '.join(what)}. The drill removes that copper.",
+            "components": list(dict.fromkeys([ref] + [r[2] for r in rows if r[2]])), "nets": list(dict.fromkeys(r[1] for r in rows if r[1])),
+            "pins": [], "recommendation": "Move the copper away from the hole.",
+            "report_context": {"section": "DFM", "impact": "Cut or damaged connection", "standard_ref": ""},
+        })
+    return out

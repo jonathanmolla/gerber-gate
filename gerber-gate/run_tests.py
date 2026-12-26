@@ -17,7 +17,7 @@ def run(files):
     path = os.pathsep.join(str(p) for p in (HERE, HERE / "tests", HERE / "tools" / "tests"))
     try:
         p = subprocess.run([sys.executable, "-B", "-m", "unittest", *(f.stem for f in files)], cwd=HERE, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=LIMIT, env={**os.environ, "PYTHONPATH": path, "PYTHONUTF8": "1"})
+                           encoding="utf-8", errors="replace", timeout=LIMIT, env={**os.environ, "PYTHONPATH": path, "PYTHONUTF8": "1", "GERBER_GATE_NO_KICAD": "1"})
     except subprocess.TimeoutExpired:
         return files, 0, f"TIMEOUT after {LIMIT} s"
     ran = re.findall(r"^Ran (\d+) tests? in", p.stderr, re.M)

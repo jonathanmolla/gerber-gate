@@ -58,6 +58,7 @@ from pcb.copper import (
     analyze_copper_presence,
     analyze_via_in_pad,
     analyze_board_edge_via_clearance,
+    analyze_copper_over_holes,
 )
 from pcb.dfm import (analyze_dfm, effective_board_minima, has_legacy_design_settings,
                      microvia_class_minima)
@@ -289,6 +290,7 @@ class PcbChecks:
     keepout_violations: Any
     via_in_pad: Any
     edge_via: Any
+    copper_over_holes: Any
     diagnostics: list = field(default_factory=list)
 
 
@@ -577,6 +579,7 @@ def run_checks(board: BoardData, facts: PcbFacts, *, include_trace_segments: boo
 
     via_in_pad = None
     edge_via = None
+    over_holes = None
     if include_trace_segments:
         via_in_pad = analyze_via_in_pad(
             footprints, vias,
@@ -585,6 +588,8 @@ def run_checks(board: BoardData, facts: PcbFacts, *, include_trace_segments: boo
 
         if 'copper_edge_clearance' not in ignored_checks:
             edge_via = analyze_board_edge_via_clearance(vias, outline)
+        # cut copper is a fault whatever the board's settings ignore
+        over_holes = analyze_copper_over_holes(footprints, tracks, net_names, vias)
 
     return PcbChecks(
         decoupling=decoupling,
@@ -602,6 +607,7 @@ def run_checks(board: BoardData, facts: PcbFacts, *, include_trace_segments: boo
         keepout_violations=keepout_violations,
         via_in_pad=via_in_pad,
         edge_via=edge_via,
+        copper_over_holes=over_holes,
         diagnostics=diagnostics,
     )
 

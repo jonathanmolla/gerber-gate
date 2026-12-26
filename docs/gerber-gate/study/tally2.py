@@ -27,6 +27,7 @@ for d in sorted(os.listdir(f"{P}/score/{TAG}")):
             v = V.get((r, b, ""))
             for c in x["components"]: v = v or V.get((r, b, c))
             if r == "CK-003" and set(x["components"]) & {p["component"] for p in nets.get(x["nets"][0], {}).get("pins", [])}: v = "false"
+            if r == "KD-001" and x["severity"] == "error" and b == "openfc": v = "real"
             v = v or "judgement"
             T[v] += 1; by[b][v] += 1; rules[r][v] += 1
 print(sum(T.values()), dict(T))

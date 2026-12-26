@@ -37,6 +37,38 @@ All 12 valid planted mistakes are now errors or warnings; before, 2 were.
 | 10 | Connectors, switches, marks and logos may sit at the edge or hang over it. Their copper must keep the board's own distance | PM-002 | `test_edge_and_paperwork` |
 | 11 | Missing part numbers, datasheets, fiducials and test points are information. `05-datasheets` and similar folders are found | DS-001, DS-002, SS-001, SS-002, FD-001, TE-001 | `test_edge_and_paperwork` |
 
+## Gaps 18 to 20
+
+| Gap | What changed | Rules | Tests |
+|---|---|---|---|
+| 18 | KiCad's own check runs when KiCad 8 or newer is installed, on a copy in a temporary folder. Copper that touches other copper, a hole or the edge is an error; a distance under the board's own limit is a warning, one per kind. Its list of open nets corrects ours. Half-holes on the edge, a pad placed twice on one spot and bare copper inside one part are warnings, as they are often meant that way. Without KiCad our own check still finds copper across an unplated hole | KD-000, KD-001, KD-002, HC-001, RT-001 | `test_kicad_drc` |
+| 19 | Via in pad, thin signal track and via near the edge: one finding per board and state, with every place in `places`. Comparing two versions of a board still works place by place | VP-001, CC-002, BV-001 | `test_repeats` |
+| 20 | A part named U or IC is a connector, diode or LED only with proof from its footprint, part number and pins. Without proof it stays a chip, so no real chip loses its checks | DC-002, VM-001 | `test_not_a_chip` |
+
+Results on the 27 boards of the second set:
+
+| | Before | After |
+|---|---|---|
+| Errors and warnings | 1079 | 691 |
+| False alarms | 34 | 26 |
+| Real problems found | 29 | 31 |
+
+The 2 added real problems are OpenFC's +3.3V track and the J15 pad, which both run through USB1's holes. The 12 other KiCad findings are warnings on 5 boards. On OpenFC, the largest board, KiCad's check adds about 20 s.
+
+On the first set (35 copies) KiCad's check added 38 false errors at first: half-holes on the edge of royalblue, pads placed twice on robot and royalblue, bare copper inside parts on openair-max. The three kinds above came from that.
+
+First set now: 655 errors and warnings before, 597 after, and no earlier finding lost.
+
+Each fix had its own Sonnet tester and one recheck (about 370,000 tokens for the three). What the rechecks still found was fixed and has tests of ours, but no second recheck.
+
+Left as it is:
+
+- One short circuit can give up to three KiCad findings (tracks cross, nets touch, solder mask).
+- KiCad's silkscreen, library and text remarks are only counted, in `kicad_drc.not_shown`.
+- Connectors on a pin header footprint whose value does not say so (`2x5`), and XT60 or Molex parts named U, still count as chips.
+- The trust level counts lines, so a board with many joined remarks reads as more certain than before.
+
+
 ## Limits we chose
 
 - HP-002's 33 pF is our choice, not a datasheet figure. Most crystals ask for 6 to 20 pF, so the finding says "Possible" and sends the reader to the crystal's datasheet.

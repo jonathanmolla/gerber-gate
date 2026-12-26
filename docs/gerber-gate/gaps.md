@@ -1,6 +1,6 @@
 # Gaps in kicad-happy, ranked
 
-**Status 2026-12-25: gaps 1 to 11 are fixed (`fixes.md`). 12 to 17 are open.** The text below describes the unmodified version.
+**Status 2026-12-25: gaps 1 to 11 and 18 to 20 are fixed (`fixes.md`). 12 to 17 and 21 to 25 are open.** The text below describes the unmodified version.
 
 Version 84dd153 (v3.0.3), unmodified, scripts only. Its written review with Claude was not tested and may catch some of the misses.
 
@@ -28,7 +28,7 @@ On three finished boards it gave 228 errors and warnings: **5 real, 64 false, 15
 | 16 | Paste check counts vias | false alarm | Says solder paste is missing, because vias and through-hole pads are counted | servo Gerbers: two warnings (35% and 15%); robot had none. Reports from users agree; I did not check each servo pad | Medium | Small |
 | 17 | Level shifter direction | wrong detail | Calls the two-way TXS0108E one-way | repeated; information only | Low | Small |
 
-## New gaps from the second set (27 boards, `second-set.md`), most important first. None is fixed
+## New gaps from the second set (27 boards, `second-set.md`), most important first. 18 to 20 are fixed
 
 | # | Gap | Type | Proof | Size |
 |---|---|---|---|---|
@@ -39,6 +39,7 @@ On three finished boards it gave 228 errors and warnings: **5 real, 64 false, 15
 | 22 | Built-in manufacturer limits shown as errors | against our rule | DFM-001 and DFM-002: 23. Limits should come only from imported capabilities | Small |
 | 23 | Pull-up check misses switches, 0 ohm links and timing pins | false alarm | 5 of 10 | Small |
 | 24 | Logos, half-hole pads, isolated grounds | false alarm | 6, 3 and 1 | Small |
+| 25 | A drill larger than its pad is not reported | missed | made-up case: 2.0 mm drill in a 1.7 mm pad. KiCad's check is silent too. Not seen on a real board | Small |
 
 ## Recommended first five
 

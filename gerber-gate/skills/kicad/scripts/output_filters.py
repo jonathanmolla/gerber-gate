@@ -65,6 +65,7 @@ _STAGE_RULES: Dict[str, List[str]] = {
         'TB-001',
         'TS-DET', 'TP-DET', 'CC-DET', 'CC-002',
         'TV-001', 'CP-001', 'CP-002', 'CP-003',
+        'KD-', 'HC-001',
         'SK-001', 'VP-001', 'BV-001', 'KO-001', 'OR-001',
         'TS-001', 'TS-002', 'TS-003', 'TS-004', 'TS-005',
         'TP-001', 'TP-002',
@@ -72,7 +73,7 @@ _STAGE_RULES: Dict[str, List[str]] = {
     ],
     'pre_fab': [
         'XV-', 'CC-', 'EG-', 'DA-', 'IO-', 'EF-', 'ES-',
-        'RT-001', 'FD-001', 'TE-001',
+        'RT-001', 'FD-001', 'TE-001', 'KD-', 'HC-001',
         'GR-001', 'GR-002', 'GR-003', 'GR-004', 'GR-005',
         'SS-001', 'SS-002', 'SS-003',
     ],

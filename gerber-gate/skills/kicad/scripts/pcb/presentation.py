@@ -432,6 +432,9 @@ def assemble_result(board: "BoardData", analyses: "PcbAnalyses", *, proximity: b
         if edge_via:
             result["board_edge_via_clearance"] = edge_via
 
+        if checks.copper_over_holes:
+            result["copper_over_holes"] = checks.copper_over_holes
+
         result["tracks"]["segments"] = tracks.get("segments", [])
         result["tracks"]["arcs"] = tracks.get("arcs", [])
         result["vias"]["vias"] = [{k: v for k, v in via.items() if not k.startswith("_")}
@@ -468,7 +471,7 @@ def assemble_result(board: "BoardData", analyses: "PcbAnalyses", *, proximity: b
     _FINDING_LIST_KEYS = [
         'tombstoning_risk', 'thermal_pad_vias', 'orientation_consistency',
         'silkscreen_pad_overlaps', 'via_in_pad_issues',
-        'board_edge_via_clearance', 'keepout_violations',
+        'board_edge_via_clearance', 'keepout_violations', 'copper_over_holes',
     ]
     for key in _FINDING_LIST_KEYS:
         data = result.pop(key, None)

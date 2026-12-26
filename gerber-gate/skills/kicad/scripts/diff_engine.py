@@ -11,6 +11,7 @@ import json
 import re
 
 from detection_schema import SCHEMAS as _SCHEMAS
+from repeats import by_place
 from finding_schema import group_findings_by_detection_type
 from kicad_core.render import normalize_severity, severity_bucket, summary_or_title
 
@@ -744,7 +745,7 @@ def _diff_findings(base, head, legacy_key, text_key):
     Findings match by `match_findings`. `text_key` is the row field carrying the
     finding's text: "title" (EMC, read through summary_or_title) or "summary".
     """
-    base_map, head_map = match_findings(base.get("findings", []), head.get("findings", []), legacy_key)
+    base_map, head_map = match_findings(by_place(base.get("findings", [])), by_place(head.get("findings", [])), legacy_key)
 
     def _text(f):
         return summary_or_title(f) if text_key == "title" else f.get("summary", "")

@@ -267,6 +267,54 @@ def in_stock_oscillator_library(lib_id: str) -> bool:
     return (lib_id or "").split(":", 1)[0] == "Oscillator"
 
 
+# LCSC's footprint names begin with the kind of part: CONN-SMD_SM06B-SRSS, USB-C-SMD_TYPE-C-31, SMA_L4.3-W2.6.
+_LCSC_PLUG = re.compile(r"(?:CONN|IDC|WAFER)-(?:SMD|TH)", re.I)
+_LCSC_SOCKET = re.compile(r"(?:(?:MICRO-|MINI-)?USB(?:-[ABC])?|TYPE-C|HDMI|RJ45|RJ11|AUDIO|DC-IN|TF|SD|SIM|SMA)-(?:SMD|TH)|DC-(?:SMD|TH)_DC-?0"
+                          r"|(?:RF|ANT|CONN|IPEX)-(?:SMD|TH)_(?:U\.?FL|IPEX|I-PEX|MHF)", re.I)
+_KICAD_SOCKET = re.compile(r"Connector_(?:USB|HDMI|DisplayPort|RJ|Audio|Coaxial|Card|BarrelJack|Video|Dsub|SATA)", re.I)
+# Modules sit on pin headers and flat cables too, so these footprints need a part that is named as a connector.
+_HEADER = re.compile(r"(?:HDR|FPC|FFC)-(?:SMD|TH)|(?:Pin|Female)_?(?:Header|Socket)", re.I)
+_HEADER_LIB = re.compile(r"Connector_(?:Pin|FFC|IDC|Harwin|Samtec)|(?:Pin|Socket)_?(?:Header|Strip)", re.I)
+_CONNECTOR_NAME = re.compile(r"(?:conn(?:ector)?|(?:pin_?|box_?)?(?:header|socket)|hdr|fpc|ffc|idc|zif|jst|plug|jack|afc\d|fh\d)(?![a-z])", re.I)
+_JST_PART = re.compile(r"(?:SM|BM|B|S)\d{1,2}B-[A-Z]{2,}", re.I)
+_PLAIN_PIN = re.compile(r"~?|(?:pin_?|p)?\d+|MP\d*|SH\d*|EP\d*|EH\d*|G\d*|M\d+|SHIELD|NC", re.I)
+_DIODE_PIN = re.compile(r"~?|\d+|[+-]|(?:[AKC]\d?){1,2}|ANODE\d?|CATHODE\d?|COM", re.I)
+_DIODE_BODY = re.compile(r"(?:SMA|SMB|SMC|SMAF|SMBF|SOD-?\w+|DO-?\w+|LL-?\d+|MELF|MINIMELF)(?:_|\(|$)", re.I)
+_DIODE_PART = re.compile(r"1N\d|1SS\d|1S\d{3}|BA[TSVWL]\d|BZ[TXV]\d|SS[1-5]\d{1,2}(?!\d)|S[KRSB]\d{2,3}(?!\d)|MBRS?\d|MBR[AB]|B5[1-8]\d\d|MMSZ|MMBZ|MM3Z|MMSD|PMEG|"
+                         r"RB\d{3}|US1[A-M]|ES[1-3][A-J]|RS1|M7(?!\w)|SM[ABCF]J|SMF\d|P[46](?:KE|SMB)|1\.5KE|PESD|TVS|LL4\d|D_|DIODE", re.I)
+_TWO_PIN_CHIP = re.compile(r"(?:LM|LT|TLV?|REF|ADR?|MAX|ICL|TS|SPX|AZ|CJ|AS|MCP|NSI|CAT)\d|ZR[A-Z]?\d|ZXRE|ZRE|ZRA|ZRB|ZRC", re.I)
+
+
+def _not_a_chip(lib_id: str, value: str, footprint: str, pins: list | None) -> str | None:
+    """What a part named U or IC really is, when its footprint, part number and pins say connector or diode.
+
+    Without that proof it stays a chip: a real chip taken for something else would lose its checks.
+    """
+    lib, _, name = (footprint or "").rpartition(":")
+    names = None if pins is None else [str(p.get("name") or "").strip() for p in pins]
+    plain = bool(names) and all(_PLAIN_PIN.fullmatch(n) for n in names)
+    symbol = lib_id.rpartition(":")[2]
+    called = (value or "", symbol)
+    if _LCSC_SOCKET.match(name) or _KICAD_SOCKET.match(lib):
+        return "connector"
+    if plain:
+        jst = any(_JST_PART.match(c) for c in called)
+        header = _HEADER.match(name) or _HEADER_LIB.match(lib)
+        if jst or header and any(_CONNECTOR_NAME.match(c) for c in called):
+            return "connector"
+        if not header and (_LCSC_PLUG.match(name) or lib.lower().startswith(("connector", "terminalblock"))):
+            return "connector"
+    if (names and len(names) in (2, 3) and all(_DIODE_PIN.fullmatch(n) for n in names)
+            and not lib_id.lower().startswith((*_IC_LIB_PREFIXES, "reference_")) and not any(_TWO_PIN_CHIP.match(c) for c in called)):
+        if lib.lower().startswith("led_") or re.match(r"LED\d*(?:[-_]|$)", name, re.I) or any(re.search(r"(?<![a-z])led(?![a-z])", c, re.I) for c in called):
+            return "led" if len(names) == 2 else None
+        # SS49E (a hall sensor) and RS1117 (a regulator) read like diodes: three numbered pins need a diode's body
+        by_number = len(names) == 2 or not plain
+        if _DIODE_BODY.match(name) or lib.lower().startswith("diode_") or by_number and any(_DIODE_PART.match(c) for c in called):
+            return "diode"
+    return None
+
+
 def classify_component(ref: str, lib_id: str, value: str, is_power: bool = False,
                        footprint: str = "", in_bom: bool = False,
                        description: str = "", pins: list | None = None) -> str:
@@ -364,6 +412,10 @@ def classify_component(ref: str, lib_id: str, value: str, is_power: bool = False
             return _override
         if "circuitbreaker" in lib_low or "circuit_breaker" in lib_low:
             return "switch"
+        if result == "ic" and prefix in ("U", "IC"):
+            kind = _not_a_chip(lib_id or "", value or "", footprint or "", pins)
+            if kind:
+                return kind
         # A capacitor symbol outranks a resistor, thermistor or diode prefix (RS.C3 or CR1 on
         # Device:C). A bare R keeps its letter: EMC passes a footprint library here, and an
         # R part on a capacitor footprint is a resistor.

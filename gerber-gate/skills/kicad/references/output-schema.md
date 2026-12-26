@@ -226,6 +226,7 @@ Output of `python3 skills/kicad/scripts/analyze_pcb.py <file>.kicad_pcb`.
 | `current_capacity` | `dict \| null` | no | Not in CLI output: its entries move to findings[] (detector analyze_current_capacity). |
 | `placement_analysis` | `dict \| null` | no | Not in CLI output: courtyard overlaps and edge-clearance entries move to findings[], density to placement_density. |
 | `dfm` | `dict \| null` | no | Not in CLI output: violations move to findings[] (detector analyze_dfm), the rest to dfm_summary. |
+| `kicad_drc` | `dict \| null` | no | KiCad's own design rule check: ran, then kicad_version, zones_refilled, violations, unconnected and not_shown (kinds only counted), or reason when it did not run. |
 | `layer_transitions` | `list \| null` | no | Signal nets routed on more than one copper layer, when any are (power and ground nets are not listed). Items: net, net_number, copper_layers, layer_count, via_count, and via_positions (only when the net has vias). |
 | `dimensions` | `list \| null` | no | Dimension annotations, when the board has any. Items carry only the keys the file provides, among: value_mm, layer, type (KiCad 8+), text, endpoints. |
 | `groups` | `list \| null` | no | Board groups, when the board has any. Items: name, member_count. |

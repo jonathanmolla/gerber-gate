@@ -1257,7 +1257,7 @@ def analyze_current_capacity(tracks: dict, vias: dict, zones: list[dict],
     return {
         "board_thickness_mm": board_thickness,
         "power_ground_nets": power_entries,
-        "narrow_signal_nets": signal_narrow[:20],
+        "narrow_signal_nets": signal_narrow,
     }
 
 

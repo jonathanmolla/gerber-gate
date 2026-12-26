@@ -45,6 +45,8 @@ def main(argv: list[str] | None = None) -> int:
                         help='Radius (mm) for copper-presence in return-path analysis (default: 0.5)')
     parser.add_argument('--gp001-debug', action='store_true',
                         help='Emit per-sample diagnostic JSON to analysis dir')
+    parser.add_argument('--no-kicad-drc', action='store_true',
+                        help="Skip KiCad's own design rule check, which runs when KiCad is installed")
     add_only_deterministic_arg(parser)
     args = parser.parse_args(argv)
     if args.text:
@@ -129,6 +131,8 @@ def main(argv: list[str] | None = None) -> int:
                          return_path_radius_mm=args.return_path_radius_mm,
                          gp001_debug=args.gp001_debug,
                          power_rails=power_rails, config=config)
+    from kicad_drc import add_kicad_drc
+    add_kicad_drc(result, args.pcb, wanted=not args.no_kicad_drc)
     # Inject provenance and drop legacy 'file' key (already removed from
     # internal result assembly, but belt-and-suspenders).
     diagnostics = result.pop("diagnostics", [])
