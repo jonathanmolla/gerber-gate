@@ -12,14 +12,15 @@ import re
 from detector_helpers import is_fitted
 from finding_schema import make_finding, make_provenance
 
-_WORD = re.compile(r"(?:(?:LP)?(?:US?ART|U)|(?:F?D)?CAN)?\d?_?(TX|RX)D?\d?")
+_WORD = re.compile(r"(?:(?:LP)?(?:US?ART|U))?\d?_?(TX|RX)D?\d?")
+_CAN_WORD = re.compile(r"(?:F?D)?CAN\d?_?(TX|RX)D?\d?")
 _OTHER = {"TX": "RX", "RX": "TX"}
 _SMALL = 1500                           # ohms: a series resistor, not a pull-up
 
 
-def _word_role(name):
+def _word_role(name, word=_WORD):
     """TX, RX or None for a pin or net name with exactly one of the two in it."""
-    found = {m[1] for x in re.split(r"[/.\s(),-]|(?<=\d)_(?=[A-Z])", re.sub(r"[{}~]", "", name or "").upper()) if (m := _WORD.fullmatch(x.strip("_")))}
+    found = {m[1] for x in re.split(r"[/.\s(),-]|(?<=\d)_(?=[A-Z])", re.sub(r"[{}~]", "", name or "").upper()) if (m := word.fullmatch(x.strip("_")))}
     return found.pop() if len(found) == 1 else None
 
 
@@ -34,14 +35,14 @@ def _transceiver(w, ref):
     names = {re.sub(r"[{}~]", "", n or "").upper() for n, _ in w.pins(ref).values()}
     if re.search(r"\b(?:SARA|LARA|TOBY|LISA|LEON|LENA)-", str((w.ctx.comp_lookup.get(ref) or {}).get("value") or "").upper()):
         return True
-    return bool({"CANH", "CANL"} <= names or names & {"LIN", "K"} and names & {"TXD", "TX"} and len(names) <= 14 or {"A", "B"} <= names and names & {"DE", "RE", "DI", "RO"} or {"BUS+", "BUS-"} <= names)
+    return bool({"CANH", "CANL"} <= names or names & {"LIN", "LBUS", "K"} and names & {"TXD", "TX"} and len(names) <= 14 or {"A", "B"} <= names and names & {"DE", "RE", "DI", "RO"} or {"BUS+", "BUS-"} <= names)
 
 
 _BUS_PINS = {"D": "TX", "DI": "TX", "R": "RX", "RO": "RX"}                # SN65HVD230 and MAX485: the driver's input takes what the processor sends
 
 
 def _pin_role(ctx, w, comp, num, name, can=False):
-    role = _word_role(name)
+    role = can and _word_role(name, _CAN_WORD) or _word_role(name)
     if role:
         return role
     alts = ((ctx.lib_symbols.get(comp.get("lib_name") or comp.get("lib_id")) or ctx.lib_symbols.get(comp.get("lib_id")) or {}).get("alternates") or {}).get(num)

@@ -217,6 +217,8 @@ Still missed: princeton C12 (a capacitor under a home-made symbol between two un
 
 One Sonnet tester tried about 200 circuits and found 18 weak spots, no crash: eleven kinds of right circuits that were reported (LIN and K-line transceivers and u-blox modems, two names for one signal such as SCK and SCLK, a junction FET as a current source, ready modules without a capacitor of their own, a TP4056 module, an enable on USB, 12 V logic, a relay contact on a read-only pin, a push button at a soft power switch, a link resistor) and seven faults that slipped through. The raw output of the tests held three more: pads in a grid, the booster transistor of a 7805, and a photodiode. All are repaired, each with a test in `test_circuits_of_the_tester.py`. Not done: PN-003 for three-pin TSOT-23, because no source for its usual pin order was found.
 
+In the one recheck the old points were gone, except one LIN transceiver (MCP2021A). It found nine new spots. Seven were repairs that had gone too far and let a real fault through: `CS_SD` joined with `CS_LCD`, TX joined with RX, VBUS as a 24 V motor supply, a module fed through VIN, a chip with both UART and CAN pins, an IGBT with its gate on its emitter, and a converter "for LCD" taken for a display. The other two: the MCP2021A, and two KiCad footprints whose pads are numbered higher than their name says. All nine are repaired and have tests. The tester did not check these last nine repairs.
+
 Sources: TXD is an input on u-blox cellular modules (SARA-R4 data sheet, UBX-16024152); the pad of the TP4056 goes to ground or stays open (Top Power TP4056 data sheet). The others stand at the top of each file (`esp_pins.py`, `transistor_pins.py`, `part_limits.py`, `missing_pads.py`).
 
 ## Limits we chose

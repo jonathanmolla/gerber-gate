@@ -78,6 +78,15 @@ def _shifter(ctx, w, comp, pins, label, name):
                     "Put the lower voltage and its signals on the A side and the higher voltage and its signals on the B side.", "The level shifter can be destroyed", [a, b])
 
 
+def _from_usb(w, net):
+    """5 V from a USB plug on the net or behind a fuse, bead or diode. The name VBUS alone is not enough: motor drivers use it for 24 V."""
+    if re.search(r"USB", net, re.I):
+        return True
+    near = [net] + [w.far(c["reference"], net) for c, _, _ in w.on(net) if c["type"] in ("fuse", "ferrite_bead", "diode", "inductor", "switch", "jumper", "resistor")]
+    return any(c["type"] == "connector" and re.search(r"USB|TYPE-?C", " ".join(str(c.get(k) or "") for k in ("value", "lib_id", "footprint", "description")), re.I)
+               for n in near if n and w.level(n) != "ground" for c, _, _ in w.on(n))
+
+
 def _enable(ctx, w, comp, pins, label, name):
     part = _part(comp).upper()
     limit, source = next((v for k, v in _LOW_ENABLE.items() if re.search(rf"(?<![A-Z0-9]){k}", part)), (None, None))
@@ -85,7 +94,7 @@ def _enable(ctx, w, comp, pins, label, name):
     if not limit or not en or en != (pins.get("IN") or pins.get("VIN")):
         return None
     volts = w.volts(en)
-    if volts is None and re.search(r"VBUS|V_?USB|USB_?V", en, re.I) and not any(_USB_PD.search(_part(c)) for c in ctx.components if c["type"] == "ic"):
+    if volts is None and _from_usb(w, en) and not any(_USB_PD.search(_part(c)) for c in ctx.components if c["type"] == "ic"):
         volts = 5.0                                                     # USB gives more only when a power delivery chip asks for it
     if volts is not None and volts <= limit:
         return None
@@ -106,7 +115,7 @@ def _drive(ctx, w, comp, t):
             return None
         from gate_checks import _has_gpio
         chips = [c for c, _ in parts if c["type"] == "ic"]
-        supply = max((w.volts(n) or 0 for _, n in w.pins(chips[0]["reference"]).values() if n and w.level(n) == "positive"), default=0) if chips else 0
+        supply = max((w.volts(n) or 0 for name, n in w.pins(chips[0]["reference"]).values() if re.match(r"V_?(?:CC|DD)", _clean(name or "")) and w.level(n) == "positive"), default=0) if chips else 0      # not VIN: a regulator follows it
         if len(chips) == 1 and supply <= 5.5 and _has_gpio(w, chips[0]):
             return 5.0, f"a pin of {chips[0]['reference']} gives 3.3 V, or 5 V at most"
         return None

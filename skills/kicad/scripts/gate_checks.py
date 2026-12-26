@@ -423,14 +423,14 @@ def _channel(comp):
     return "N" if n and not p else "P" if p and not n else None
 
 
-def _terminals(w, comp):
-    """{'D': net, 'S': net, 'G': net} (or C, E, B) when each terminal is on one net, else {}."""
+def _terminals(w, comp, igbt=False):
+    """{'D': net, 'S': net, 'G': net} (or C, E, B; with igbt also C, E, G) when each terminal is on one net, else {}."""
     out = {}
     for name, net in w.pins(comp["reference"]).values():
         t = name.strip().upper().rstrip("0123456789")[:1] if re.match(r"^(D|S|G|C|E|B|DRAIN|SOURCE|GATE|COLLECTOR|EMITTER|BASE)\d*$", name.strip().upper()) else None
         if t is None or out.setdefault(t, net) != net:
             return {}
-    return out if set(out) in ({"D", "S", "G"}, {"C", "E", "B"}) else {}
+    return out if set(out) in ({"D", "S", "G"}, {"C", "E", "B"}) or igbt and set(out) == {"C", "E", "G"} else {}
 
 
 def _past_fuse(w, net, *without):
@@ -1070,7 +1070,7 @@ _MODULE = re.compile(r"DEV-?KIT|XIAO|FEATHER|NODEMCU|SUPER ?MINI|\bPICO\b|NANO|T
 
 def _on_its_own_board(comp, pins):
     """A ready module: it brings its own capacitors, and its symbol shows only the pins of its header."""
-    return bool(_MODULE.search(_text(comp)) or re.search(r"PinHeader|PinSocket|(?<!RF_)Module|Breakout", comp.get("footprint") or "") or len(pins) <= 8 and re.search(r"OLED|LCD|TFT", _text(comp), re.I))
+    return bool(_MODULE.search(_text(comp)) or re.search(r"PinHeader|PinSocket|(?<!RF_)Module|Breakout", comp.get("footprint") or "") or len(pins) <= 8 and re.search(r"OLED|LCD|TFT", f'{comp.get("value")} {comp.get("mpn")} {symbol_name(comp.get("lib_id") or "")}', re.I))
 
 
 # names of a supply pin that say its voltage, used where nothing else could be meant

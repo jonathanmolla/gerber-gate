@@ -10,7 +10,7 @@ import re
 
 from detector_helpers import is_fitted
 from finding_schema import make_finding, make_provenance
-from transistor_pins import _OTHER_KIND
+from transistor_pins import ON_WITHOUT_GATE
 
 _LINK = re.compile(r"LINK|JUMPER|NET-?_?TIE|SHORT|BRIDGE", re.I)
 _TWO_ENDED = ("resistor", "capacitor", "inductor", "ferrite_bead", "diode", "led", "fuse", "crystal", "thermistor", "varistor")
@@ -36,8 +36,8 @@ def check_joined_nets(ctx, w):
             ohms = ctx.parsed_values.get(ref)
             if comp["type"] != "resistor" or (ohms is None or ohms > 0) and not _LINK.search(str(comp.get("value") or "")):                                  # a 0 ohm link in parallel with a track is a choice
                 around.setdefault(nets[0], []).append(comp)
-        elif comp["type"] == "transistor" and not _OTHER_KIND.search(_text(comp)) and (t := _terminals(w, comp)):      # a junction FET with gate on source is a current source
-            control, others = ("G", ("S", "D")) if "G" in t else ("B", ("E",))                          # base on collector makes a diode, which is common
+        elif comp["type"] == "transistor" and not re.search(ON_WITHOUT_GATE, _text(comp), re.I) and (t := _terminals(w, comp, igbt=True)):      # a junction FET with gate on source is a current source
+            control, others = ("G", ("S", "D") if "S" in t else ("E",)) if "G" in t else ("B", ("E",))                          # base on collector makes a diode, which is common
             with_it = [o for o in others if t[o] == t[control]]
             if len(with_it) == 1 and len(ctx.nets[t[control]]["pins"]) > 2 - (w.level(t[control]) is not None):
                 words = {"G": "gate", "S": "source", "D": "drain", "B": "base", "E": "emitter"}
@@ -63,8 +63,10 @@ _OPPOSITE = [{"SDA", "SCL"}, {"MOSI", "MISO", "SCK", "CS"}, {"DP", "DM"}, {"P", 
 _CROSSED = {"TX", "RX", "TXD", "RXD"}
 _SAME_WORD = {"SCLK": "SCK", "CLK": "SCK", "BCLK": "SCK", "BCK": "SCK", "NSS": "CS", "SS": "CS", "CSN": "CS", "NCS": "CS", "DN": "DM", "TXD": "TX", "RXD": "RX"}
 # words that name one signal from its two ends
-_ALIKE = [{"SCK"}, {"CS", "SEL", "LATCH", "LOAD"}, {"MOSI", "COPI", "SDI", "DIN", "DI", "CMD", "DATA"}, {"MISO", "CIPO", "SDO", "DOUT", "DO", "DATA"}, {"DIN", "DOUT"}, {"TX", "RX"}, {"DM"}, {"DP"},
-          {"EN", "RST", "RESET", "NRST", "RSTN", "NRESET"}, {"INT", "IRQ", "ALERT", "DRDY"}, {"LED", "STATUS", "STAT"}, {"DQ", "ONEWIRE", "OW", "DATA"}, {"BTN", "BUTTON", "SW", "KEY", "BOOT"}, {"SDA"}, {"SCL"}]
+_ALIKE = [{"SCK"}, {"MOSI", "COPI", "SDI", "DIN", "DI", "CMD"}, {"MISO", "CIPO", "SDO", "DOUT", "DO"}, {"DIN", "DOUT"}, {"TX", "RX"}, {"DM"}, {"DP"}, {"SDA"}, {"SCL"}]      # lines that many parts share
+_ALIKE_ONE = [{"CS", "SEL", "LATCH", "LOAD"}, {"EN", "RST", "RESET", "NRST", "RSTN", "NRESET"}, {"INT", "IRQ", "ALERT", "DRDY"}, {"BTN", "BUTTON", "SW", "KEY", "BOOT"}, {"LED", "STATUS", "STAT"},
+              {"DQ", "ONEWIRE", "OW", "DATA"}]                          # each part has its own: CS_SD and CS_LCD are two signals
+_HOST = {"SPI", "I2C", "UART", "MCU", "CPU", "UC", "ESP", "ESP32", "STM", "STM32", "PICO", "HOST", "MAIN"}
 _PORT = re.compile(r"(?:GPIO|GP|D?IO|D|A|P[A-K]?|USER_IO|PIN|CH|NET)[-_]?\d+|PWM_?\d*|TP_?\w+", re.I)              # a processor pin or a header position: any signal may have that second name
 _POWER = re.compile(r"GND|VSS|EPAD|EARTH|SHIELD|CHASSIS|V(?:CC|DD|BUS)|V(?:EE|BAT|SYS|IN|OUT|REF|IO|PP|M|S)\b|(?<![A-Z])[+-]?\d+V\d*|\d+\.\d+V|PWR|POWER|SUPPLY", re.I)
 
@@ -87,8 +89,6 @@ def _two_names(ctx, w):
             only = set(x) ^ set(y)
             if x == y:
                 continue
-            if only <= _CROSSED and not any(t.isalpha() for t in set(x) & set(y)):
-                continue                                                # TX on the sheet of the processor is RX on the sheet of the module
             if len(set(x) - set(y)) == 1 == len(set(y) - set(x)) and any(only <= o for o in _OPPOSITE):
                 opposite.append((a, b))
             elif _unlike(a, b, x, y):
@@ -97,11 +97,25 @@ def _two_names(ctx, w):
             continue
         a, b = (opposite or unlike)[0]
         listed = " and ".join([a, b]) if len(names) == 2 else ", ".join(names[:6]) + (f" and {len(names) - 6} more" if len(names) > 6 else "")
-        out.append(_finding(ctx, "NT-005", "error" if any(len(t) > 1 for t in set(_words(a)) ^ set(_words(b))) and opposite else "warning", False, f"{listed} are one net",
+        x, y = set(_words(a)), set(_words(b))
+        sure = opposite and any(len(t) > 1 for t in x ^ y) and (not x ^ y <= _CROSSED or any(t.isalpha() for t in x & y))      # TX on the sheet of the processor can be RX on that of the module
+        out.append(_finding(ctx, "NT-005", "error" if sure else "warning", False, f"{listed} are one net",
                             f"The schematic has {len(names)} names on this net" + (f", and {a} and {b} are two sides of one connection that must stay apart." if opposite else ", and they do not look like the same signal."),
                             "Find the wire or label that joins them. If one signal really has two names, nothing has to change.", "Two signals are joined and neither works",
                             sorted({p["component"] for p in info["pins"]})[:12], [net]))
     return out
+
+
+def _one_signal(x, y):
+    """Two names, as sets of words, that are usual for one signal seen from its two ends: ESP_TX and GPS_RX, SPI_MOSI and SD_CMD."""
+    if any(x & f and y & f for f in _ALIKE) or "DATA" in x ^ y and any((x if "DATA" in y else y) & f for f in _ALIKE[1:4]):
+        return True
+    for f in _ALIKE_ONE:
+        if x & f and y & f:
+            a, b = ({t for t in z - f if t.isalpha()} - _HOST for z in (x, y))
+            if not a or not b or a == b:
+                return True
+    return False
 
 
 def _unlike(a, b, x, y):
@@ -109,8 +123,8 @@ def _unlike(a, b, x, y):
         return False
     if _POWER.search(a) and _POWER.search(b):
         return False
-    if any(set(x) & f and set(y) & f for f in _ALIKE):
-        return False                                                    # ESP_TX and GPS_RX, SPI_MOSI and SD_CMD
+    if _one_signal(set(x), set(y)):
+        return False
     letters = [{t for t in z if len(t) > 1 and not t.isdigit()} for z in (x, y)]
     if not all(letters) or letters[0] <= letters[1] or letters[1] <= letters[0]:
         return False

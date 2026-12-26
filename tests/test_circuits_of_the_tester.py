@@ -26,7 +26,8 @@ class RightCircuits(unittest.TestCase):
             return chip("U2", "STM32", more={"USART1_TX": tx, "USART1_RX": rx})
         lin = chip("U1", "TJA1021", TXD="A", RXD="B", LIN="LIN", VBAT="+12V:power_in", GND="GND")
         k_line = chip("U1", "L9637D", TX="A", RX="B", K="KL", VS="+12V:power_in", GND="GND")
-        for u in (lin, k_line, bridge(value="SARA-R410M")):
+        microchip = chip("U1", "MCP2021A-500xSN", TXD="A", RXD="B", LBUS="LIN", VBB="+12V:power_in", VSS="GND")
+        for u in (lin, k_line, microchip, bridge(value="SARA-R410M")):
             self.assertEqual(said("XP-006", u, mcu("A", "B")), [], u["value"])
             self.assertEqual(len(said("XP-006", u, mcu("B", "A"))), 1, u["value"])
         self.assertEqual(len(said("XP-006", bridge(), mcu("A", "B"))), 1)
@@ -34,17 +35,25 @@ class RightCircuits(unittest.TestCase):
     def test_two_names_for_one_signal(self):
         def names(*pair):
             return said("NT-005", R("R1", "1k", "X", "GND"), labels={"X": pair})
-        for pair in ("SCK SCLK", "CS NSS", "TX RX", "ESP_TX GPS_RX", "MCU_TXD USB_RXD", "SPI_SCK SD_CLK", "SPI_MOSI SD_CMD", "I2S_BCLK BCK", "SPI_SCK LCD_SCLK", "LED_DATA WS2812_DIN", "SERVO PWM1",
-                     "USB_DM USB_DN", "SD_CS SD_SS", "LED1 STATUS", "DIO1 IRQ_LORA", "DS18B20_DQ ONEWIRE"):
+        for pair in ("SCK SCLK", "CS NSS", "ESP_TX GPS_RX", "MCU_TXD USB_RXD", "SPI_SCK SD_CLK", "SPI_MOSI SD_CMD", "I2S_BCLK BCK", "SPI_SCK LCD_SCLK", "LED_DATA WS2812_DIN", "SERVO PWM1",
+                     "USB_DM USB_DN", "SD_CS SD_SS", "CS_SD SPI_CS", "SPI_DATA LED_DIN", "LED1 STATUS", "DIO1 IRQ_LORA", "DS18B20_DQ ONEWIRE"):
             self.assertEqual(names(*pair.split()), [], pair)
-        for pair in ("UART1_TX UART1_RX", "SDA SCL", "SPI_MOSI SPI_MISO", "SPI_SCLK SPI_CS", "USB_DP USB_DN", "USB_MUX_SEL XMOS_USB_DP", "HVN LO_N"):
+        for pair in ("UART1_TX UART1_RX", "SDA SCL", "SPI_MOSI SPI_MISO", "SPI_SCLK SPI_CS", "USB_DP USB_DN", "USB_MUX_SEL XMOS_USB_DP", "HVN LO_N",
+                     "CS_SD CS_LCD", "MOTOR_EN LCD_RESET", "LED_RED LED_GREEN", "BTN_UP BTN_DOWN", "INT_ACCEL INT_GYRO", "DATA_LED DATA_SENSOR", "TX RX", "TX1 RX1"):
             self.assertEqual(len(names(*pair.split())), 1, pair)
+        self.assertEqual([names(*p.split())[0][0] for p in ("TX RX", "TXD RXD", "UART1_TX UART1_RX")], ["warning", "warning", "error"])
 
     def test_a_junction_fet_as_a_current_source(self):
         load = R("R1", "1k", "S", "GND"), J("J1", "+12V", "GND")
         self.assertEqual(said("NT-004", mos("Q1", "J201", "S", "S", "+12V"), *load), [])
         self.assertEqual(said("NT-004", mos("Q1", "LND150", "S", "S", "+12V"), *load), [])
         self.assertEqual(said("NT-004", mos("Q1", "BSS138", "S", "S", "+12V"), *load), [("error", "Q1")])
+
+    def test_an_igbt_that_never_turns_on(self):
+        def board(gate):
+            return said("NT-004", part("Q1", "transistor", {"1": ("G", gate), "2": ("C", "+12V"), "3": ("E", "S")}, "IRG4PC40", "x:IGBT"), R("R1", "1k", "S", "GND"), J("J1", "+12V", "GND", gate))
+        self.assertEqual(board("S"), [("error", "Q1")])
+        self.assertEqual(board("DRIVE"), [])
 
     def test_a_link_is_meant(self):
         self.assertEqual(said("NT-004", R("R1", "LINK", "A", "A")), [])
@@ -55,6 +64,8 @@ class RightCircuits(unittest.TestCase):
             self.assertEqual(said("HP-008", chip("U1", value, VCC="+5V:power_in", GND="GND:power_in", A="A"), J("J1", "+5V", "GND")), [], value)
         bare = {**chip("U1", "ESP32-S3-WROOM-1", VDD="+3V3:power_in", GND="GND:power_in", IO4="A"), "footprint": "RF_Module:ESP32-S3-WROOM-1"}
         self.assertEqual(said("HP-008", bare), [("warning", "U1")])
+        boost = {**chip("U1", "TPS61040", VDD="+3V3:power_in", GND="GND:power_in", A="A", B="B"), "description": "Boost converter for LCD bias supply"}
+        self.assertEqual(said("HP-008", boost), [("warning", "U1")])
 
     def test_a_charger_module_has_its_pad(self):
         u = part("U1", "ic", {str(i): (n, f"N{i}") for i, n in enumerate(("IN+", "IN-", "B+", "B-", "OUT+", "OUT-"), 1)}, "TP4056 module", "x:y", "mine:TP4056_Module_TypeC")
@@ -64,8 +75,11 @@ class RightCircuits(unittest.TestCase):
     def test_an_enable_on_usb(self):
         def reg(net, *more):
             return said("PW-011", chip("U1", "TPS70933", IN=f"{net}:power_in", EN=f"{net}:input", OUT="+3V3", GND="GND"), C("C1", "1u", net), *more)
-        self.assertEqual(reg("VBUS"), [])
-        self.assertEqual(len(reg("VBUS", chip("U2", "FUSB302", VBUS="VBUS"))), 1)
+        plug = part("J1", "connector", {"1": ("VBUS", "VBUS"), "2": ("GND", "GND")}, "USB_B_Micro", "Connector:USB_B_Micro")
+        self.assertEqual(reg("VBUS", plug), [])
+        self.assertEqual(reg("USB_VBUS"), [])
+        self.assertEqual(len(reg("VBUS", plug, chip("U2", "FUSB302", VBUS="VBUS"))), 1)
+        self.assertEqual(len(reg("VBUS", J("J1", "VBUS", "GND"))), 1)                      # the 24 V of a motor driver has the same name
         self.assertEqual(len(reg("+12V")), 1)
 
     def test_a_logic_chip_on_12_volts_drives_a_mosfet(self):
@@ -74,6 +88,8 @@ class RightCircuits(unittest.TestCase):
             return said("PW-008", logic, mos("Q1", "IRF540N", "G", "GND", "LOAD"), J("J1", "LOAD", "+12V"))
         self.assertEqual(board("+12V"), [])
         self.assertEqual(len(board("+5V")), 1)
+        nano = chip("A1", "Arduino_Nano", VIN="+12V:power_in", D3="G", D4="A", D5="B", D6="C", GND="GND", more={"5V": "+5V:power_out"})
+        self.assertEqual(len(said("PW-008", nano, mos("Q1", "IRF540N", "G", "GND", "LOAD"), J("J1", "LOAD", "+12V"))), 1)      # its pins give 5 V, whatever is on VIN
 
     def test_a_read_only_pin_that_something_else_drives(self):
         led = part("D1", "led", {"1": ("K", "GND"), "2": ("A", "L")}, "red"), R("R2", "1k", "IN34", "L")
@@ -98,7 +114,20 @@ class RightCircuits(unittest.TestCase):
         self.assertEqual(said("PN-005", grid), [])
 
 
+    def test_kicad_footprints_whose_pads_are_numbered_higher(self):
+        opto = part("U1", "ic", {"1": ("A", "DRV"), "3": ("C", "GND"), "4": ("E", "G2"), "6": ("C", "OUT")}, "TLP185", "Isolator:TLP185", "Package_SO:SOIC-4_4.55x3.7mm_P2.54mm")
+        array = part("U2", "ic", {str(i): (f"IO{i}", f"L{i}" if i < 17 else "GND") for i in range(1, 18)}, "TPD8F003", "Power_Protection:TPD8F003", "Package_SON:WSON-16_3.3x1.35_P0.4mm")
+        self.assertEqual(said("PN-004", opto), [])
+        self.assertEqual(said("PN-004", array), [])
+
+
 class FaultsThatSlippedThrough(unittest.TestCase):
+    def test_serial_ports_of_chips_that_have_can_as_well(self):
+        def mcu(ref, tx, rx, n):
+            return chip(ref, "MCU", more={"USART1_TX": tx, "USART1_RX": rx, "PD1/CAN_TX": f"C{n}", "PD0/CAN_RX": f"D{n}"})
+        self.assertEqual(len(said("XP-006", mcu("U1", "A", "B", 1), mcu("U2", "A", "B", 2))), 1)
+        self.assertEqual(said("XP-006", mcu("U1", "A", "B", 1), mcu("U2", "B", "A", 2)), [])
+
     def test_bare_esp32_chips(self):
         for value in ("ESP32-D0WD-V3", "ESP32-D0WDQ6", "ESP32-U4WDH", "ESP32-S0WD"):
             self.assertEqual(said("EP-003", chip("U1", value, IO0="B", IO4="X"), R("R1", "10k", "B", "GND"), R("R2", "1k", "X", "GND")), [("error", "U1")], value)

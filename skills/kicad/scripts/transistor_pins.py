@@ -23,7 +23,8 @@ _ORDERS = (
     (r"TO-?252|TO-?263(?!-[4-9])|TO-?220-3|TO-?247-3|D2?PAK(?![-\d])|SOT-?223", {"1": "G", "2": "D", "3": "S", "4": "D"}, {"1": "B", "2": "C", "3": "E", "4": "C"}),
     (r"POWERPAK_?SC-?70-6L?_SINGLE", {"1": "D", "2": "D", "3": "G", "4": "S", "5": "D", "6": "D"}, None),
 )
-_OTHER_KIND = re.compile(r"JFET|DEPLETION|LND150|\bDN[23]\d{3}|BSS1(?:26|39|69)|BSP1(?:29|35|49)|CPC3[79]\d\d|2SK(?:30|117|170|208|209)(?!\d)|LSK\d{3}|MMBFJ?\d|\bJ[12]\d\d\b|BF24[45]|BF25\d|BF54[56]|BSR5[678]|2N54\d\d|TRIAC|THYRISTOR|\bSCR\b|BT1[0-9]\d|\bIGBT", re.I)
+ON_WITHOUT_GATE = r"JFET|DEPLETION|LND150|\bDN[23]\d{3}|BSS1(?:26|39|69)|BSP1(?:29|35|49)|CPC3[79]\d\d|2SK(?:30|117|170|208|209)(?!\d)|LSK\d{3}|MMBFJ?\d|\bJ[12]\d\d\b|BF24[45]|BF25\d|BF54[56]|BSR5[678]|2N54\d\d"      # junction FETs and depletion types conduct with the gate on the source
+_OTHER_KIND = re.compile(ON_WITHOUT_GATE + r"|TRIAC|THYRISTOR|\bSCR\b|BT1[0-9]\d|\bIGBT", re.I)
 _LETTER = {"GATE": "G", "DRAIN": "D", "SOURCE": "S", "BASE": "B", "COLLECTOR": "C", "EMITTER": "E"}
 _FULL = {v: k.lower() for k, v in _LETTER.items()}
 

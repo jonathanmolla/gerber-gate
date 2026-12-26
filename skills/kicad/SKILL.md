@@ -672,7 +672,7 @@ All schematic rule findings appear in `findings[]`. The following rule IDs are p
 | NT-005 | `check_joined_nets` | Two unlike signal names on one net | error, warning |
 | NT-006 | `note_parts_left_out` | Chips, transistors or diodes marked "Exclude from board": most checks skip them. When they belong to a second board, check their circuit by hand | info |
 | PN-003 | `check_transistor_pins` | Pin order of a transistor that is unusual for its package | warning |
-| PN-004 | `check_missing_pads` | The symbol lacks pins that the part or footprint has: the pad under the chip, half of a USB-C socket | warning |
+| PN-004 | `check_missing_pads` | The symbol lacks pins that the part or footprint has: the pad under the chip, half of a USB-C socket. Or the footprint has no pad for a pin, or the pad of a TP4056 is on a supply | error, warning |
 | PN-005 | `check_missing_pads` | Pins called D, G and S on a footprint with numbered pads: nothing gets connected | error |
 | PN-006 | `check_missing_pads` | Diode symbol with two pins on a footprint with three pads | error, warning |
 | PO-007 | `check_transistor_pins` | Transistor turned round: PNP collector on the supply, reversed P-channel load sharing | error, warning |

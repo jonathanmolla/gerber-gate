@@ -135,7 +135,7 @@ def _pin_without_pad(comp, pins):
     """KiCad's footprint names say how many pads there are: SOIC-8 without 1EP has no pad 9."""
     library, _, package = (comp.get("footprint") or "").partition(":")
     m = re.match(r"(?:[A-Z]*SO|SOIC|[A-Z]*SOP|[A-Z]*Q?FN|[A-Z]*SON|[A-Z]*QFP)-(\d+)(?=_|$)", package)
-    if not library.startswith("Package_") or not m or re.search(r"\dEP|EP\d|ThermalVias|Pad", package):
+    if not library.startswith("Package_") or not m or len(pins) <= int(m[1]) or re.search(r"\dEP|EP\d|ThermalVias|Pad|WSON-16_3\.3x1\.35", package):      # the last one has a pad 17
         return None
     more = sorted((n for n in pins if n.isdigit() and int(n) > int(m[1])), key=int)
     if not more or len(more) > 4 or len(pins) > int(m[1]) + 4:

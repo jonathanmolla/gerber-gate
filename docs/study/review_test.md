@@ -94,7 +94,7 @@ On average 225,000 tokens and 8 minutes for a board.
 Twelve of the 59 are the known faults, some told in two entries. The other 47 no maker listed. Examples:
 
 - shield: all three Qwiic connectors have their pins in reverse order (1 = SCL instead of ground). Two other boards here use the right order. The maker also raised the 0.4 A limit (R3) that the review called too low.
-- bfdac: transistor symbols with pins called D, G and S on footprints with pads 1, 2 and 3; BAT54 diodes under a two-pin symbol; resistors of size 0603 on rectified mains.
+- bfdac: transistor symbols with pins called D, G and S on footprints with pads 1, 2 and 3; BAT54 diodes under a two-pin symbol; resistors of size 0603 on rectified mains. The transistors and the mains part are on sheets marked "Exclude from board": they belong to a second board of the same project (added 2026-12-26). Of the 21 entries for bfdac, 12 are only about such parts.
 - kvm: 3.3 V on the 2.5 V supply of the HDMI chip, no clock, no reference resistor.
 - poefan: the pinout of the PoE module, the 5 V version where 12 V is needed, the programming pins of the ESP32-P4.
 - nrfkey: motor drivers on the battery pin, which Nordic's specification forbids.
