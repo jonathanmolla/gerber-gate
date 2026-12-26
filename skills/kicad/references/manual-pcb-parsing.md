@@ -280,7 +280,7 @@ for line in lines:
 ```python
 for via in vias:
     annular_ring = (via['size'] - via['drill']) / 2
-    if annular_ring < 0.125:  # JLCPCB standard minimum
+    if annular_ring < min_annular_ring:  # the board's own rule, or the user's manufacturer limit; never a built-in figure
         print(f"Annular ring violation: {annular_ring:.3f}mm at ({via['x']}, {via['y']})")
 ```
 

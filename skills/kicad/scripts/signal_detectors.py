@@ -45,6 +45,7 @@ from finding_schema import make_provenance, make_finding, Det
 from detector_helpers import index_two_pin_components, get_components_by_type, get_unique_ics, is_tvs_diode, symbol_name
 from detector_helpers import group_members, group_part, group_reps, group_value, is_fitted, parallel_groups
 from detector_helpers import is_esd_array_ic, is_safety_rated_cap
+from detector_helpers import bridged_jumper_pads
 from detector_helpers import I2C_SCL_WORD, I2C_SDA_WORD, not_i2c_despite_name, rail_behind_bridged_jumper
 
 from lookup_helpers import get_facts, has_data, best, facts_trusted
@@ -5389,6 +5390,131 @@ def _pchannel_switch_pins(ctx: AnalysisContext, transistor_circuits: list[dict])
     return pairs
 
 
+_RAIL_ENTRY_TYPES = ("connector", "battery")
+_SERIES_TYPES = ("fuse", "ferrite_bead", "inductor", "transistor", "switch", "relay", "filter", "net_tie", "transformer")
+_SERIES_MAX_OHMS = 10.0
+_CONTROL_PIN = re.compile(r"(?:G|GATE|B|BASE)\d*")
+# A coil's pin on a regulator inside a chip whose symbol types it as something else than an output
+_GPIO_PIN = re.compile(r"(?:P[A-K]?|GP|IO|GPIO)_?\d+.*")
+_CHIP_SUPPLY_PIN = re.compile(r"[PA]?VINS?\d*|IN\d*|VCC\w*|VDD\w*|VBAT|VSYS|VS|VREG_(?:VIN|AVDD)|\w+_VIN")
+# A plug that brings power to a board for certain, unlike a header or a sensor socket
+_POWER_PLUG = re.compile(r"USB|BARREL|DC[_ -]?(?:JACK|IN)|BATT|POWER[_ -]?(?:JACK|IN)", re.I)
+# A regulator's own node, a strap or a button, named after a supply (12V_BOOT, 5V_PHASE), or a chassis
+_NODE_AT_A_VOLTAGE = re.compile(r"_(?:BOOT|BST|PHASE|MODE|SW|LX|ZQ|BUT|BTN|BUTTON)\d*$|(?:^|/)CHASSIS$", re.I)
+_RAW_INPUT = re.compile(r"VUSB|V?BUS_?(?:IN|RAW)|VBUS|DC_?(?:IN|JACK)|(?<![A-Z])(?:VIN|RAW|SUPPLY|PWR_?IN|POWER_?IN)", re.I)
+_COIL_DRIVER_PIN = re.compile(r"SW|LX|PH|PHASE|BUCK|VREG_(?:LX|SW|VOUT|OUT)|VLX\w*|DCDC\w*|DCC\w*")
+
+
+def _named_voltage(net: str) -> str | None:
+    """'3.3' for a net called +3.3V, 3V3, /3v3 or VDD_3V3; None for any other name (3V3_A, VBUS)."""
+    m = re.fullmatch(r"(?:VDD_?|VCC_?|V_|P)?\+?(\d+)(?:\.(\d+))?V(\d*)", net_leaf(net).upper())
+    if not m or (m[2] and m[3]):
+        return None
+    return f"{int(m[1])}.{(m[2] or m[3] or '').rstrip('0') or '0'}"
+
+
+def _drives_coil(ctx: AnalysisContext, pin: dict, rail_side: set) -> bool:
+    """True for a regulator's switch pin at the far end of a coil: the chip itself is supplied from
+    another net than the ones on this side. A boost converter takes its supply before the coil."""
+    name = (pin.get("pin_name") or "").upper()
+    if not (pin.get("pin_type") == "power_out" or _COIL_DRIVER_PIN.fullmatch(name)
+            or pin.get("pin_type") == "output" and not _GPIO_PIN.fullmatch(name)):
+        return False
+    return any(net and net not in rail_side and not ctx.is_ground(net) and _CHIP_SUPPLY_PIN.fullmatch((q.get("pin_name") or "").upper())
+               for net, info in (ctx.nets or {}).items() for q in info.get("pins", [])
+               if q.get("component") == pin.get("component"))
+
+
+def _carries_signal(ctx: AnalysisContext, net: str) -> bool:
+    """A net without a supply name that a chip uses as a signal: a diode from it to a rail is a clamp."""
+    return not ctx.is_power_net(net) and not _RAW_INPUT.search(net) and any(
+        (ctx.comp_lookup.get(p.get("component")) or {}).get("type") == "ic" and p.get("pin_type") not in ("power_in", "power_out")
+        and not _CHIP_SUPPLY_PIN.fullmatch((p.get("pin_name") or "").upper())
+        for p in (ctx.nets.get(net) or {}).get("pins", []))
+
+
+def _switched_to_ground(ctx: AnalysisContext, net: str) -> bool:
+    """A transistor between this net and ground: a diode from it to a rail is a coil's flyback diode."""
+    return any((ctx.comp_lookup.get(p.get("component")) or {}).get("type") == "transistor"
+               and not _CONTROL_PIN.fullmatch((p.get("pin_name") or "").upper())
+               and any(ctx.is_ground(g) and not _CONTROL_PIN.fullmatch((q.get("pin_name") or "").upper())
+                       for g, info in ctx.nets.items() for q in info.get("pins", []) if q.get("component") == p["component"])
+               for p in (ctx.nets.get(net) or {}).get("pins", []))
+
+
+def _feeds_relay_coil(ctx: AnalysisContext, ref: str, net: str, pin: dict) -> bool:
+    """The pin is a relay's coil, by its name or by the flyback diode across it: contacts do not feed it."""
+    if re.fullmatch(r"A[12]|COIL.*", f"{pin.get('pin_name') or ''}".upper()) or str(pin.get("pin_number")).upper() in ("A1", "A2"):
+        return True
+    others = {n for n, _ in (ctx.ref_pins.get(ref) or {}).values() if n and n != net}
+    return any((ctx.comp_lookup.get(q.get("component")) or {}).get("type") == "diode"
+               and any(n in others for n, _ in (ctx.ref_pins.get(q["component"]) or {}).values())
+               for q in (ctx.nets.get(net) or {}).get("pins", []))
+
+
+def _rail_feed(ctx: AnalysisContext, start: str, joined, has_source, open_jumpers: set, switched: set) -> tuple[list[str], bool] | None:
+    """(parts from the entry to the rail, entry is a real source) when the rail can be fed through
+    a connector, a battery or a part in series, else None. Follows fuses, beads, coils, switches,
+    relays, transistors, low resistors, closed or selector jumpers, and diodes in their forward
+    direction. ``switched``: (input, output) nets of switches, which feed only that way. A source beats a connector, and fewer parts beat more."""
+    seen, queue, entry = set(), [(start, [])], None
+    while queue:
+        net, path = queue.pop(0)
+        for n in joined(net):
+            if n in seen:
+                continue
+            seen.add(n)
+            info = (ctx.nets or {}).get(n) or {}
+            if path and has_source(info, n, output_pins=ctx.is_power_net(n)):
+                return path, True
+            pins = info.get("pins", [])
+            loaded = any(p.get("pin_type") == "power_in" and not (p.get("component") or "").startswith("#")
+                         and (ctx.comp_lookup.get(p.get("component")) or {}).get("type") not in _RAIL_ENTRY_TYPES
+                         for p in pins)
+            for p in pins:
+                ref = p.get("component") or ""
+                comp = ctx.comp_lookup.get(ref) or {}
+                kind, pin = comp.get("type"), (p.get("pin_name") or "").upper()
+                if not is_fitted(comp):
+                    continue
+                if kind in _RAIL_ENTRY_TYPES:
+                    if entry is None and not (loaded and _debug_target_reference(comp, pin)):
+                        entry = [ref] + path
+                    continue
+                if path and path[0] == ref:
+                    continue
+                if kind in ("inductor", "transistor", "diode", "resistor", "jumper") or kind in _SERIES_TYPES:
+                    if ref in open_jumpers or kind == "transistor" and _CONTROL_PIN.fullmatch(pin):
+                        continue
+                    if kind == "diode" and (pin.startswith("A") or not pin.startswith("K") and len(ctx.ref_pins.get(ref) or {}) > 2):
+                        continue
+                    solder = "solderjumper" in f"{comp.get('lib_id')} {comp.get('footprint')}".lower().replace("_", "")
+                    closed = bridged_jumper_pads(comp, len(ctx.ref_pins.get(ref) or {})) if kind == "jumper" and solder else None
+                    if closed is not None and len(ctx.ref_pins[ref]) > 2 and str(p.get("pin_number")) not in closed:
+                        continue
+                    if kind == "relay" and _feeds_relay_coil(ctx, ref, n, p):
+                        continue
+                    if kind == "resistor":
+                        ohms = component_value(comp, "resistor")
+                        if ohms is None or ohms > _SERIES_MAX_OHMS:
+                            continue
+                    for other, (o_net, _) in (ctx.ref_pins.get(ref) or {}).items():
+                        if (n, o_net) in switched or kind == "diode" and o_net and (
+                                _carries_signal(ctx, o_net) or _switched_to_ground(ctx, o_net)):
+                            continue
+                        if closed is not None and len(ctx.ref_pins[ref]) > 2 and str(other) not in closed:
+                            continue
+                        o_pin = next(((q.get("pin_name") or "").upper() for q in (ctx.nets.get(o_net) or {}).get("pins", [])
+                                      if q.get("component") == ref and str(q.get("pin_number")) == str(other)), "")
+                        if (o_net and o_net not in seen and not ctx.is_ground(o_net)
+                                and not (kind == "transistor" and _CONTROL_PIN.fullmatch(o_pin))):
+                            queue.append((o_net, [ref] + path))
+                elif (kind == "ic" and path and (ctx.comp_lookup.get(path[0]) or {}).get("type") == "inductor"
+                      and _drives_coil(ctx, p, seen - {n})):
+                    return [ref] + path, True
+    return (entry, False) if entry else None
+
+
 def audit_rail_sources(ctx: AnalysisContext,
                        power_regulators: list[dict] | None = None,
                        solder_jumpers: list[dict] | None = None,
@@ -5406,6 +5532,9 @@ def audit_rail_sources(ctx: AnalysisContext,
 
     Rule tiers:
       RS-001  rail has no source path at all                    severity=warning
+              fed through a connector, battery or series part   severity=info,
+              or warning when another net of the same voltage has the source
+              or an open jumper leads to one
       RS-002  only source path is through an open jumper        severity=error
               (board needs a solder action to function)
       info    sourced directly OR via a bridged jumper         (recorded for audit)
@@ -5543,6 +5672,13 @@ def audit_rail_sources(ctx: AnalysisContext,
         if not grew:
             break
 
+    plugs = {c["reference"] for c in ctx.components
+             if is_fitted(c) and c.get("type") == "connector"
+             and _POWER_PLUG.search(f"{c.get('lib_id')} {c.get('footprint')} {c.get('value')}")
+             and not re.search(r"USB_?A(?![A-Z])", f"{c.get('lib_id')} {c.get('footprint')} {c.get('value')}", re.I)     # an output
+             and any(n and not ctx.is_ground(n) and ctx.is_power_net(n) for n, _ in (ctx.ref_pins.get(c["reference"]) or {}).values())}
+    plug_nets = {n for r in plugs for n, _ in ctx.ref_pins[r].values() if n and ctx.is_power_net(n) and not ctx.is_ground(n)}
+
     def _power_rail(net_name: str, net_info: dict) -> bool:
         # "Power rail" = named like a rail and not a divider tap, OR has a power_in pin on it
         # that is not a bootstrap supply pin (a BST net is fed by its capacitor, the switch
@@ -5554,6 +5690,9 @@ def audit_rail_sources(ctx: AnalysisContext,
                 _is_reference_net_name(net_name)
                 and not any(_ic_supply_pin(p, (ctx.comp_lookup.get(p.get("component")) or {}).get("type"))
                             for p in net_info.get("pins", []))):
+            return False
+        if (_NODE_AT_A_VOLTAGE.search(net_name)
+                and not any(p.get("pin_type") == "power_in" for p in net_info.get("pins", []))):
             return False
         if is_power_net_name(net_name, None) and net_name not in ctx.pin_guarded_signals:
             return not _divider_tap_net(ctx, net_name, net_info)
@@ -5684,6 +5823,66 @@ def audit_rail_sources(ctx: AnalysisContext,
             })
             continue
 
+        # No declared source, but a connector, a battery or a part in series can feed it.
+        open_refs = {f.ref for f in bridge_facts.jumpers if f.default_state == "open" and len(f.nets) == 2}
+        feed = _rail_feed(ctx, net_name, lambda n: conductor_of(ties, n), _has_direct_source, open_refs, set(switch_pins))
+        volts = _named_voltage(net_name)
+        twins = sorted(n for n, i in nets.items() if feed and not feed[1] and volts and n not in conductor
+                       and _named_voltage(n) == volts and _has_direct_source(i, n))
+        # The board gets its power at another plug, and only a header or a sensor socket reaches this
+        # supply: that looks like a regulator or a wire that was forgotten.
+        entry_part = ctx.comp_lookup.get(feed[0][0]) or {} if feed else {}
+        # a module or a carrier header, or one with other supplies, may well bring it in
+        entry_pins = ctx.ref_pins.get(entry_part.get("reference")) or {}
+        small_header = len(entry_pins) <= 10 and not any(
+            n and n not in conductor and ctx.is_power_net(n) and not ctx.is_ground(n) for n, _ in entry_pins.values())
+        volts = _named_voltage(net_name)       # a battery or 12 V comes in from outside; 3.3 V is mostly made here
+        orphan = bool(feed and not feed[1] and not twins and plugs and volts and float(volts) < 5 and small_header
+                      and entry_part.get("type") == "connector" and entry_part.get("reference") not in plugs
+                      and not any(n in ctx.nets and p.get("component") == entry_part.get("reference")
+                                  for n in plug_nets for p in ctx.nets[n].get("pins", []))
+                      and any(p.get("pin_type") == "power_in" and (ctx.comp_lookup.get(p.get("component")) or {}).get("type") == "ic"
+                              for n in conductor for p in nets.get(n, {}).get("pins", [])))
+        if feed:
+            chain, sourced = feed
+            via = " - ".join(dict.fromkeys(chain))
+            findings.append({
+                "detector": "audit_rail_sources",
+                "rule_id": "RS-001",
+                "severity": "warning" if twins or orphan or (cleared_open and not sourced) else "info",
+                "confidence": "heuristic",
+                "evidence_source": "topology",
+                "category": "power",
+                "summary": (f"Possible: {net_name} and {twins[0]} are meant to be one supply, but are not connected"
+                            if twins else f"Possible: nothing on the board makes {net_name}, only {via} could bring it in" if orphan
+                            else f"{net_name} is fed through {via}"),
+                "description": (
+                    f"Net {net_name} has no source of its own on this board and no PWR_FLAG. "
+                    + (f"It reaches a source through {via}." if sourced
+                       else f"It can only be fed from outside, through {via}.")
+                    + (f" {twins[0]} has the same voltage in its name and does have a source." if twins else "")
+                    + (f" The board gets its power at {', '.join(sorted(plugs)[:3])}, so a regulator or a connection may be missing." if orphan else "")
+                    + ("" if sourced or not cleared_open else " An open solder jumper also reaches a source ("
+                       + ", ".join(f"{n} via {j}" for n, j in cleared_open)
+                       + "); if the connector or battery on this net does not supply it, "
+                       + ("one of these jumpers" if len({j for _, j in cleared_open}) > 1 else "the jumper")
+                       + " must be closed.")),
+                "components": list(dict.fromkeys(chain)),
+                "nets": [net_name] + twins[:1],
+                "pins": [],
+                "source_path": "series_part" if sourced else "entry",
+                "recommendation": (
+                    f"Give both nets the same name if {twins[0]} should supply {net_name}." if twins else
+                    "Optional: add a PWR_FLAG to declare the supply." if sourced else
+                    "Check that what plugs in there does supply it; a PWR_FLAG then declares it."),
+                "report_context": {"section": "Power — Rail Sources",
+                                   "impact": "Parts on this net would get no supply" if twins or orphan else "",
+                                   "standard_ref": ""},
+                "provenance": make_provenance("rs_rail_audit", "heuristic", list(dict.fromkeys(chain))),
+                "schema_era": "v3.0",
+            })
+            continue
+
         # No source at all — direct or through any jumper.
         power_in_pins = [p.get("component", "") + "." + p.get("pin_number", "")
                          for p in net_info.get("pins", [])
@@ -5721,13 +5920,7 @@ def audit_rail_sources(ctx: AnalysisContext,
             "description": (f"Net {net_name} {rs_load} but has "
                             "no power_out pin, no PWR_FLAG, no regulator "
                             "output mapping, and no bridged solder jumper "
-                            "path to a sourced net."
-                            + (" An open solder jumper also reaches a source ("
-                               + ", ".join(f"{n} via {j}" for n, j in cleared_open)
-                               + "); if the connector or battery on this net does not supply it, "
-                               + ("one of these jumpers" if len({j for _, j in cleared_open}) > 1
-                                  else "the jumper")
-                               + " must be closed." if cleared_open else "")),
+                            "path to a sourced net."),
             "components": [],
             "nets": [net_name],
             "pins": power_in_pins[:10],

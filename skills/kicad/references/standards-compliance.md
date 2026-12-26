@@ -187,7 +187,7 @@ The fabrication allowance must be added to account for drill registration tolera
 Minimum pad diameter = drill diameter + (2 × annular ring) + fabrication allowance
 ```
 
-**Usage in design review:** The PCB analyzer reports annular ring values in the via analysis section. Compare against these minimums. For JLCPCB and similar budget fabs, their actual capability is typically Level B or C. Check the fab's DFM specs against these IPC minimums.
+**Usage in design review:** The PCB analyzer reports annular ring values in the via analysis section. Compare against these minimums. What a manufacturer can really make comes from its own capabilities page, not from this file.
 
 ---
 
@@ -598,11 +598,11 @@ When standards checking is triggered, add this section to the report (after the 
 
 ---
 
-## Fab House Capabilities (DFM Tier Classification)
+## Fab House Capabilities (for comparison only)
 
-Canonical reference for DFM tier determination. The analyzer (`analyze_pcb.py`) uses these values in its `LIMITS_STD` and `LIMITS_ADV` constants. Report generation must cite values from this table — do not substitute values from training data.
+The scripts never judge a board by this table. They use only the limits the person imports (`fab_limits` in `.kicad-happy.json`, see `config-reference.md`). Without an import, DFM-001 is one note that lists the board's smallest sizes. A size that one manufacturer cannot make is a note about who can make the board, not a fault of the board.
 
-**Source:** JLCPCB capabilities page (verified 2025-01), PCBWay capabilities page (verified 2025-01). Fab capabilities change periodically — check the fab's website for the latest values before making DFM decisions.
+**Source:** JLCPCB capabilities page (verified 2025-01), PCBWay capabilities page (verified 2025-01). They change: read the manufacturer's current page before you fill in `fab_limits`, and put that page and date in `source`.
 
 ### JLCPCB
 
@@ -620,8 +620,6 @@ Canonical reference for DFM tier determination. The analyzer (`analyze_pcb.py`) 
 | Min silkscreen width | 0.15 mm | 0.1 mm |
 | Board size (no surcharge) | ≤100×100 mm | ≤100×100 mm |
 | Min board dimension | 10 mm | 10 mm |
-
-**Tier determination:** If any metric falls below the standard tier limit, classify as "advanced". If any metric falls below the advanced tier limit, classify as "challenging" (may require manual review or alternative fab).
 
 ### PCBWay
 

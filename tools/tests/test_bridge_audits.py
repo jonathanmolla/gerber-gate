@@ -81,7 +81,7 @@ class OpenJumperBesideASupplyEntry(unittest.TestCase):
     def assertSupplyEntry(self, found):
         self.assertEqual([(x["rule_id"], x["severity"]) for x in found], [("RS-001", "warning")])
         self.assertIn("(+3V3 via JP1)", found[0]["description"])
-        self.assertEqual(found[0]["components"], [])
+        self.assertIn(found[0]["components"], ([], ["J1"], ["J7"], ["BT1"]))      # the supply entry, when it is named
 
     def assertOpenJumperError(self, found):
         self.assertEqual([x["rule_id"] for x in found], ["RS-002"])

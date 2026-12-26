@@ -605,6 +605,20 @@ def check_cross_validation(schematic: dict, pcb: dict | None, recorder=None) -> 
 
     # XV-001: Components in schematic but not PCB
     real_missing = {r for r in in_sch_not_pcb if not r.startswith(('TP', 'MH', 'NT', 'FID'))}
+    # KiCad leaves a symbol marked "Exclude from board" off the board on purpose
+    units = _units_by_ref(schematic)
+    excluded = {r for r in real_missing if units.get(r) and all(c.get('on_board') is False for c in units[r])}
+    real_missing -= excluded
+    if excluded:
+        findings.append(make_finding(
+            detector='check_cross_validation', rule_id='XV-001', category='design_sync',
+            summary=f'{len(excluded)} schematic part(s) marked "Exclude from board"',
+            description=(f'Not on the PCB, as their symbols ask: {", ".join(sorted(excluded)[:20])}'
+                         f'{"..." if len(excluded) > 20 else ""}.'),
+            severity='info', confidence='deterministic', evidence_source='topology',
+            components=sorted(excluded)[:20],
+            recommendation='Nothing to do if these parts are meant to be left out.',
+            source=ANALYZER_SOURCE, schema_era="v3.0", reason='excluded_from_board'))
     if real_missing:
         findings.append(make_finding(
             detector='check_cross_validation', rule_id='XV-001', category='design_sync',

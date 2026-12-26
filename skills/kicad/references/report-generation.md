@@ -369,7 +369,7 @@ ESD protection ICs (entries with `category: "esd_bypass"` in the decoupling outp
 [Per-net trace/via current capacity vs estimated load, narrow signal net warnings]
 
 ### DFM Assessment
-[JLCPCB standard/advanced tier determination, DFM metrics (min trace width, min clearance, min drill, min annular ring), violation list. All threshold values MUST come from the "Fab House Capabilities" table in standards-compliance.md — do not substitute from memory.]
+[DFM metrics (min trace width, min clearance, min drill, min annular ring), violation list. Limits come only from the project's `fab_limits`, which the user takes from the manufacturer they chose. Without them, list the smallest sizes and judge nothing. Never use the example table in standards-compliance.md or memory as a limit.]
 
 ### Silkscreen
 [Board text count, reference designator visibility, documentation warnings, values on silk]
@@ -435,7 +435,7 @@ This verification must happen at the PCB pad level, not just the schematic pin l
 - Layer count: [N] layers, surface finish: [HASL/ENIG/OSP — from PCB stackup `copper_finish`], solder mask color: [green/black/etc. — from board setup]
 - Stencil: [recommend if SMD components present, note if fine-pitch requires frameless stencil]
 - Board thickness: [standard 1.6mm or custom — from `setup.board_thickness_mm`]
-- DFM tier: [standard vs advanced capability requirements based on min trace/space/drill from DFM section]
+- Smallest sizes: [min trace, space, drill and annular ring from the DFM section, for the user to compare with their manufacturer; say "within limits" only against imported `fab_limits`]
 - Copper weight: [1oz/2oz based on current requirements — from stackup copper layer thickness, 0.035mm = 1oz]
 - Assembly notes: [reflow profile considerations, mixed SMD/THT implications]
 - Special requirements: [impedance control, via-in-pad, castellated edges, etc. if applicable]
@@ -679,7 +679,7 @@ Document these when they affect the report — it helps the designer understand 
 
 [Include when DFM analysis was performed and the user is preparing for manufacturing. Practical guidance specific to the board:]
 
-- **Fab tier**: Standard vs advanced process capability (based on DFM scoring from PCB analyzer)
+- **Smallest sizes**: from `dfm_summary.metrics`, judged only against the limits the person imported (`fab_limits`); without them, list the sizes and say they were not judged
 - **Recommended settings**: Copper weight, surface finish, impedance control (if controlled-impedance traces detected)
 - **Stencil guidance**: If fine-pitch components detected (QFN, BGA), note stencil thickness recommendations
 - **Assembly notes**: Component placement order, reflow considerations, hand-solder items

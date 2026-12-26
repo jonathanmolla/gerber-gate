@@ -1,5 +1,5 @@
-"""PCB DFM: fab-capability scoring, drill measurement, project design-rule compliance.
-Fab tables at module level; analyze_dfm composes the _measure_* scans and the _emit_* builders."""
+"""PCB DFM: smallest sizes against imported manufacturer limits, drill measurement, project design-rule compliance.
+analyze_dfm composes the _measure_* scans and the _emit_* builders."""
 
 import fnmatch
 import math
@@ -263,25 +263,62 @@ def _min_drill_with_source(
     return None, ""
 
 
-# JLCPCB standard process limits (mm)
-# Source: JLCPCB capabilities page, verified 2025-01.
-# Canonical table in references/standards-compliance.md "Fab House Capabilities"
-JLCPCB_LIMITS_STANDARD = {
-    "min_track_width": 0.127,      # 5 mil — JLCPCB standard tier
-    "min_track_spacing": 0.127,     # 5 mil — JLCPCB standard tier
-    "min_drill": 0.2,              # PTH drill — JLCPCB standard tier
-    "min_annular_ring": 0.125,     # via annular ring — JLCPCB standard tier
-    "max_board_width": 100.0,      # pricing threshold (>100mm costs more)
-    "max_board_height": 100.0,
-    "min_board_dim": 10.0,         # handling minimum
+# Manufacturer limits come only from what the person imports (`fab_limits` in the project
+# config), never from figures of ours. {limit key: (metric, label, note)}.
+FAB_LIMITS = {
+    "min_track_width": ("track_width", "Track width", ""),
+    "min_track_spacing": ("track_spacing", "Track spacing", " The spacing is measured between track ends, so it is approximate."),
+    "min_drill": ("drill", "Drill", ""),
+    "min_annular_ring": ("annular_ring", "Annular ring", ""),
 }
-# JLCPCB advanced process limits (mm)
-JLCPCB_LIMITS_ADVANCED = {
-    "min_track_width": 0.1,        # 4 mil — JLCPCB advanced tier
-    "min_track_spacing": 0.1,      # 4 mil — JLCPCB advanced tier
-    "min_drill": 0.15,             # JLCPCB advanced tier
-    "min_annular_ring": 0.1,       # JLCPCB advanced tier
-}
+
+
+def _dfm_finding(rule, severity, summary, description, recommendation, impact="manufacturability",
+                 standard="", **more):
+    return {**more, "message": summary, "detector": "analyze_dfm", "rule_id": rule,
+            "category": "dfm", "severity": severity, "confidence": "deterministic",
+            "evidence_source": "topology", "summary": summary, "description": description,
+            "components": [], "nets": [], "pins": [], "recommendation": recommendation,
+            "report_context": {"section": "DFM", "impact": impact, "standard_ref": standard}}
+
+
+def _emit_fab_findings(sizes: dict, board: dict, fab_limits: dict | None) -> list[dict]:
+    """The board's smallest sizes against the imported limits. Without any, or for a size the
+    import does not cover, one note lists the sizes for the person to compare."""
+    limits = {k: v for k, v in (fab_limits or {}).items() if k in FAB_LIMITS and _is_length(v)}
+    maker = (fab_limits or {}).get("manufacturer") or "your manufacturer"
+    source = (fab_limits or {}).get("source") or ""
+    out, unjudged, unmeasured = [], [], []
+    for key, (parameter, label, note) in FAB_LIMITS.items():
+        actual, where = sizes.get(key, (None, ""))
+        if actual is None:
+            if key in limits:
+                unmeasured.append(label.lower())
+            continue
+        if key not in limits:
+            unjudged.append(f"{label.lower()} {actual:g} mm{where}")
+        elif actual < limits[key] - 1e-6:
+            text = f"{label} {actual:g} mm{where} is below the {limits[key]:g} mm that {maker} can make"
+            out.append(_dfm_finding(
+                "DFM-001", "warning", text,
+                text + "." + note + (f" Limit from: {source}." if source else ""),
+                f"Make it at least {limits[key]:g} mm, or choose a manufacturer or service that can make it",
+                parameter=parameter, actual_mm=actual, limit_mm=limits[key]))
+    if unjudged:
+        if board["bbox"]:
+            unjudged.append(f"board {board['width']:g} x {board['height']:g} mm")
+        text = "Smallest sizes on this board, to compare with your manufacturer: " + ", ".join(unjudged)
+        out.append(_dfm_finding(
+            "DFM-001", "info", text,
+            text + ". Not judged, because no limits of a manufacturer were given for them.",
+            "Compare them with the manufacturer's capabilities page, or put its limits in fab_limits "
+            "in .kicad-happy.json", parameter="smallest_sizes"))
+    if unmeasured:
+        text = f"Not checked against {maker}'s limits, as the board file has nothing to measure: " + ", ".join(unmeasured)
+        out.append(_dfm_finding("DFM-001", "info", text, text + ".", "Finish the board and run the check again",
+                                parameter="not_measured"))
+    return out
+
 
 # IPC class thresholds (design quality ceiling)
 # Source: IPC-6012 Rev E, verified against industry guidelines
@@ -320,63 +357,6 @@ def _measure_track_widths(tracks: dict) -> dict:
             "min_width": min_width, "check_width": check_width}
 
 
-def _emit_track_width_violations(m: dict, limits_std: dict, limits_adv: dict) -> list[dict]:
-    LIMITS_STD = limits_std
-    LIMITS_ADV = limits_adv
-    violations = []
-    if m["all_widths"]:
-        check_width = m["check_width"]
-        if check_width < LIMITS_ADV["min_track_width"]:
-            violations.append({
-                "parameter": "track_width",
-                "actual_mm": check_width,
-                "standard_limit_mm": LIMITS_STD["min_track_width"],
-                "advanced_limit_mm": LIMITS_ADV["min_track_width"],
-                "tier_required": "challenging",
-                "message": f"Track width {check_width}mm is below advanced "
-                           f"process minimum "
-                           f"({LIMITS_ADV['min_track_width']}mm)",
-                "detector": "analyze_dfm",
-                "rule_id": "DFM-001",
-                "category": "dfm",
-                "severity": "error",
-                "confidence": "deterministic",
-                "evidence_source": "topology",
-                "summary": f"Track width {check_width}mm below advanced minimum ({LIMITS_ADV['min_track_width']}mm)",
-                "description": f"Track width {check_width}mm is below the advanced process minimum of {LIMITS_ADV['min_track_width']}mm, requiring a challenging fab tier.",
-                "components": [],
-                "nets": [],
-                "pins": [],
-                "recommendation": f"Track width {check_width}mm is below advanced process minimum ({LIMITS_ADV['min_track_width']}mm)",
-                "report_context": {"section": "DFM", "impact": "manufacturability", "standard_ref": ""},
-            })
-        elif check_width < LIMITS_STD["min_track_width"]:
-            violations.append({
-                "parameter": "track_width",
-                "actual_mm": check_width,
-                "standard_limit_mm": LIMITS_STD["min_track_width"],
-                "advanced_limit_mm": LIMITS_ADV["min_track_width"],
-                "tier_required": "advanced",
-                "message": f"Track width {check_width}mm requires advanced "
-                           f"process (standard minimum: "
-                           f"{LIMITS_STD['min_track_width']}mm)",
-                "detector": "analyze_dfm",
-                "rule_id": "DFM-001",
-                "category": "dfm",
-                "severity": "warning",
-                "confidence": "deterministic",
-                "evidence_source": "topology",
-                "summary": f"Track width {check_width}mm requires advanced process (standard: {LIMITS_STD['min_track_width']}mm)",
-                "description": f"Track width {check_width}mm is below the standard process minimum of {LIMITS_STD['min_track_width']}mm, requiring an advanced fab tier.",
-                "components": [],
-                "nets": [],
-                "pins": [],
-                "recommendation": f"Track width {check_width}mm requires advanced process (standard minimum: {LIMITS_STD['min_track_width']}mm)",
-                "report_context": {"section": "DFM", "impact": "manufacturability", "standard_ref": ""},
-            })
-    return violations
-
-
 def _measure_track_spacing(tracks: dict) -> dict:
     # --- Track spacing analysis (approximate from segment proximity) ---
     # Build spatial grid to find close tracks on the same layer
@@ -411,63 +391,6 @@ def _measure_track_spacing(tracks: dict) -> dict:
     return {"min_spacing": min_spacing}
 
 
-def _emit_track_spacing_violations(m: dict, limits_std: dict, limits_adv: dict) -> list[dict]:
-    LIMITS_STD = limits_std
-    LIMITS_ADV = limits_adv
-    violations = []
-    min_spacing = m["min_spacing"]
-    if min_spacing < float("inf"):
-        if min_spacing < LIMITS_ADV["min_track_spacing"]:
-            violations.append({
-                "parameter": "track_spacing",
-                "actual_mm": round(min_spacing, 4),
-                "standard_limit_mm": LIMITS_STD["min_track_spacing"],
-                "advanced_limit_mm": LIMITS_ADV["min_track_spacing"],
-                "tier_required": "challenging",
-                "message": f"Approximate track spacing {round(min_spacing, 4)}mm is below "
-                           f"advanced process minimum ({LIMITS_ADV['min_track_spacing']}mm)",
-                "note": "Spacing is approximate (endpoint-to-endpoint, not full segment geometry)",
-                "detector": "analyze_dfm",
-                "rule_id": "DFM-001",
-                "category": "dfm",
-                "severity": "error",
-                "confidence": "deterministic",
-                "evidence_source": "topology",
-                "summary": f"Track spacing {round(min_spacing, 4)}mm below advanced minimum ({LIMITS_ADV['min_track_spacing']}mm)",
-                "description": f"Approximate track spacing {round(min_spacing, 4)}mm is below the advanced process minimum of {LIMITS_ADV['min_track_spacing']}mm.",
-                "components": [],
-                "nets": [],
-                "pins": [],
-                "recommendation": f"Approximate track spacing {round(min_spacing, 4)}mm is below advanced process minimum ({LIMITS_ADV['min_track_spacing']}mm)",
-                "report_context": {"section": "DFM", "impact": "manufacturability", "standard_ref": ""},
-            })
-        elif min_spacing < LIMITS_STD["min_track_spacing"]:
-            violations.append({
-                "parameter": "track_spacing",
-                "actual_mm": round(min_spacing, 4),
-                "standard_limit_mm": LIMITS_STD["min_track_spacing"],
-                "advanced_limit_mm": LIMITS_ADV["min_track_spacing"],
-                "tier_required": "advanced",
-                "message": f"Approximate track spacing {round(min_spacing, 4)}mm requires "
-                           f"advanced process (standard: {LIMITS_STD['min_track_spacing']}mm)",
-                "note": "Spacing is approximate (endpoint-to-endpoint, not full segment geometry)",
-                "detector": "analyze_dfm",
-                "rule_id": "DFM-001",
-                "category": "dfm",
-                "severity": "warning",
-                "confidence": "deterministic",
-                "evidence_source": "topology",
-                "summary": f"Track spacing {round(min_spacing, 4)}mm requires advanced process (standard: {LIMITS_STD['min_track_spacing']}mm)",
-                "description": f"Approximate track spacing {round(min_spacing, 4)}mm requires an advanced fab tier (standard minimum: {LIMITS_STD['min_track_spacing']}mm).",
-                "components": [],
-                "nets": [],
-                "pins": [],
-                "recommendation": f"Approximate track spacing {round(min_spacing, 4)}mm requires advanced process (standard: {LIMITS_STD['min_track_spacing']}mm)",
-                "report_context": {"section": "DFM", "impact": "manufacturability", "standard_ref": ""},
-            })
-    return violations
-
-
 def _measure_drills(vias: dict, footprints: list[dict]) -> dict:
     # --- Drill analysis (via drills + footprint pad drills) ---
     all_vias = vias.get("vias", [])
@@ -489,64 +412,6 @@ def _measure_drills(vias: dict, footprints: list[dict]) -> dict:
             "ref_suffix": ref_suffix}
 
 
-def _emit_drill_violations(m: dict, limits_std: dict, limits_adv: dict) -> list[dict]:
-    LIMITS_STD = limits_std
-    LIMITS_ADV = limits_adv
-    violations = []
-    min_drill = m["min_drill"]
-    drill_source = m["drill_source"]
-    label = m["label"]
-    ref_suffix = m["ref_suffix"]
-    if min_drill is not None:
-        if min_drill < LIMITS_ADV["min_drill"]:
-            violations.append({
-                "parameter": "via_drill" if drill_source == "via" else "pad_drill",
-                "actual_mm": min_drill,
-                "standard_limit_mm": LIMITS_STD["min_drill"],
-                "advanced_limit_mm": LIMITS_ADV["min_drill"],
-                "tier_required": "challenging",
-                "message": f"{label} {min_drill}mm{ref_suffix} is below advanced process "
-                           f"minimum ({LIMITS_ADV['min_drill']}mm)",
-                "detector": "analyze_dfm",
-                "rule_id": "DFM-001",
-                "category": "dfm",
-                "severity": "error",
-                "confidence": "deterministic",
-                "evidence_source": "topology",
-                "summary": f"{label} {min_drill}mm below advanced minimum ({LIMITS_ADV['min_drill']}mm)",
-                "description": f"{label} {min_drill}mm{ref_suffix} is below the advanced process minimum of {LIMITS_ADV['min_drill']}mm, requiring a challenging fab tier.",
-                "components": [],
-                "nets": [],
-                "pins": [],
-                "recommendation": f"{label} {min_drill}mm is below advanced process minimum ({LIMITS_ADV['min_drill']}mm)",
-                "report_context": {"section": "DFM", "impact": "manufacturability", "standard_ref": ""},
-            })
-        elif min_drill < LIMITS_STD["min_drill"]:
-            violations.append({
-                "parameter": "via_drill" if drill_source == "via" else "pad_drill",
-                "actual_mm": min_drill,
-                "standard_limit_mm": LIMITS_STD["min_drill"],
-                "advanced_limit_mm": LIMITS_ADV["min_drill"],
-                "tier_required": "advanced",
-                "message": f"{label} {min_drill}mm{ref_suffix} requires advanced process "
-                           f"(standard: {LIMITS_STD['min_drill']}mm)",
-                "detector": "analyze_dfm",
-                "rule_id": "DFM-001",
-                "category": "dfm",
-                "severity": "warning",
-                "confidence": "deterministic",
-                "evidence_source": "topology",
-                "summary": f"{label} {min_drill}mm requires advanced process (standard: {LIMITS_STD['min_drill']}mm)",
-                "description": f"{label} {min_drill}mm{ref_suffix} is below the standard process minimum of {LIMITS_STD['min_drill']}mm, requiring an advanced fab tier.",
-                "components": [],
-                "nets": [],
-                "pins": [],
-                "recommendation": f"{label} {min_drill}mm requires advanced process (standard: {LIMITS_STD['min_drill']}mm)",
-                "report_context": {"section": "DFM", "impact": "manufacturability", "standard_ref": ""},
-            })
-    return violations
-
-
 def _measure_annular_rings(all_vias: list[dict]) -> dict:
     # --- Annular ring analysis ---
     rings = []
@@ -560,62 +425,6 @@ def _measure_annular_rings(all_vias: list[dict]) -> dict:
         if rings:
             min_ring = min(rings)
     return {"rings": rings, "min_ring": min_ring}
-
-
-def _emit_annular_ring_violations(m: dict, limits_std: dict, limits_adv: dict) -> list[dict]:
-    LIMITS_STD = limits_std
-    LIMITS_ADV = limits_adv
-    violations = []
-    rings = m["rings"]
-    min_ring = m["min_ring"]
-    if rings:
-        if min_ring < LIMITS_ADV["min_annular_ring"]:
-            violations.append({
-                "parameter": "annular_ring",
-                "actual_mm": min_ring,
-                "standard_limit_mm": LIMITS_STD["min_annular_ring"],
-                "advanced_limit_mm": LIMITS_ADV["min_annular_ring"],
-                "tier_required": "challenging",
-                "message": f"Annular ring {min_ring}mm is below advanced process "
-                           f"minimum ({LIMITS_ADV['min_annular_ring']}mm)",
-                "detector": "analyze_dfm",
-                "rule_id": "DFM-001",
-                "category": "dfm",
-                "severity": "error",
-                "confidence": "deterministic",
-                "evidence_source": "topology",
-                "summary": f"Annular ring {min_ring}mm below advanced minimum ({LIMITS_ADV['min_annular_ring']}mm)",
-                "description": f"Annular ring {min_ring}mm is below the advanced process minimum of {LIMITS_ADV['min_annular_ring']}mm, requiring a challenging fab tier.",
-                "components": [],
-                "nets": [],
-                "pins": [],
-                "recommendation": f"Annular ring {min_ring}mm is below advanced process minimum ({LIMITS_ADV['min_annular_ring']}mm)",
-                "report_context": {"section": "DFM", "impact": "manufacturability", "standard_ref": ""},
-            })
-        elif min_ring < LIMITS_STD["min_annular_ring"]:
-            violations.append({
-                "parameter": "annular_ring",
-                "actual_mm": min_ring,
-                "standard_limit_mm": LIMITS_STD["min_annular_ring"],
-                "advanced_limit_mm": LIMITS_ADV["min_annular_ring"],
-                "tier_required": "advanced",
-                "message": f"Annular ring {min_ring}mm requires advanced process "
-                           f"(standard: {LIMITS_STD['min_annular_ring']}mm)",
-                "detector": "analyze_dfm",
-                "rule_id": "DFM-001",
-                "category": "dfm",
-                "severity": "warning",
-                "confidence": "deterministic",
-                "evidence_source": "topology",
-                "summary": f"Annular ring {min_ring}mm requires advanced process (standard: {LIMITS_STD['min_annular_ring']}mm)",
-                "description": f"Annular ring {min_ring}mm is below the standard process minimum of {LIMITS_STD['min_annular_ring']}mm, requiring an advanced fab tier.",
-                "components": [],
-                "nets": [],
-                "pins": [],
-                "recommendation": f"Annular ring {min_ring}mm requires advanced process (standard: {LIMITS_STD['min_annular_ring']}mm)",
-                "report_context": {"section": "DFM", "impact": "manufacturability", "standard_ref": ""},
-            })
-    return violations
 
 
 def _emit_ipc_class_violations(m_rings: dict, m_drills: dict, ipc_class: int,
@@ -715,85 +524,14 @@ def _measure_board_size(board_outline: dict) -> dict:
     return {"bbox": bbox, "width": width, "height": height}
 
 
-def _emit_board_size_findings(m: dict, limits_std: dict) -> list[dict]:
-    LIMITS_STD = limits_std
-    violations = []
-    bbox = m["bbox"]
-    width = m["width"]
-    height = m["height"]
-    if bbox:
-        if width > LIMITS_STD["max_board_width"] or height > LIMITS_STD["max_board_height"]:
-            violations.append({
-                "parameter": "board_size",
-                "actual_mm": [width, height],
-                "threshold_mm": [LIMITS_STD["max_board_width"],
-                                 LIMITS_STD["max_board_height"]],
-                "tier_required": "standard",
-                "message": f"Board size {width}x{height}mm exceeds 100x100mm — "
-                           f"higher fabrication pricing tier at JLCPCB",
-                "detector": "analyze_dfm",
-                "rule_id": "DFM-001",
-                "category": "dfm",
-                "severity": "info",
-                "confidence": "deterministic",
-                "evidence_source": "topology",
-                "summary": f"Board size {width}x{height}mm exceeds 100x100mm pricing threshold",
-                "description": f"Board size {width}x{height}mm exceeds the 100x100mm threshold, resulting in higher fabrication pricing at JLCPCB.",
-                "components": [],
-                "nets": [],
-                "pins": [],
-                "recommendation": f"Board size {width}x{height}mm exceeds 100x100mm — higher fabrication pricing tier at JLCPCB",
-                "report_context": {"section": "DFM", "impact": "cost", "standard_ref": ""},
-            })
-
-        if width < LIMITS_STD["min_board_dim"] and height < LIMITS_STD["min_board_dim"]:
-            violations.append({
-                "parameter": "board_size_small",
-                "actual_mm": [width, height],
-                "threshold_mm": LIMITS_STD["min_board_dim"],
-                "tier_required": "standard",
-                "message": f"Board size {width}x{height}mm is very small — "
-                           f"may have handling concerns during fabrication",
-                "detector": "analyze_dfm",
-                "rule_id": "DFM-001",
-                "category": "dfm",
-                "severity": "info",
-                "confidence": "deterministic",
-                "evidence_source": "topology",
-                "summary": f"Board size {width}x{height}mm is very small — handling concerns",
-                "description": f"Board size {width}x{height}mm is below the minimum dimension threshold, which may cause handling issues during fabrication.",
-                "components": [],
-                "nets": [],
-                "pins": [],
-                "recommendation": f"Board size {width}x{height}mm is very small — may have handling concerns during fabrication",
-                "report_context": {"section": "DFM", "impact": "manufacturability", "standard_ref": ""},
-            })
-    return violations
-
-
-def _dfm_tier(violations: list[dict]) -> str:
-    # --- Determine overall DFM tier ---
-    tier = "standard"
-    for v in violations:
-        req = v.get("tier_required", "standard")
-        if req == "challenging":
-            tier = "challenging"
-            break
-        elif req == "advanced" and tier != "challenging":
-            tier = "advanced"
-    return tier
-
-
 def analyze_dfm(footprints: list[dict], tracks: dict, vias: dict,
                 board_outline: dict, design_rules: dict | None = None,
                 net_classes: list[dict] | None = None,
-                design_intent: dict | None = None) -> dict:
-    """Design for Manufacturing scoring against common fab capabilities.
+                design_intent: dict | None = None, fab_limits: dict | None = None) -> dict:
+    """Design for Manufacturing sizes, judged only against imported manufacturer limits.
 
-    Compares actual design parameters against JLCPCB standard and advanced
-    process limits. Reports a DFM tier ("standard", "advanced", or
-    "challenging"), all violations with actual vs limit values, and key
-    manufacturing metrics.
+    Reports the smallest sizes on the board (metrics) and a ``dfm_tier``: "not_judged" when no
+    limits were imported, else "within_limits" or "beyond_limits".
 
     Args:
         footprints: Extracted footprint list.
@@ -803,12 +541,12 @@ def analyze_dfm(footprints: list[dict], tracks: dict, vias: dict,
         design_rules: Optional design rules from setup extraction.
         net_classes: Unused (net-class values are routing defaults, not minima).
         design_intent: Optional resolved design intent (product_class, ipc_class,
-            etc.) for intent-aware limit selection.
+            etc.) for intent-aware limit selection. None when the project names no IPC class:
+            Class 2 is then only an assumption, so its findings are notes.
+        fab_limits: Optional ``fab_limits`` of the project config: manufacturer, source and
+            the FAB_LIMITS keys in mm.
     """
     # EQ-049: d = √(Δx²+Δy²) (DFM clearance measurement)
-    LIMITS_STD = JLCPCB_LIMITS_STANDARD
-    LIMITS_ADV = JLCPCB_LIMITS_ADVANCED
-
     # Determine active IPC class
     ipc_class = 2  # default
     if (design_intent and not isinstance(design_intent.get('ipc_class'), bool)
@@ -816,7 +554,6 @@ def analyze_dfm(footprints: list[dict], tracks: dict, vias: dict,
         ipc_class = design_intent['ipc_class']
     ipc_limits = IPC_CLASS_LIMITS[ipc_class]
 
-    violations = []
     metrics: dict = {}
 
     m_widths = _measure_track_widths(tracks)
@@ -837,14 +574,30 @@ def analyze_dfm(footprints: list[dict], tracks: dict, vias: dict,
         metrics["board_width_mm"] = m_board["width"]
         metrics["board_height_mm"] = m_board["height"]
 
-    violations.extend(_emit_track_width_violations(m_widths, LIMITS_STD, LIMITS_ADV))
-    violations.extend(_emit_track_spacing_violations(m_spacing, LIMITS_STD, LIMITS_ADV))
-    violations.extend(_emit_drill_violations(m_drills, LIMITS_STD, LIMITS_ADV))
-    violations.extend(_emit_annular_ring_violations(m_rings, LIMITS_STD, LIMITS_ADV))
+    source = m_drills["drill_source"]
+    sizes = {
+        "min_track_width": (m_widths["min_width"], ""),
+        "min_track_spacing": (metrics.get("approx_min_spacing_mm"), ""),
+        "min_drill": (m_drills["min_drill"], " (via)" if source == "via" else f" ({source})"),
+        "min_annular_ring": min(
+            [(r, " (via)") for r in m_rings["rings"]]
+            + [(round(low, 3), f" ({src})") for kind, item, _, low, _, src, _ in _rule_items({}, [], footprints)
+               if kind == "annular_width" and item == "pad"], default=(None, "")),
+    }
+    violations = _emit_fab_findings(sizes, m_board, fab_limits)
     ipc_violations = _emit_ipc_class_violations(m_rings, m_drills, ipc_class, ipc_limits)
-    violations.extend(_emit_board_size_findings(m_board, LIMITS_STD))
+    if not design_intent:
+        for v in ipc_violations:
+            v["severity"] = "info"
+            v["description"] += (" The project names no IPC class, so Class 2 is an assumption: "
+                                 "this is a note, not a fault.")
 
-    tier = _dfm_tier(violations)
+    if not any(_is_length((fab_limits or {}).get(k)) for k in FAB_LIMITS):
+        tier = "not_judged"
+    else:
+        checked = [k for k in FAB_LIMITS if _is_length((fab_limits or {}).get(k)) and sizes[k][0] is not None]
+        tier = ("beyond_limits" if any(v["severity"] == "warning" for v in violations)
+                else "within_limits" if checked else "not_judged")
 
     result: dict = {
         "dfm_tier": tier,
@@ -852,7 +605,7 @@ def analyze_dfm(footprints: list[dict], tracks: dict, vias: dict,
     }
     if violations:
         result["violations"] = violations
-        result["violation_count"] = len(violations)
+        result["violation_count"] = sum(v["severity"] != "info" for v in violations)
     else:
         result["violation_count"] = 0
 

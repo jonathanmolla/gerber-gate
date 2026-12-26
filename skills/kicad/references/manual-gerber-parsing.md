@@ -632,8 +632,7 @@ When both gerber and PCB analysis outputs are available:
 
 ### Drill Verification
 
-- **PTH minimum**: >= 0.2mm (JLCPCB standard)
-- **NPTH minimum**: >= 0.5mm (JLCPCB standard)
+- **Smallest PTH and NPTH drill**: list them; judge only against limits the user gave for their manufacturer
 - **Via count cross-check**: Drill via count should match B.Cu via pad flash count (when TA.AperFunction is available)
 - **Layer span**: Drill `TF.FileFunction` span should match copper layer count (e.g., `Plated,1,4,PTH` for 4-layer)
 

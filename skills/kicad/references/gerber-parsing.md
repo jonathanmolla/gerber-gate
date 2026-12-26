@@ -570,7 +570,7 @@ Compare drill files against copper layers:
 - Via drill count (T with `ViaDrill` attribute) should match B_Cu via pad flash count
 - Component drill count should match through-hole pad count
 - Each drill position should have a corresponding pad flash in both F_Cu and B_Cu at the same coordinates
-- Flag drills below manufacturer minimums (JLCPCB: PTH ≥ 0.2mm, NPTH ≥ 0.5mm)
+- List the smallest PTH and NPTH drill. Judge them only against limits the user gave for their manufacturer
 
 #### 8. Board Outline Verification
 
@@ -611,7 +611,7 @@ Pre-submission check before sending to manufacturer:
 7. **Empty B_Paste**: Correct if single-side assembly
 8. **Coordinate alignment**: All files use `SameCoordinates: Original`
 9. **Date consistency**: All files generated on the same date
-10. **Drill minimums**: PTH ≥ 0.2mm, NPTH ≥ 0.5mm (JLCPCB). Convert from inches when the units line is `INCH`.
+10. **Drill sizes**: list the smallest PTH and NPTH, and judge them only against limits the user gave for their manufacturer. Convert from inches when the units line is `INCH`.
 11. **Drill units**: Verify METRIC vs INCH — coordinate parsing differs completely
 12. **Board size**: Note if exceeds 100x100mm (JLCPCB pricing threshold)
 13. **Job file**: `.gbrjob` present with correct stackup and design rules (KiCad 5.1+)

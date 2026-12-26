@@ -407,6 +407,24 @@ def _load_and_validate(path: str) -> Optional[Dict[str, Any]]:
                 if key in raw_intent and not ok(raw_intent[key]):
                     _wrong_type(raw_intent, key, f'design_intent.{key}', expected)
 
+    # Validate fab_limits: the manufacturer limits the person imported, in mm
+    if 'fab_limits' in cfg:
+        raw_fab = cfg['fab_limits']
+        if not isinstance(raw_fab, dict):
+            _wrong_type(cfg, 'fab_limits', 'fab_limits', 'an object')
+        else:
+            for key in [k for k in raw_fab if k not in ('manufacturer', 'source')]:
+                v = raw_fab[key]
+                if key not in ('min_track_width', 'min_track_spacing', 'min_drill', 'min_annular_ring'):
+                    print(f'Warning: {path}: fab_limits.{key} is not a limit this check knows, '
+                          f'ignoring', file=sys.stderr)
+                    del raw_fab[key]
+                elif isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v < math.inf:
+                    _wrong_type(raw_fab, key, f'fab_limits.{key}', 'a size in mm above 0')
+            for key in ('manufacturer', 'source'):
+                if key in raw_fab and not isinstance(raw_fab[key], str):
+                    _wrong_type(raw_fab, key, f'fab_limits.{key}', 'a string')
+
     return cfg
 
 

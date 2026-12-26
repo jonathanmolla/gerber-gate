@@ -498,7 +498,7 @@ def run_facts(board: BoardData, *, include_trace_segments: bool, return_path_rad
 def _dfm_design_intent(config: dict | None, silkscreen: dict, metadata: dict | None) -> dict | None:
     """The design intent DFM judges against: the IPC class the project config, the fab notes or
     the title block name, as the ``design_intent`` block reports it. None when none names one
-    (DFM then uses IPC Class 2)."""
+    (DFM then notes IPC Class 2 as an assumption)."""
     try:
         from design_intent import resolve_design_intent
     except ImportError:
@@ -548,7 +548,8 @@ def run_checks(board: BoardData, facts: PcbFacts, *, include_trace_segments: boo
                     or setup.get("design_rules"))
     dfm = analyze_dfm(footprints, tracks, vias, outline, design_rules,
                        net_classes=net_classes,
-                       design_intent=_dfm_design_intent(config, silkscreen, facts.metadata))
+                       design_intent=_dfm_design_intent(config, silkscreen, facts.metadata),
+                       fab_limits=(config or {}).get('fab_limits'))
 
     # Tombstoning risk assessment for small passives
     tombstoning = analyze_tombstoning_risk(footprints, tracks, vias, zones)

@@ -117,48 +117,31 @@ def check_bom(sch: Dict) -> List[Dict]:
 
 
 def check_dfm(pcb: Dict) -> List[Dict]:
-    """Check DFM tier and violations."""
+    """Check the board's sizes against the imported manufacturer limits, and other DFM findings."""
     # dfm_summary holds tier/metrics; violations are in findings[]
     dfm = pcb.get("dfm_summary", {})
     tier = dfm.get("dfm_tier", "unknown")
     violations = [f for f in pcb.get("findings", [])
                   if isinstance(f, dict) and f.get("category") == "dfm"]
 
-    if tier == "standard":
+    if tier in ("within_limits", "beyond_limits", "not_judged"):
         active = [v for v in violations
                   if not v.get("suppressed")
                   and normalize_severity(v.get("severity")) in ("error", "warning")]
+        if not active and tier == "not_judged":
+            return [_check("dfm", "fab_capability", "skip",
+                            "No manufacturer limits were given (fab_limits), so the sizes were not judged",
+                            {"metrics": dfm.get("metrics", {})})]
         if not active:
             return [_check("dfm", "fab_capability", "pass",
-                            "Design within standard fab capability")]
+                            "Sizes within the manufacturer limits that were given")]
         rule_ids = sorted({str(v.get("rule_id", "?")) for v in active})
         v_summary = [{"rule_id": v.get("rule_id", "?"), "summary": v.get("summary")}
                      for v in active[:5]]
         return [_check("dfm", "fab_capability", "warn",
-                        f"Standard fab tier; {len(active)} DFM warning(s): "
-                        f"{', '.join(rule_ids)}",
-                        {"dfm_tier": tier, "violations": v_summary})]
-    elif tier == "advanced":
-        v_summary = [{"parameter": v.get("parameter", v.get("rule_id", "?")),
-                       "actual_mm": v.get("actual_mm"),
-                       "limit_mm": v.get("standard_limit_mm")}
-                      for v in violations[:5]]
-        return [_check("dfm", "fab_capability", "warn",
-                        f"Design requires advanced process tier ({len(violations)} violation(s))",
-                        {"dfm_tier": tier, "violations": v_summary})]
-    elif tier in ("challenging", "extreme"):
-        v_summary = [{"parameter": v.get("parameter", v.get("rule_id", "?")),
-                       "actual_mm": v.get("actual_mm"),
-                       "limit_mm": v.get("advanced_limit_mm")}
-                      for v in violations[:5]]
-        return [_check("dfm", "fab_capability", "fail",
-                        f"Design requires {tier} process — verify fab house capability",
+                        f"{len(active)} DFM warning(s): {', '.join(rule_ids)}",
                         {"dfm_tier": tier, "violations": v_summary})]
     else:
-        metrics = dfm.get("metrics", {})
-        if metrics:
-            return [_check("dfm", "fab_capability", "pass",
-                            f"DFM tier: {tier}")]
         return [_check("dfm", "fab_capability", "skip",
                         "No DFM data available")]
 

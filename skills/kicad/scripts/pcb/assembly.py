@@ -366,6 +366,25 @@ def _pads_off_board(fp: dict, loops: list, edges: list[dict]) -> list[str]:
             and (outline_edge_distance(p["abs_x"], p["abs_y"], edges) or 0.0) > 0.005]            # a castellation sits on the edge
 
 
+def _half_holes(fp: dict, loops: list, edges: list[dict]) -> bool:
+    """True when the pads centred on or outside the outline are meant as half-holes: the edge cuts
+    through each plated hole, and each has the castellated property, or there are at least three,
+    each with a second pad of its own number on the board."""
+    pads = [(p, point_in_outline(p["abs_x"], p["abs_y"], loops), outline_edge_distance(p["abs_x"], p["abs_y"], edges) or 0.0)
+            for p in fp.get("pads", []) if "abs_x" in p and "abs_y" in p]
+    on_board = {str(p.get("number") or "") for p, inside, gap in pads if inside and gap > 0.005} - {""}
+    outside = [(p, gap) for p, inside, gap in pads if not inside or gap <= 0.005]
+    return bool(outside) and all(
+        p.get("type") == "thru_hole" and gap < _pad_hole(p) / 2
+        and (p.get("_property") == "pad_prop_castellated"
+             or len({q.get("number") for q, _ in outside}) > 2 and str(p.get("number") or "") in on_board)
+        for p, gap in outside)
+
+
+def _pad_hole(pad: dict) -> float:
+    return min(pad.get("drill") or 0, pad.get("drill_h") or pad.get("drill") or 0)
+
+
 def _copper_edge_gap(fp: dict, edges: list[dict]) -> tuple[float, str]:
     """(smallest distance from a pad's copper to the outline, that pad's number)."""
     best = (math.inf, "")
@@ -638,13 +657,18 @@ def analyze_placement(footprints: list[dict], outline: dict, *,
                 is_edge_mount = _is_edge_mount_footprint(fp)
                 # a connector may hang over the edge, but its pads may not (SMA and card-edge parts sit on it)
                 stray = [] if is_edge_mount else _pads_off_board(fp, loops, edges)
+                half_holes = bool(loops) and not is_edge_mount and _half_holes(fp, loops, edges)
+                drawing = not fp.get("pads") and not fp.get("courtyard")
                 too_close = None
                 if loops and copper_edge_mm and _belongs_at_edge(fp) and not stray and fp.get("pads"):
                     gap = _copper_edge_gap(fp, edges)
                     too_close = gap if gap[0] < copper_edge_mm - 0.005 else None
                 is_edge_mount = (is_edge_mount or _belongs_at_edge(fp) and not stray) and not too_close
                 if is_off_board:
-                    severity = 'warning'
+                    severity = 'info' if drawing else 'warning'    # a logo or a note beside the board
+                    rf_suffix = ''
+                elif half_holes:
+                    severity = 'info'
                     rf_suffix = ''
                 elif is_rf:
                     severity = 'info'
@@ -685,7 +709,8 @@ def analyze_placement(footprints: list[dict], outline: dict, *,
                     # exemption (those only demote severity, not the message).
                     _summary = (f"{fp['reference']} courtyard overhangs board "
                                 f"edge by {abs(clearance)}mm"
-                                + (f", with pad {', '.join(stray[:4])} off the board" if stray else ""))
+                                + (", its edge pads are half-holes (castellated)" if half_holes
+                                   else f", with pad {', '.join(stray[:4])} off the board" if stray else ""))
                     _description = (f"Component {fp['reference']} on {fp['layer']} has "
                                     f"a courtyard extending {abs(clearance)}mm past the "
                                     f"board outline. If not intentional (castellated or "

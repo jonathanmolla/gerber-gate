@@ -230,6 +230,29 @@ Explicit design intent overrides. When absent, each field is **auto-detected** f
 
 ---
 
+### `fab_limits` (object)
+
+The limits of the manufacturer the person chose, in mm. The board's sizes are judged only against these; a key left out is not judged. There are no built-in limits.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `manufacturer` | string | Name used in the findings |
+| `source` | string | Where the limits come from: page and date |
+| `min_track_width`, `min_track_spacing`, `min_drill`, `min_annular_ring` | number | Smallest size it can make, mm |
+
+```jsonc
+"fab_limits": {
+  "manufacturer": "Example Boards",
+  "source": "their capabilities page, read 2026-12-26",
+  "min_track_width": 0.15,
+  "min_track_spacing": 0.15,
+  "min_drill": 0.3,
+  "min_annular_ring": 0.13
+}
+```
+
+---
+
 ### `datasheets` (object) — user-level only
 
 Read only from `~/.kicad-happy.json`. A project or workspace `.kicad-happy.json` cannot set it; the value there is ignored.

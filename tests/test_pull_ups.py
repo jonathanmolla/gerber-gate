@@ -98,5 +98,58 @@ class PullUps(unittest.TestCase):
         self.assertEqual(found(chip("U1", "X", more={"LED1/SCL": "LED1"}), R("R7", "470", "LED1", "Q")), [])
 
 
+def switch(ref, a, b, c, kind="switch", **more):
+    return part(ref, kind, {"1": ("A", a), "2": ("B", b), "3": ("C", c)}, "SW_SPDT", **{"lib": "Switch:SW_SPDT", **more})
+
+
+class HeldAnotherWay(unittest.TestCase):
+    """Gap 23: a level set by a switch, a 0 ohm link or another chip, and a pin that sets a time."""
+    BOOT = staticmethod(lambda net="B": chip("U1", MCU, VDD="+3V3:power_in", BOOT0=net))
+
+    def test_selector_switch(self):
+        self.assertEqual(found(self.BOOT(), switch("SW1", "GND", "B", "+3V3")), [])
+        self.assertEqual(found(self.BOOT(), R("R1", "10k", "B", "S"), switch("SW1", "GND", "S", "+3V3")), [])
+        self.assertEqual(found(self.BOOT(), R("R1", "10k", "GND", "S"), switch("SW1", "S", "B", "+3V3")), [])
+        self.assertEqual(found(self.BOOT(), switch("JP1", "GND", "B", "+3V3", kind="jumper")), [])
+
+    def test_common_contact_at_the_end(self):       # K3-1270L-F1
+        self.assertEqual(found(self.BOOT(), R("R1", "10k", "GND", "S"), switch("SW1", "S", "+3V3", "B", kind="other", lib="x:K3-1270L-F1 SPDT")), [])
+
+    def test_switch_that_leaves_the_pin_open(self):
+        for sw in (switch("SW1", "GND", "+3V3", "B"), switch("SW1", "+3V3", "B", "N")):
+            self.assertEqual(found(self.BOOT(), sw), [("PU-001", "warning", "B")])
+        push = part("SW1", "switch", {"1": ("A", "B"), "2": ("B", "+3V3")}, "SW_Push")
+        cased = part("SW1", "switch", {"1": ("1", "B"), "2": ("2", "+3V3"), "3": ("SH", "GND")}, "SW_Push", lib="Switch:SW_Push_Shielded")
+        same = part("SW1", "switch", {"1": ("1", "B"), "2": ("2", "GND"), "3": ("3", "GND")}, "TS-1187")
+        centre_off = switch("SW1", "GND", "B", "+3V3", lib="Switch:SW_SPDT_MSM")
+        slide = switch("SW1", "B", "+3V3", "GND", lib="x:SS12D00")
+        encoder = switch("SW1", "B", "GND", "+3V3", lib="Device:RotaryEncoder")
+        for sw in (cased, same, centre_off, slide, encoder):
+            self.assertEqual(found(self.BOOT(), sw), [("PU-001", "warning", "B")], sw["lib_id"])
+        self.assertEqual(found(self.BOOT(), push), [("PU-001", "warning", "B")])
+        self.assertEqual(found(self.BOOT()), [("PU-001", "warning", "B")])
+
+    def test_mode_pin_tied_high_or_to_the_supply_pin(self):
+        def mux(mode="M", vin="X"):
+            return chip("U1", "TPS2116", VIN1=vin + ":power_in", MODE=mode + ":input")
+        self.assertEqual(found(mux(), R("R1", "0", "M", "X")), [])
+        self.assertEqual(found(mux(), R("R1", "10k", "M", "+3V3")), [])
+        self.assertEqual(found(mux()), [("PU-001", "warning", "M")])
+        self.assertEqual(found(mux(), chip("U2", MCU, PA3="M")), [])
+        self.assertEqual(found(mux(), chip("U2", "CH423", IO1="M:passive")), [])       # an imported symbol
+        self.assertEqual(found(self.BOOT(), R("R1", "10k", "B", "+3V3")), [("PU-001", "warning", "B")])
+
+    def test_line_held_by_another_chip_through_a_resistor(self):
+        radio = chip("U1", "RM2", IRQ="I")
+        self.assertEqual(found(radio, R("R1", "10k", "I", "DAT"), chip("U2", MCU, GPIO38="DAT")), [])
+        self.assertEqual(found(radio, R("R1", "10k", "I", "DAT")), [("PU-001", "warning", "I")])
+        self.assertEqual([s for _, s, _ in found(chip("U1", "X", FAULT="I"), R("R1", "10k", "I", "D"), chip("U2", MCU, PA1="D"))], ["warning"])
+        self.assertEqual(found(chip("U1", "ME6211", EN="E:input"), R("R1", "10k", "E", "G"), chip("U3", "BME280", CSB="G:input")), [("PU-001", "warning", "E")])
+
+    def test_timing_capacitor(self):
+        self.assertEqual(found(chip("U1", "AP1511B", CE="T:input"), C("C1", "10u", "T")), [])
+        self.assertEqual(found(chip("U1", "ME6211C33", CE="T:input"), C("C1", "10u", "T")), [("PU-001", "warning", "T")])
+
+
 if __name__ == "__main__":
     unittest.main()

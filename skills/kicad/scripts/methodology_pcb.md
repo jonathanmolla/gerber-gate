@@ -323,30 +323,18 @@ Checks for:
 
 ---
 
-## 15. DFM (Design for Manufacturing) Scoring
+## 15. DFM (Design for Manufacturing) sizes
 
-Compares actual design parameters against JLCPCB standard and advanced process limits.
-
-### Checked Parameters
-
-| Parameter | Standard Limit | Advanced Limit |
-|-----------|---------------|----------------|
-| Min track width | 0.127mm (5 mil) | 0.100mm (4 mil) |
-| Min track spacing | 0.127mm (5 mil) | 0.100mm (4 mil) |
-| Min via drill | 0.200mm | 0.150mm |
-| Min annular ring | 0.125mm | 0.100mm |
-| Board size | 100×100mm pricing threshold | — |
-| Min board dimension | 10mm | — |
+The smallest track width, track spacing, drill and via annular ring on the board. They are compared only with the limits in `fab_limits` (project config), which the person imports. Without them, one DFM-001 note lists the sizes and nothing is judged. DFM-002 compares via rings with the IPC class the project names; when it names none, Class 2 is an assumption and the finding is a note.
 
 ### Track Spacing Estimation
 
 Approximate minimum spacing computed from endpoint-to-endpoint distances between different-net segments on the same layer. Edge-to-edge spacing: `center_distance - (width_a + width_b) / 2`. Sampling limited to 2000 segments per layer for performance.
 
-### DFM Tier Classification
+### `dfm_tier`
 
-- **Standard**: All parameters within standard limits
-- **Advanced**: One or more parameters require advanced process
-- **Challenging**: One or more parameters exceed even advanced limits
+- **not_judged**: no manufacturer limits were imported
+- **within_limits** / **beyond_limits**: against the imported limits
 
 ---
 

@@ -45,6 +45,7 @@ from kicad_core.netquery import build_net_id_map
 from kicad_core.diagnostics import record
 from kicad_core.hotloop import triangle_loop_area
 from kicad_core.project import existing_source_dir
+from kicad_core.values import parse_value
 from kicad_core.render import normalize_severity
 from kicad_core.sexp import unescape_string
 from detector_helpers import is_fitted
@@ -188,16 +189,18 @@ _STATIC_WORDS = frozenset(
     'SPEED FLAG CHG ALERT READY RDY BUSY OK GOOD ON OFF ONOFF SUSPEND PRESENT INSERT INSERTED CONN CONNECTED TEMP RBIAS BIAS PLUG VSENSE CS NCS CSN SS NSS CE CKE WP HOLD '
     # HDMI's and other slow side lines, bias resistors, port power, hand-turned and bit-banged clocks
     'SCL SDA CEC HPD HOTPLUG RTS DTR CTS DSR UART SERIAL PERST CD PWM DC DRDY REXT RREF RSET ISET EXRES TOCAP CT CHASSIS OVC OVR PRTPWR VREF VTT '
-    'NONREM I2C SMB SMBCLK TOUCH ENC ENCODER ROT ROTARY KBD PS2 HX711 HX TM TM1637 DS1302 RTC PULLUP'.split())
+    'RELAY PRSNT CLKREQ EVENT LOS SA NONREM I2C SMB SMBCLK TOUCH ENC ENCODER ROT ROTARY KBD PS2 HX711 HX TM TM1637 DS1302 RTC PULLUP'.split())
 _RAIL_NAME = re.compile(r'(?:^|[^A-Z0-9])[+-]?\d+V\d*(?![A-Z0-9])|(?:USB|ETH|HDMI)\d*(?:\d+V\d*|VCC|VDD)|VUSB|V[+-]$', re.I)
 _USB_SERIAL = re.compile(r'(?=.*USB)(?:.*[^A-Z])?(?:USB)?[TR]XD?\d?(?![A-Z0-9+-]|_?[PN+-]$)', re.I)     # UART_USB_TXD, USBTX; not USB3_TX_P
 _CLOCK_WORD = re.compile(r'(?:CLK|(?<![A-Z])J?TCK(?![A-Z])|CLOCK(?!WISE)|XTAL|SCK|(?<![A-Z\d])\d+M(?:HZ)?(?![A-Z\d])|(?<![A-Z])(?:OSC(?!ILLO)|HSE|LSE|XIN|XOUT|TCXO))', re.I)
 _FAST_WORD = re.compile(r'(?:USB|HDMI|TMDS|(?<![A-Z])ETH|MII|PCIE|(?<![A-Z])L?P?DDR|SDRAM|LVDS|MIPI|SATA|(?<![A-Z])[QO]?SPI\d*(?![A-Z])|MOSI|MISO|'
+                        r'(?<![A-Z])DQS|(?<![A-Z])PE[TR][NP]\d|SS_?[TR]X|(?<![A-Z])HS[IO]\d_?[PN]|(?<![A-Z])BI_D[A-D][+-]|(?<![A-Z])ML\d_?[PN+-]|JESD204|SERDES|(?<![A-Z])(?:MGT|GT[XYH]|XFI)_?|'
                         r'(?<![A-Z])SDIO|SDMMC|(?<![A-Z])RF(?:IN|OUT|IO)?(?![A-Z])|(?<![A-Z])LNA_?IN|DCMI|(?<![A-Z])[CD]SI\d?_(?:D|CK)|(?<![A-Z])SD\d?_(?:CMD|D(?:AT|ATA)?\d)|(?<![A-Z])(?:FLASH|PSRAM)_(?:D[IO]?|IO|SIO)\d?$|(?<![A-Z])[SQ]IO\d$|(?<![A-Z])CRS_DV|(?<![A-Z])ANT(?:ENNA)?(?![A-Z]))', re.I)
 
 
 # One line of a pair, as the whole name or its last part: D+, /USB/D_P, CH340_D-, USB_GPIO19_DN, TXP, TD_N, MDI0_P
-_PAIR_NAME = re.compile(r'(?:^|[_/ ])(?:U?D[+-]|D_[PN]|TX[PN]|RX[PN]|(?:TX|RX|TD|RD|TRD|MDI|TP(?:OUT|IN))\d?_[PN]|(?:TD|RD|TPOUT|TPIN)[+-]|MDI\d[PN]|MDI[PN]\d)$|_D[PMN]$', re.I)
+_PAIR_NAME = re.compile(r'(?:^|[_/ ])(?:U?D[+-]|D_[PN]|TX[PN]|RX[PN]|(?:TX|RX|TD|RD|TRD|MDI|TP(?:OUT|IN))\d?_[PN]|(?:TD|RD|TPOUT|TPIN)[+-]|TRX[PN]\d?|[TR]X\d[+-]|CK_[PN]|MDI\d[PN]|MDI[PN]\d)$|_D[PMN]$', re.I)
+_LANE = re.compile(r'(?:^|_)(?:D\d(?:_[PN]|[+-])|DQ\d+)$', re.I)       # D0+, DQ0: fast only beside a word such as DSI or DDR
 _CRYSTAL_NET = re.compile(r'Net-\(Y\d+-', re.I)       # the only name KiCad gives an unlabelled crystal pin
 _PORT_WORD = re.compile(r'(?:^|(?<=[^A-Z0-9]))(?:GPIO|IO|P[A-K])\d+(?![A-Z0-9])', re.I)
 
@@ -217,6 +220,8 @@ def _says_static(own: str) -> bool:
     words = [w for w in re.split(r'[^A-Z0-9]+', own.upper()) if w]
     if re.search(r'SCK|S?CLK|MOSI|MISO', own, re.I):
         words = [w for w in words if w not in ('CFG', 'CONFIG', 'SS') and not (w == 'ENC' and re.search('MOSI|MISO', own, re.I))]      # an FPGA's configuration bus is a real bus
+    if re.search(r'SS_?[TR]X', own, re.I):
+        words = [w for w in words if w != 'SS']         # SuperSpeed, not slave select
     if re.search(r'MII|(?:^|_)TX_?EN$', own, re.I):
         words = [w for w in words if w != 'EN']
     bare = [re.sub(r'\d+$', '', w) for w in words]
@@ -232,7 +237,8 @@ def _is_clock_net(name: str) -> bool:
 def _is_high_speed_net(name: str) -> bool:
     """Heuristic: is this net likely high-speed (>10 MHz edge rates)?"""
     own = _own_name(name)
-    return _is_clock_net(name) or (bool(_FAST_WORD.search(own) or _PAIR_NAME.search(own) or _CRYSTAL_NET.match(net_leaf(name or '')))
+    return _is_clock_net(name) or (bool(_FAST_WORD.search(own) or _PAIR_NAME.search(own) or _CRYSTAL_NET.match(net_leaf(name or ''))
+                                        or _LANE.search(own) and _VERY_FAST.search(name))
                                    and not _says_static(own))
 
 
@@ -240,7 +246,7 @@ def _is_high_speed_net(name: str) -> bool:
 # can do, not what this one does.
 _FAST_PIN = re.compile(r'(?:USB_?|U)?D[+-]|USB_?D[PMN]|D_?[PMN]\d?|S?CLK[PN+-]?|SCK|MOSI|MISO|S?CLK_?(?:IN|OUT)|XTAL\d?|XTAL_?(?:[PN]|IN|OUT)|X(?:IN|OUT)|'
                        r'OSC_(?:IN|OUT)|QSPI_(?:SCLK|SCK|CLK|SS_N|SD\d|D\d|IO\d)|TX[CD]?[PN+-]|RX[CD]?[PN+-]|TX[OI][PN]|RX[OI][PN]|T[DX]_?[PN+-]|R[DX]_?[PN+-]|'
-                       r'TP(?:OUT|IN)[+-]|MD[IX]?_?\d?_?[PN+-]|MDI[PN]\d|TXC|RXC|RF_?(?:IN|OUT|IO)?|LNA_IN|ANT(?:ENNA)?', re.I)
+                       r'TP(?:OUT|IN)[+-]|MD[IX]?_?\d?_?[PN+-]|MDI[PN]\d|TXC|RXC|CK_[PNTC]|SS_?[TR]X[PN]?\d?[+-]?|PE[TR][NP]\d|TRD\d[+-]|RF_?(?:IN|OUT|IO|[PN])?|LNA_IN|ANT(?:ENNA)?', re.I)
 _PAD_SUFFIX = re.compile(r'(?<=.)_[A-Z]?\d+$')           # KiCad tells pins of one name apart by their pad: D+_A6, SCK_8
 
 
@@ -256,6 +262,69 @@ def _fast_pin_nets(pcb: Dict) -> set:
             continue
         for pad in (fp.get('pad_nets') or {}).values():
             if isinstance(pad, dict) and pad.get('net') and _is_fast_pin(str(pad.get('pin') or '')):
+                out.add(pad['net'])
+    return out
+
+
+# How long a plane gap under a signal must be to matter: a sixth of the distance its edge spans (our choice, the
+# usual rule for a line that is too short to notice), at about 5.6 ps/mm (microstrip on FR4 with Er 4.5).
+# Edge times: USB 2.0 high speed 300 ps at the fastest (USB-IF, USB 2.0 Electrical Compliance Test Specification
+# v1.08, for section 7.1.2.2), and a microcontroller's pins are slower; HDMI 2.0 data 42.5 ps (Diodes, HDMI 2.0
+# compliance test report of the PI3HDX1204B1).
+_GAP_MM = 9.0
+_GAP_MM_VERY_FAST = 1.2
+_VERY_FAST = re.compile(r'HDMI|TMDS|(?<![A-Z])DVI|PCI_?E|SATA|MIPI|LVDS|DDR|(?<![A-Z])[CD]SI\d*(?![A-Z])|DISPLAY_?PORT|(?<![A-Z])E?DP\d*_(?:TX|ML)|SGMII|XAUI|USB_?(?:3|SS)|(?<![A-Z])SS_?[TR]X|'
+                        r'SUPER_?SPEED|(?<![A-Z])RF(?:IN|OUT|IO)?(?![A-Z])|LNA|(?<![A-Z])ANT(?:ENNA)?\d*(?![A-Z])|DRAM|(?<![A-Z])DQS|(?<![A-Z])PE[TR][NP]\d|(?<![A-Z])HS[IO]\d_?[PN]|REFCLK_?[PN+-]|'
+                        r'JESD204|SERDES|(?<![A-Z])(?:MGT|GT[XYH]|XFI)', re.I)
+_COAX = re.compile(r'RF_?ANTENNA|(?<![A-Z])ANTENNA|(?<![A-Z])(?:SMA|U\.?FL|IPEX|MHF\d?|MMCX|MCX)(?![A-Z])', re.I)
+# Ordinary buses and side lines that share a sheet, a plug or a prefix with the very fast ones
+_ORDINARY = re.compile(r'(?<![A-Z])(?:[QO]?SPI|SCK|MOSI|MISO|I2[CS]|SDIO|SD_|UART|JTAG|TCK|SW(?:CLK|DIO)|SUSCLK|DDC|CEC|[MX]CLK|USB_?D[PMN+-]|SDRAM|RF_?DATA)|RFID|RF_?(?:315|433|868|915)|(?<![A-Z])NFC', re.I)
+
+
+def _is_very_fast_net(name: str) -> bool:
+    return bool(_VERY_FAST.search(name)) and not _ORDINARY.search(_own_name(name))
+
+
+def _is_series_part(fp: Dict) -> bool:
+    """False for a resistor above 1 kohm: that is a pull-up or a divider, not a part in the line."""
+    if not re.match(r'R\d', str(fp.get('reference') or '')):
+        return True
+    ohms = parse_value(str(fp.get('value') or '').split('_')[0], 'resistor')
+    return ohms is None or ohms <= 1000
+
+
+def _antenna_nets(pcb: Dict) -> set:
+    """Nets on an antenna or coax connector, also behind up to three series parts of the matching network."""
+    footprints = [fp for fp in (pcb or {}).get('footprints') or [] if not fp.get('dnp')]
+    signal = lambda n: isinstance(n, str) and n and not is_emc_ground_name(n) and not is_power_net_name(n, None)
+    out = {n for fp in footprints if _COAX.search(f"{fp.get('library') or ''} {fp.get('value') or ''}") and re.match(r'(?:J|P|CN|X|CON|ANT|AE|E)\d', str(fp.get('reference') or ''))
+           for n in fp.get('connected_nets') or [v.get('net') for v in (fp.get('pad_nets') or {}).values() if isinstance(v, dict)] if signal(n)}
+    pairs = [set(filter(signal, fp.get('connected_nets') or [])) for fp in footprints
+             if re.match(r'(?:C|L|R)\d', str(fp.get('reference') or '')) and _is_series_part(fp)]
+    for _ in range(3 if out else 0):
+        out |= {n for p in pairs if len(p) == 2 and p & out for n in p}
+    return out
+
+
+def _ddr_nets(pcb: Dict) -> set:
+    """Data, strobe and clock nets of a part with DQS pins: only DDR memory has them. DQ0 on an older
+    or slower memory says nothing about speed."""
+    out = set()
+    for fp in (pcb or {}).get('footprints') or []:
+        pads = [v for v in (fp.get('pad_nets') or {}).values() if isinstance(v, dict)]
+        if any(re.match(r'[LU]?DQS', str(v.get('pin') or ''), re.I) for v in pads):
+            out |= {v['net'] for v in pads if v.get('net') and re.match(r'(?:[LU]?DQS?|CK(?!E))(?![A-Z]*M)', str(v.get('pin') or ''), re.I)}
+    return out
+
+
+def _very_fast_nets(pcb: Dict) -> set:
+    """Nets on a pin, or on a connector, that names HDMI, PCIe, an antenna or the like."""
+    out = _antenna_nets(pcb) | _ddr_nets(pcb)
+    for fp in (pcb or {}).get('footprints') or []:
+        ref = str(fp.get('reference') or '')
+        plug = re.match(r'(?:J|P|CN|X|CON|USB)\d', ref) and _VERY_FAST.search(f"{fp.get('library') or ''} {fp.get('value') or ''}")
+        for pad in (fp.get('pad_nets') or {}).values():
+            if isinstance(pad, dict) and pad.get('net') and (plug or _is_very_fast_net(str(pad.get('pin') or ''))) and not _ORDINARY.search(_own_name(str(pad['net']))):
                 out.add(pad['net'])
     return out
 
@@ -386,7 +455,7 @@ def _connector_refs(footprints: list, include_dnp: bool = False) -> list:
     for fp in footprints:
         if fp.get('dnp') and not include_dnp:
             continue  # not fitted: no cable attaches to it
-        ref = fp.get('reference', '')
+        ref = str(fp.get('reference') or '')
         raw_val = fp.get('value', '')
         val = (raw_val if isinstance(raw_val, str) else str(raw_val)).lower()
         raw_lib = fp.get('library', fp.get('lib_id', ''))
@@ -542,12 +611,14 @@ def check_return_path_coverage(pcb: Dict, severity_threshold: str = 'all') -> Li
 
     touch = _touch_nets(pcb)
     fast_pins = _fast_pin_nets(pcb)
-    slow = []
+    slow, short = [], []
+    certain, very_fast = _antenna_nets(pcb) | _ddr_nets(pcb), _very_fast_nets(pcb)
 
     for entry in rpc:
-        net_name = entry.get('net', '')
-        coverage = entry.get('reference_plane_coverage_pct', 100)
-        trace_mm = entry.get('total_trace_mm', 0)
+        net_name = str(entry.get('net') or '')
+        coverage = entry.get('reference_plane_coverage_pct')
+        coverage = 100 if coverage is None else coverage
+        trace_mm = entry.get('total_trace_mm') or 0
 
         if coverage >= 95:
             continue
@@ -573,12 +644,20 @@ def check_return_path_coverage(pcb: Dict, severity_threshold: str = 'all') -> Li
             ))
             continue
 
-        is_hs = _is_high_speed_net(net_name) or (net_name in fast_pins and not _says_static(_own_name(net_name)))
+        is_hs = _is_high_speed_net(net_name) or net_name in certain or (net_name in fast_pins and not _says_static(_own_name(net_name)))
         if not is_hs:
             slow.append((net_name, coverage, trace_mm))
             continue
 
-        if coverage < 50:
+        gap_mm = trace_mm * (100 - coverage) / 100
+        limit_mm = _GAP_MM_VERY_FAST if net_name in very_fast or _is_very_fast_net(net_name) else _GAP_MM
+        if gap_mm < limit_mm / 2:
+            short.append((net_name, coverage, trace_mm, gap_mm))
+            continue
+        if gap_mm < limit_mm:
+            severity = 'MEDIUM'
+            title = 'Signal has a short reference plane gap'
+        elif coverage < 50:
             severity = 'CRITICAL'
             title = 'Signal has major reference plane gap'
         elif coverage < 80:
@@ -593,7 +672,7 @@ def check_return_path_coverage(pcb: Dict, severity_threshold: str = 'all') -> Li
             title=title,
             description=(
                 f'Net {net_name} has {coverage:.0f}% reference plane coverage '
-                f'over {trace_mm:.1f}mm of routing. '
+                f'over {trace_mm:.1f}mm of routing, so about {gap_mm:.0f}mm has no plane under it. '
                 f'Return current must detour around the gap, creating a loop antenna.'
             ),
             nets=[net_name],
@@ -605,9 +684,22 @@ def check_return_path_coverage(pcb: Dict, severity_threshold: str = 'all') -> Li
             signal_net=net_name,
             coverage_pct=round(coverage, 1),
             trace_mm=round(trace_mm, 2),
+            gap_mm=round(gap_mm, 1),
             is_high_speed_or_clock=is_hs,
             schema_era="v3.0",
         ))
+
+    if short:
+        short.sort(key=lambda r: -r[3])
+        findings.append(_make_finding(
+            'ground_plane', 'INFO', 'GP-001',
+            title=f'{len(short)} fast net{"s" * (len(short) != 1)} cross{"es" * (len(short) == 1)} only short gaps in the reference plane',
+            description=('These gaps are too short for the edges of these signals to notice: '
+                         + '; '.join(f'{n} ({g:.1f} of {mm:.1f} mm)' for n, _, mm, g in short[:25])
+                         + (f'; and {len(short) - 25} more' if len(short) > 25 else '') + '.'),
+            nets=[r[0] for r in short], confidence='heuristic', is_high_speed_or_clock=True,
+            recommendation='Nothing to do, unless the board must pass a radiated emission test: then close them where it is easy.',
+            schema_era="v3.0"))
 
     if slow:
         slow.sort(key=lambda r: r[1])
@@ -760,34 +852,147 @@ def check_ground_zone_coverage(pcb: Dict) -> List[Dict]:
     return findings
 
 
-def check_ground_domains(pcb: Dict) -> List[Dict]:
-    """Check for multiple ground domains that may cause issues."""
-    findings = []
+_JOIN_MAX_OHMS = 10.0
+_PASSIVE_SIDE = re.compile(r"(?:C[A-Z]?|R[A-MO-Z]?|GDT|MOV|ESD|TV|J|P|X|H|MH|TP|FID|FB|L|NT|JP|SH|D|TVS)\d", re.I)
+
+
+def _ground_link(fp: Dict) -> Optional[str]:
+    """How a part with pads on two grounds ties them: 'joins' for a net tie, bead, coil or a
+    resistor up to 10 ohm (a shunt has more pads), and a jumper closed by default; 'soft' for a
+    capacitor, a larger resistor or an unknown two-pin part, None for anything with more pins."""
+    ref, library = fp.get('reference', ''), (fp.get('library') or '')
+    flat = library.lower().replace('_', '')
+    if not is_fitted(fp):
+        return 'soft'
+    if re.match(r'NT\d', ref) or 'nettie' in flat or 'solderjumper' in flat and 'bridged' in flat:
+        return 'joins'
+    nets, pads = len(set(fp.get('connected_nets') or [])), len(fp.get('pad_nets') or {})
+    if re.match(r'(?:FB|L)\d', ref) and (nets == 2 or pads <= 4):
+        return 'joins'
+    if re.match(r'R[A-MO-Z]?\d', ref) and (nets == 2 or pads == 4):
+        values = [parse_value(w, 'resistor') for w in re.split(r'[_\s/]+', str(fp.get('value') or '')) if not re.fullmatch(r'0\d{3}|\d{4}', w)]
+        return 'joins' if any(v is not None and v <= _JOIN_MAX_OHMS for v in values) else 'soft'
+    return 'soft' if nets == 2 and _PASSIVE_SIDE.match(ref) else None
+
+
+_SHIELD_NET = re.compile(r'SHIELD|SHLD|CHASS?IS|(?<![A-Z])FGND|GND_?PE(?![A-Z])|(?<![A-Z])(?:CHAS|EARTH|PE|FRAME|CASE|SCREEN)(?![A-Z])', re.I)
+_SHIELD_PIN = re.compile(r'SHIELD|SHLD|SHELL|SH\d*|S\d*|MP\d*|MH\d*|CASE|EH|G\d*', re.I)
+
+
+def _is_shield(net: str, parts: List[Dict]) -> bool:
+    """A net named as a shield or chassis, or one that reaches only connector shells and mounting
+    holes, besides small parts that tie it."""
+    if any(not _PASSIVE_SIDE.match(p.get('reference') or '') for p in parts):
+        return False
+    if _SHIELD_NET.search(net):
+        return True
+    shell = False
+    for p in parts:
+        ref = p.get('reference') or ''
+        if re.match(r'(?:H|MH)\d', ref):
+            shell = True
+        elif re.match(r'(?:J|P|X)\d', ref):
+            pads = [(num, v) for num, v in (p.get('pad_nets') or {}).items() if isinstance(v, dict) and v.get('net') == net]
+            if not pads or not all(_SHIELD_PIN.fullmatch(str(num)) or _SHIELD_PIN.fullmatch(str(v.get('pin') or '')) for num, v in pads):
+                return False
+            shell = True
+    return shell
+
+
+_ISOLATED_NET = re.compile(r'ISO|PRI(?![A-Z])|SEC(?![A-Z])|FIELD|(?<![A-Z])(?:HV|BUS)(?![A-Z])|HOT', re.I)
+
+
+def check_ground_domains(pcb: Dict, schematic: Optional[Dict] = None) -> List[Dict]:
+    """GP-005: for each pair of grounds, what joins them on the board. One joint, a shield or
+    chassis, or isolation on purpose is a note; no joint, several, or one across an isolation
+    barrier is a warning."""
     gd = pcb.get('ground_domains', {})
-    domain_count = gd.get('domain_count', 1)
+    domains = gd.get('domains', [])
+    if gd.get('domain_count', 1) < 2 or not isinstance(domains, list) or not domains:
+        return []
+    names = [d.get('net', '?') for d in domains]
+    footprints = {fp.get('reference'): fp for fp in pcb.get('footprints', []) if isinstance(fp, dict)}
+    isolators = {c.get('reference') for f in get_findings(schematic or {}, Det.ISOLATION_BARRIERS)
+                 for c in f.get('isolation_components', [])}
+    links: Dict = {}      # (net, net) -> {'joins': [...], 'soft': [...], 'isolates': [...]}
+    for m in gd.get('multi_domain_components', []):
+        ref, nets = m.get('component'), sorted(m.get('ground_nets', []))
+        small = re.match(r'(?:R[A-Z]?|C|L|FB|NT|JP)\d', ref or '')
+        kind = 'isolates' if ref in isolators and not small else _ground_link(footprints.get(ref, {})) or 'chip'
+        for a in range(len(nets)):
+            for b in range(a + 1, len(nets)):
+                # with three grounds on an isolator, two of them are on one side
+                same_side = kind == 'isolates' and len(nets) > 2 and bool(_ISOLATED_NET.search(nets[a])) == bool(_ISOLATED_NET.search(nets[b]))
+                links.setdefault((nets[a], nets[b]), {}).setdefault('side' if same_side else kind, []).append(ref)
+    group = {n: n for n in names}
 
-    if domain_count > 1:
-        domains = gd.get('domains', [])
-        domain_names = [d.get('net', '?') for d in domains] if isinstance(domains, list) else []
-        findings.append(_make_finding(
-            'ground_plane', 'MEDIUM', 'GP-005',
-            title=f'{domain_count} ground domains detected',
-            description=(
-                f'Board has {domain_count} separate ground domains: '
-                f'{", ".join(domain_names[:5])}. '
-                f'Multiple ground domains require careful single-point '
-                f'connection to avoid ground loops and EMI.'
-            ),
-            nets=domain_names[:5],
-            recommendation=(
-                'Verify ground domains connect at a single, intentional point '
-                '(typically near the ADC for analog/digital split). '
-                'Ensure no signal traces cross the domain boundary.'
-            ),
-            schema_era="v3.0",
-        ))
-
-    return findings
+    def root(n):
+        while group.get(n, n) != n:
+            n = group[n]
+        return n
+    severity, says, todo = 'INFO', [], []
+    for (a, b), by in sorted(links.items()):
+        if by.get('joins'):
+            if root(a) == root(b):
+                severity = 'MEDIUM'
+                says.append(f'{", ".join(by["joins"][:4])} closes a ring of grounds between {a} and {b}')
+                todo.append('Join each ground to the others at one place, unless a ring is meant.')
+            group[root(b)] = root(a)
+    for (a, b), by in sorted(links.items()):
+        if by.get('isolates') and not by.get('joins') and root(a) == root(b):
+            severity = 'MEDIUM'
+            says.append(f'{a} and {b} are isolated by {", ".join(by["isolates"][:4])}, but they are joined by way of another ground')
+            todo.append('Break that path if the isolation is meant.')
+            by['bridged'] = True
+    for (a, b), by in sorted(links.items()):
+        if by.get('side') and root(a) != root(b):
+            severity = 'MEDIUM'
+            says.append(f'nothing on the board joins {a} and {b}, which are on one side of {", ".join(by["side"][:4])}')
+            todo.append(f'Check that {a} and {b} are joined off the board.')
+    for (a, b), by in sorted(links.items()):
+        joins, isolates = by.get('joins', []), by.get('isolates', [])
+        if by.get('bridged'):
+            continue
+        if isolates:
+            group[root(b)] = root(a)
+        if joins and isolates:
+            severity = 'MEDIUM'
+            says.append(f'{a} and {b} are isolated by {", ".join(isolates[:4])}, but {", ".join(joins[:4])} joins them')
+            todo.append(f'Take {", ".join(joins[:4])} out if the isolation is meant.')
+        elif isolates:
+            says.append(f'{a} and {b} are kept apart by {", ".join(isolates[:4])}')
+        elif len(joins) > 1:
+            severity = 'MEDIUM'
+            says.append(f'{a} and {b} are joined at {len(joins)} places ({", ".join(joins[:4])})')
+            todo.append('Join them at one place, unless more are meant.')
+        elif joins:
+            says.append(f'{a} and {b} are joined at one place, {joins[0]}')
+    main = max(domains, key=lambda d: d.get('component_count') or 0, default={}).get('net', '?')
+    for d in domains:
+        n = d.get('net', '?')
+        if root(n) != n or n == root(main):
+            continue
+        nets_here = [x.get('net', '?') for x in domains if root(x.get('net', '?')) == n]
+        soft = sorted({r for (a, b), by in links.items() if n in (a, b) for r in by.get('soft', [])})
+        chips = sorted({r for (a, b), by in links.items() if n in (a, b) for r in by.get('chip', [])})
+        if all(_is_shield(x.get('net', '?'), [footprints.get(r) or {'reference': r} for r in x.get('components') or []])
+               for x in domains if x.get('net', '?') in nets_here):
+            says.append(f'{n} is on no chip, only on connectors, holes and small parts, like a shield or chassis'
+                        + (f' (tied by {", ".join(soft[:4])})' if soft else ''))
+        else:
+            severity = 'MEDIUM'
+            says.append(f'nothing on the board joins {n} to {main}'
+                        + (f' except {", ".join(soft[:4])}, which carries no supply current' if soft else '')
+                        + (f' ({", ".join(chips[:4])} has pins on both, and may join them inside)' if chips else ''))
+            todo.append(f'Check that {n} is meant to be separate, or is joined off the board.')
+    return [_make_finding(
+        'ground_plane', severity, 'GP-005',
+        title=f'{len(names)} ground domains detected',
+        description=f'Separate grounds: {", ".join(names[:5])}. ' + '. '.join(s[0].upper() + s[1:] if s.startswith('nothing') else s for s in says) + '.',
+        nets=names[:5],
+        recommendation=' '.join(dict.fromkeys(todo)) or 'Nothing to do if this is meant.',
+        schema_era="v3.0",
+    )]
 
 
 # ---------------------------------------------------------------------------
@@ -1465,6 +1670,30 @@ def check_clock_routing(pcb: Dict, schematic: Optional[Dict] = None) -> List[Dic
     return findings
 
 
+def _series_neighbours(pcb: Dict) -> Dict:
+    """Net -> itself and the nets behind up to two series parts on it: a resistor up to 1 kohm
+    (more is a pull-up), a bead, a capacitor or a pack of four resistors. A net on a ground or
+    supply is not a signal's other side."""
+    near: Dict = {}
+    for fp in pcb.get('footprints', []):
+        ref = str(fp.get('reference') or '')
+        if fp.get('dnp') or not is_fitted(fp):
+            continue
+        nets = [n for n in fp.get('connected_nets') or [] if n]
+        if re.match(r'R[NPA]\d', ref) and len(fp.get('pad_nets') or {}) == 8:
+            at = {str(k): v.get('net') for k, v in fp['pad_nets'].items() if isinstance(v, dict)}
+            pairs = [(at.get(str(i)), at.get(str(9 - i))) for i in range(1, 5)]      # KiCad R_Pack04
+        elif len(nets) == 2 and re.match(r'(?:R|FB|L|C)\d', ref):
+            pairs = [tuple(nets)] if _is_series_part(fp) else []
+        else:
+            continue
+        for a, b in pairs:
+            if a and b and not any(is_emc_ground_name(str(n)) or is_power_net_name(str(n), None) for n in (a, b)):
+                near.setdefault(a, {a}).add(b)
+                near.setdefault(b, {b}).add(a)
+    return {a: set().union(*(near[b] for b in bs)) for a, bs in near.items()}
+
+
 def check_clock_near_connector(pcb: Dict,
                                schematic: Optional[Dict] = None,
                                net_id_map: Optional[Dict] = None) -> List[Dict]:
@@ -1496,7 +1725,8 @@ def check_clock_near_connector(pcb: Dict,
     for conn in connectors:
         cx = conn.get('x') or 0
         cy = conn.get('y') or 0
-        conn_positions.append((conn.get('reference', ''), cx, cy))
+        conn_positions.append((conn.get('reference', ''), cx, cy, set(_connector_net_names(conn)) | set(conn.get('connected_nets') or [])))
+    own_side = _series_neighbours(pcb)
 
     flagged_pairs = set()
     PROXIMITY_MM = 10.0
@@ -1511,10 +1741,12 @@ def check_clock_near_connector(pcb: Dict,
         mid_x = (seg.get('x1', 0) + seg.get('x2', 0)) / 2
         mid_y = (seg.get('y1', 0) + seg.get('y2', 0)) / 2
 
-        for conn_ref, cx, cy in conn_positions:
+        for conn_ref, cx, cy, conn_nets in conn_positions:
             pair_key = (net_name, conn_ref)
             if pair_key in flagged_pairs:
                 continue
+            if conn_nets & own_side.get(net_name, {net_name}):
+                continue        # it goes to this connector
             dist = math.sqrt((mid_x - cx)**2 + (mid_y - cy)**2)
             if dist < PROXIMITY_MM:
                 flagged_pairs.add(pair_key)
@@ -5008,7 +5240,7 @@ def run_all_checks(schematic: Optional[Dict], pcb: Optional[Dict],
     if pcb:
         all_findings.extend(check_return_path_coverage(pcb))
         all_findings.extend(check_ground_zone_coverage(pcb))
-        all_findings.extend(check_ground_domains(pcb))
+        all_findings.extend(check_ground_domains(pcb, schematic))
         all_findings.extend(check_decoupling_distance(pcb))
         all_findings.extend(check_missing_decoupling(pcb, schematic))
         all_findings.extend(check_decoupling_via_distance(pcb))

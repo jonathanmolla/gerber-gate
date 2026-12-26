@@ -26,7 +26,7 @@ def _dump(tmp, name, data):
 PASS_SCH = {"statistics": {"total_components": 1, "total_nets": 2, "dnp_parts": 0}}
 PASS_PCB = {"connectivity": {"total_nets_with_pads": 2, "unrouted_count": 0,
                              "routing_complete": True},
-            "dfm_summary": {"dfm_tier": "standard"},
+            "dfm_summary": {"dfm_tier": "within_limits"},
             "statistics": {"footprint_count": 1, "net_count": 2},
             "silkscreen": {"documentation_warnings": []}}
 
@@ -37,7 +37,7 @@ def _completeness(gerber_data, pcb=None):
 
 
 HOLELESS_PCB = {"statistics": {"via_count": 0, "tht_count": 0},
-                "dfm_summary": {"dfm_tier": "standard", "metrics": {}}}
+                "dfm_summary": {"dfm_tier": "within_limits", "metrics": {}}}
 
 
 class GerberCompletenessTest(unittest.TestCase):
@@ -123,7 +123,7 @@ class GerberCompletenessTest(unittest.TestCase):
              "findings": [{"rule_id": "GR-003", "severity": "info",
                            "summary": "No drill file"}]}
         pcb = {"statistics": {"via_count": 0, "tht_count": 0},
-               "dfm_summary": {"dfm_tier": "standard", "metrics": {"min_drill_mm": 3.2}}}
+               "dfm_summary": {"dfm_tier": "within_limits", "metrics": {"min_drill_mm": 3.2}}}
         c = _completeness(g, pcb)
         self.assertEqual(c["status"], "fail")
         self.assertIn("3.2", c["message"])
@@ -141,7 +141,7 @@ class GerberCompletenessTest(unittest.TestCase):
 
 class DfmTierTest(unittest.TestCase):
     def _pcb(self, *findings):
-        return {**PASS_PCB, "dfm_summary": {"dfm_tier": "standard",
+        return {**PASS_PCB, "dfm_summary": {"dfm_tier": "within_limits",
                                             "metrics": {"min_drill_mm": 0.3}},
                 "findings": list(findings)}
 

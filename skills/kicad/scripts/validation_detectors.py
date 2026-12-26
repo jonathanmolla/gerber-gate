@@ -221,6 +221,84 @@ def _who_else(ctx: AnalysisContext, nets: list[str], exclude_ref: str) -> dict:
     return out
 
 
+_SELECTOR_TYPES = ('switch', 'jumper', 'other')
+_HOLD_MAX_OHMS = 100000
+_COMMON_AT_THE_END = re.compile(r'K3-?1270L', re.I)     # HRO K3-1270L-F1 datasheet, circuit diagram
+_CENTRE_OFF = re.compile(r'SPDT_MSM|CENT(?:RE|ER)[_ -]?OFF|ON-OFF-ON', re.I)
+
+
+def _fixed_level(ctx: AnalysisContext, net: str | None, supply_nets=(), hops: int = 1) -> bool:
+    """True when the net is a supply or ground, or is held at one by a resistor."""
+    if not net:
+        return False
+    if net in supply_nets or ctx.is_power_net(net) or ctx.is_ground(net):
+        return True
+    return hops > 0 and any(_fixed_level(ctx, far, supply_nets, hops - 1) for far in _through_resistors(ctx, net))
+
+
+def _through_resistors(ctx: AnalysisContext, net: str) -> list[str]:
+    out = []
+    for p in (ctx.nets.get(net) or {}).get('pins', []):
+        comp = ctx.comp_lookup.get(p['component']) or {}
+        ohms = ctx.parsed_values.get(p['component'])
+        if comp.get('type') == 'resistor' and is_fitted(comp) and ohms is not None and ohms <= _HOLD_MAX_OHMS:
+            a, b = ctx.get_two_pin_nets(p['component'])
+            if a and b:
+                out.append(b if a == net else a)
+    return out
+
+
+def _selector(ctx: AnalysisContext, nets: list[str], supply_nets=()) -> tuple[str, bool] | None:
+    """(switch or 3-pad jumper that sets the level of this line, both positions give a level).
+    The line may reach it through a resistor. The middle contact is the common one on KiCad's own
+    SW_SPDT, on 3-pad jumpers and on most slide switches, so a line on an outer contact is left
+    open in one position. _COMMON_AT_THE_END lists the others."""
+    for net in nets + [f for n in nets for f in _through_resistors(ctx, n)]:
+        if ctx.is_power_net(net) or ctx.is_ground(net):
+            continue
+        for p in (ctx.nets.get(net) or {}).get('pins', []):
+            ref = p['component']
+            comp = ctx.comp_lookup.get(ref) or {}
+            contacts = {n: v[0] for n, v in (ctx.ref_pins.get(ref) or {}).items() if n in ('1', '2', '3')}
+            if comp.get('type') not in _SELECTOR_TYPES or not is_fitted(comp) or len(contacts) != 3:
+                continue
+            text = f"{comp.get('lib_id')} {comp.get('value')}"
+            if comp['type'] == 'other' and not re.search(r'SPDT|SW', text, re.I) or re.search(r'PUSH|ENCODER|ROTARY', text, re.I):
+                continue
+            others = [n for num, n in contacts.items() if num != p['pin_number']]
+            if others[0] == others[1]:
+                continue        # two pins of one contact, or a case pin: a push button
+            far = [_fixed_level(ctx, n, supply_nets) for num, n in contacts.items() if num != p['pin_number']]
+            if any(far):
+                common = p['pin_number'] in ('1', '3') if _COMMON_AT_THE_END.search(text) else p['pin_number'] == '2'
+                return ref, all(far) and common and not _CENTRE_OFF.search(text)
+    return None
+
+
+_NO_DRIVE = ('input', 'power_in', 'no_connect')      # an imported symbol's passive pin may be an output
+
+
+def _driven(ctx: AnalysisContext, nets: list[str], ref: str) -> list[str]:
+    """The nets on which a pin of another chip can set the level."""
+    return [n for n in nets if any(
+        p['component'] != ref and str(p.get('pin_type') or '').split('+')[0] not in _NO_DRIVE
+        and (ctx.comp_lookup.get(p['component']) or {}).get('type') == 'ic' and is_fitted(ctx.comp_lookup[p['component']])
+        for p in (ctx.nets.get(n) or {}).get('pins', []))]
+
+
+def _on_supply_pin(ctx: AnalysisContext, nets: list[str], supply_nets) -> bool:
+    """True when the line is a supply under another name: a chip takes its power from it."""
+    return any(n in supply_nets or any(
+        str(p.get('pin_type') or '').split('+')[0] == 'power_in' and not p['component'].startswith('#')
+        and (ctx.comp_lookup.get(p['component']) or {}).get('type') == 'ic'
+        and not ctx.is_ground(n)
+        for p in (ctx.nets.get(n) or {}).get('pins', [])) for n in nets)
+
+
+# CE of the AP1511 sets a time with its capacitor (UMW AP1511 datasheet, C347457): it is no enable
+_TIMING_PINS = ((re.compile(r'AP1511', re.I), 'CE'),)
+
+
 def _next_to_rail(ctx: AnalysisContext, net: str) -> bool:
     for p in (ctx.nets.get(net) or {}).get('pins', []):
         if (ctx.comp_lookup.get(p['component']) or {}).get('type') == 'resistor':
@@ -452,6 +530,8 @@ def validate_pullups(ctx: AnalysisContext, voltage_dividers: list[dict] | None =
                     needs_pulldown = True
                     break
 
+            if any(name == pin_upper and rx.search(_part_text(ic)) for rx, name in _TIMING_PINS):
+                continue
             needs_by_name = _plain_pin(pin_name) in _OPEN_DRAIN_OUTPUTS or any(
                 pin_upper.endswith(n.replace('_', '')) for n in _PULLUP_PIN_NAMES)
             if not needs_pullup and not needs_pulldown:
@@ -461,6 +541,12 @@ def validate_pullups(ctx: AnalysisContext, voltage_dividers: list[dict] | None =
             # A pin wired to its own part's power output is tied to that rail, not pulled.
             if any(q['component'] == ref and str(q.get('pin_type') or '').split('+')[0] == 'power_out'
                    for q in _net_info.get('pins', [])):
+                continue
+
+            if needs_pulldown and _on_supply_pin(ctx, line, supply_nets):
+                continue
+            selector = _selector(ctx, line, supply_nets)
+            if selector and selector[1]:
                 continue
 
             checked_nets.update(line)
@@ -494,6 +580,8 @@ def validate_pullups(ctx: AnalysisContext, voltage_dividers: list[dict] | None =
                     plain = _plain_pin(pin_name)
                     pulls_down_only = always_low or plain in _OPEN_DRAIN_OUTPUTS or pin_kind in ('open_collector', 'open_emitter')
                     others = _who_else(ctx, line, ref)
+                    if not pulls_down_only:     # a data line that another chip holds or drives through a resistor
+                        others = {**_who_else(ctx, _driven(ctx, _through_resistors(ctx, net), ref), ref), **others}
                     if 'load' in others or 'array' in others or (
                             _on_line(ctx, line, _PULLED_UP_INSIDE)):
                         continue
@@ -606,17 +694,22 @@ def validate_pullups(ctx: AnalysisContext, voltage_dividers: list[dict] | None =
                                     source=ctx.source,))
 
             if needs_pulldown:
-                pulldowns = _find_pulldowns_on_net(ctx, net, resistor_nets, net_to_resistors)
+                pulldowns = [p for n in line for p in _find_pulldowns_on_net(ctx, n, resistor_nets, net_to_resistors)]
+                if not pulldowns and pin_upper != 'BOOT0':      # a mode pin may be set high as well
+                    pulldowns = _find_pullups_on_net(ctx, net, resistor_nets, net_to_resistors) or _driven(ctx, line, ref)
                 if not pulldowns:
                     findings.append(make_finding(
                         detector='validate_pullups',
                         rule_id='PU-001',
                         category='signal_integrity',
-                        summary=f'{ref} pin {pin_name} ({net}) missing pull-down resistor',
+                        summary=(f'Possible: {ref} pin {pin_name} ({net}) floats in one position of {selector[0]}' if selector
+                                 else f'{ref} pin {pin_name} ({net}) missing pull-down resistor'),
                         description=(
                             f'Pin {pin_name} on {ref} ({part_label(ic)}) is '
                             f'connected to net {net} but has no pull-down resistor. '
                             f'This pin requires a defined logic level at startup.'
+                            + (f' {selector[0]} gives it one in only one of its positions: check in its datasheet which '
+                               f'contact is the common one.' if selector else '')
                         ),
                         severity='warning',
                         confidence='heuristic',
