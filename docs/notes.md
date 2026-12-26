@@ -31,7 +31,7 @@ Better than kicad-happy means: at least as many real problems found, clearly few
 1. Study kicad-happy and list its gaps (done 2026-12-25: `gaps.md`, `judged.md`).
 2. Owner picked gaps 1 to 11; all fixed (done 2026-12-25: `fixes.md`).
 3. Owner picked gaps 18 to 20; all fixed (done 2026-12-25: `fixes.md`).
-4. Fair test done 2026-12-26: 12 of 45 maker-found faults caught (`real-faults.md`). **Regular boards are not ready yet.** Gaps 34 to 45 are fixed since (`fixes.md`), which makes 28 of the 45. The third test, also fair, gave 28 of 142 (20 %), so the score on unseen faults has not risen. Next: gaps 46 to 58 (`gaps.md`), then another fair test with new boards. After that the board-purpose questions.
+4. Fair test done 2026-12-26: 12 of 45 maker-found faults caught (`real-faults.md`). **Regular boards are not ready yet.** Gaps 34 to 45 are fixed since (`fixes.md`), which makes 28 of the 45. The third test, also fair, gave 28 of 142 (20 %), so the score on unseen faults has not risen. The written review (scripts plus Claude) was measured for the first time on ten of those boards: 11 of 18 (`study/review_test.md`). Next: gaps 46 to 65 (`gaps.md`), then another fair test of both with new boards. After that the board-purpose questions.
 5. High speed, then RF.
 
 ## "Before" results (kicad-happy 84dd153, v3.0.3)

@@ -55,3 +55,50 @@ Do not give a pass or fail for the board.
 
 Your last message: the complete section 1, then one line with the number of datasheets you opened.
 ```
+
+## Result (2026-12-26)
+
+**11 of 18 known faults caught (61 %). The scripts alone caught 4 of the same 18 (22 %).** No reviewer saw the fault list, a fixed version or the maker's repository.
+
+| Board | Caught | Missed | Tokens | Minutes |
+|---|---|---|---|---|
+| b01 shield | I2C buses without pull-ups | | 241,000 | 8 |
+| b02 pcbeu | | pull-down R702 too weak against the pull-up inside the ESP32 | 239,000 | 7 |
+| b03 kvm | signals between sheets; 1.5 V regulator for a 1.2 V rail | no large capacitor on the 5 V input | 194,000 | 5 |
+| b04 bread | C41 not connected | | 196,000 | 5 |
+| b05 poefan | pin names against pads; RBIAS of the LAN8720A; half of the USB-C contacts | | 238,000 | 7 |
+| b06 calclock | | panel enable on GPIO39; 5 V feed 0.2 mm wide | 231,000 | 8 |
+| b07 nrfkey | | capacitors of two supply pins exchanged; unused load switch pins | 173,000 | 7 |
+| b08 bfdac | USB data line on a select line; cathode of the detector on its ground | | 320,000 | 20 |
+| b09 einkbox | timer input above its limit | reverse protection that the charger defeats: described correctly, but under small points | 214,000 | 6 |
+| b10 cupwarm | surge diodes backwards | | 207,000 | 6 |
+
+On average 225,000 tokens and 8 minutes for a board.
+
+**Every entry under "Faults and possible faults", judged by hand:** 118 entries.
+
+| Board | Entries | Real | True, but depends on use or on an unfinished design | Not settled | False |
+|---|---|---|---|---|---|
+| shield | 10 | 3 | 5 | 2 | 0 |
+| pcbeu | 7 | 0 | 7 | 0 | 0 |
+| kvm | 25 | 16 | 4 | 5 | 0 |
+| bread | 6 | 3 | 3 | 0 | 0 |
+| poefan | 25 | 16 | 7 | 2 | 0 |
+| calclock | 4 | 0 | 4 | 0 | 0 |
+| nrfkey | 8 | 1 | 7 | 0 | 0 |
+| bfdac | 21 | 13 | 4 | 4 | 0 |
+| einkbox | 2 | 1 | 1 | 0 | 0 |
+| cupwarm | 10 | 6 | 3 | 1 | 0 |
+| **All** | **118** | **59** | **45** | **14** | **0** |
+
+Twelve of the 59 are the known faults, some told in two entries. The other 47 no maker listed. Examples:
+
+- shield: all three Qwiic connectors have their pins in reverse order (1 = SCL instead of ground). Two other boards here use the right order. The maker also raised the 0.4 A limit (R3) that the review called too low.
+- bfdac: transistor symbols with pins called D, G and S on footprints with pads 1, 2 and 3; BAT54 diodes under a two-pin symbol; resistors of size 0603 on rectified mains.
+- kvm: 3.3 V on the 2.5 V supply of the HDMI chip, no clock, no reference resistor.
+- poefan: the pinout of the PoE module, the 5 V version where 12 V is needed, the programming pins of the ESP32-P4.
+- nrfkey: motor drivers on the battery pin, which Nordic's specification forbids.
+
+**How far to trust this.** 18 faults on ten boards is a small number, so 61 % can easily be 40 or 80. Kvm, poefan, nrfkey and pcbeu are unfinished designs, which makes long lists easy. The judging was done by the one who builds the skill, against the wiring and, for a part of the entries, the datasheet. What could not be confirmed counts as not settled, for example the output pins of the VOM1271 on bfdac.
+
+**What the misses have in common.** The reviewers compared pins and supplies with the datasheet, and hardly looked at: what a pin does in download mode, a pull resistor against the one inside the chip, the width of the tracks that feed a regulator, the maker's circuit part by part, and the advice for pins that are not used. One put a real danger under small points. Gaps 59 to 65 in `gaps.md` follow from this.

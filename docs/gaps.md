@@ -93,6 +93,18 @@ Not possible from the files alone: connector order against another board (bmu, i
 
 Not possible from the files alone, or only with the documents of a module: connector order (alia, tarsus, bothat, riser, badj, lepd 3), module pinouts (hockey, rheostat, allstar, supercart, max3237), values that depend on use (batbank 2, bldc, burnwing). The skill's written review reads datasheets and may find some of these. That was not tested.
 
+## New gaps from the test of the written review (`study/review_test.md`)
+
+| # | Gap | Type | Proof | Size |
+|---|---|---|---|---|
+| 59 | Symbol pins with letters (D, G, S or TXP) and a footprint with numbered pads: nothing is connected. Only noticed when there is a board | missed | bfdac Q920 to Q957, 13 transistors, schematic only | Small |
+| 60 | A diode symbol with two pins on a footprint with three (BAT54 in SOT-23) | missed | bfdac D516 and seven more | Small |
+| 61 | Pin order of a Qwiic or STEMMA QT connector: 1 ground, 2 supply, 3 SDA, 4 SCL | missed | shield U1, U14, U17 | Small |
+| 62 | Pull-down resistor too weak against the pull-up inside the processor | missed, also by the review | pcbeu R702 | Small |
+| 63 | Thin track in the feed of a regulator | missed, also by the review | calclock (0.2 mm), dosing 3, cluster 3 | Medium |
+| 64 | No large capacitor where the supply enters the board | missed, also by the review | kvm 3 | Small |
+| 65 | The review's instructions: compare with the maker's circuit part by part, look up what unused pins need, what each pin does in download mode, and put a danger under faults even when it needs a condition | missed | nrfkey 1 and 2, calclock 1, einkbox 1 | Small |
+
 ## Recommended first five
 
 1. **Backwards parts (1)**, starting with polarity. Chip pin swaps come later, because they need datasheet data.

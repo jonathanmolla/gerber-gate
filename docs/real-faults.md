@@ -100,3 +100,7 @@ vuul's crossing tracks are reported in normal use, because KiCad's own check fin
 **False alarms.** The 87 boards give 5,078 errors and warnings, 31 for the median board. 1,276 of them are nets not yet routed on 19 unfinished boards, 1,054 are holes in solder pads. Of the 120 lines that claim a wiring fault, all were checked by hand: 24 are false (20 %), 2 are not settled (servo: the sensors may be modules with their own pull-ups) and 4 follow from trackball's empty schematic. The false ones are gap 57.
 
 **The wiring itself is read correctly.** On 85 of the 87 boards no pin is connected differently than in KiCad's own netlist (`study/netlist_check.py`; badj lacks two pins). On trackball KiCad finds no connections either, and giris is a file KiCad does not open. So the misses are missing checks, not wrong reading.
+
+## The written review, tested on ten of these boards (2026-12-26)
+
+Ten boards of the third test drawn at random, one new agent each, nothing said about known faults: **11 of 18 faults caught, against 4 of 18 for the scripts alone**, and none of its 118 entries turned out false. Details and limits: `study/review_test.md`. This is the first measurement of what someone who uses the skill really gets.
