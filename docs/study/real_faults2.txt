@@ -1,0 +1,31 @@
+# Second set of faults that makers found and fixed in their own boards, for the fair test of 2026-12-26.
+# Chosen from the makers' words alone, before any check ran on them: every commit from the searches that names a concrete electrical fault.
+# Skill frozen at 00b517d. A fault counts as caught only when an error or warning in the "before" version names the right part or net for the right reason.
+# Boards without a licence are for private testing only: never copy their files into this repository.
+# name | repository | commit of the fix | project folder/* (/** with its subfolders) | the faults, numbered
+stripctl | eelstretching/universal-strip-controller | 7bbc282e81 | * | 1 SDA and SCL swapped at RP2350B GPIO38/39; 2 DS3231 SDA and SCL unconnected; 3 SCL pins of four INA226 unconnected
+snips | PunderWorks/SnipsControllers | 9a6cbe918d | PCB/* | 1 buck enable has no pull resistor (floats); 2 pull-down R_LATCH_G1 leaves only 0.3 V at the gate of Q_LATCH1
+teacup | thingino/teacup-neo | 53d690dbb8 | hw/** | 1 U7 enable pulled up from its own output; 2 U12 (TPS2053B) inputs unconnected; 3 both I2C buses without pull-ups; 4 no supply capacitors at U3, U11, U13, U15
+condor | carnegie-mellon-rocket-command/avionics-condor-hw | 4343dd94ca | ** | 1 crystal capacitors C401, C402 10 uF instead of 12 pF; 2 SPI MOSI/MISO and I2C SCL/SDA swapped at the STM32
+bmu | electron-rare/Batterie_parallelator-power6tm | 725672f7d7 | hardware/BMU-v2-48v/* | 1 SDA and SCL on J1 in another order than on J2
+j48 | Monotoba/j48-gal-programmer | aaa7cc7362 | hardware/kicad/* | 1 U1 symbol has the pin numbers of another package (schematic only)
+disco | LastZactionHero/defcon-silent-disco | 49a05f8079 | defcon_badge/* | 1 TM8211 pinout wrong; 2 SK9822 pinout wrong, 4-pad footprint on a 6-pin part
+c3dev | tmilkovic51/esp32c3_devboard | aa4a07c7a3 | * | 1 transistor symbol pinout does not match its footprint
+drone | neilpate/Drone | b611c3e721 | hardware/electrical/v2/* | 1 ICM-42688-P pin numbers wrong, real VDD pin unconnected
+pami | juguti/PAMI-Perceval | a16b1a6e50 | PCB/* | 1 BOOT0 trace missing on the board; 2 no capacitor on the +5 V output
+load | feastorg/Slice_LOAD | ddd20e47d2 | hardware/* | 1 TPS7A4901 enable floating; 2 R10 sets 5.59 V instead of 5 V; 3 R10 and C5 missing on the board
+step | feastorg/Slice_STEP | c1bad837ee | hardware/* | 1 25 V tantalum C3 on a supply of up to 35 V; 2 no bulk capacitor on the motor supply; 3 J5 cannot select the custom supply; 4 MS1 and MS2 on A6 and A7, which cannot drive
+gdhb | feastorg/Slice_GDHB | 68580c28f4 | hardware/* | 1 bootstrap capacitors C7, C8 1 nF, far too small; 2 1 k gate resistors, the bridge cannot switch
+buchla | waynechen16/buchla-historic | e5a72d33b0 | 258/kicad/* | 1 C101 and C201 backwards; 2 -10 V reference gets too little current through R175, R275
+swarm | Astrelis-Nav/SWARM_COMMs | c3c97b90f9 | SWARM_PCB_Rev_2/* | 1 gate drivers dU1, dU2 supplied backwards
+picofusion | coderkalyan/picofusion_h20 | b42ba5bba9 | * | 1 TX and RX to the GNSS receiver swapped
+cm5drone | Sargunjit5915/Drone-CM5-Carrier | ee75fbc144 | * | 1 GPIO_VREF (CM5 pin 78) unconnected; 2 USB3 connector data pair on the wrong CM5 port; 3 surge part U8 on nets that reach nothing (misspelt labels)
+s3power | ErhannisAutomated/s3_power_module_v2alt | 441c38d7f8 | * | 1 two separate EN nets joined on the board
+irstrobe | bburan/ir-sensor-strobe | c88d48da83 | * | 1 J8 runs in the opposite order to J6
+devhub | mpolci/devhub | c649a955f6 | hardware/devhub/* | 1 surge diode D1 backwards
+solar | RomanGrekov/solar-home-assist | 1f5f4c69b9 | hardware/* | 1 ESP-12F symbol pin numbers wrong
+vco | Theodemo/analog_synth | 6518645721 | kicad/* | 1 AD633 pinout wrong; 2 HEF4066 control and signal pins swapped; 3 chips without supply capacitors
+forge | eshelton328/forge | b9bd503080 | boards/esp32s3-devkit/* | 1 fixed 5 V regulator TPS630701 used with a divider for 3.3 V
+rc6m | ne9n/RC_6m | b6a93cf8f0 | KiCad_Projects/RX_50MHz_SDR/* | 1 I2C without pull-ups; 2 shield of the antenna connector floating
+tmcgw | tridentsx/tmc-gateway | 813ab2e399 | hardware/* | 1 LED1 backwards
+fuel | linuxianer99/ga_fuelstation_terminal_hw | 326756e846 | * | 1 USB-C CC pins without pull-downs; 2 CP2102N without supply; 3 MOSFETs Q1 to Q3 without gate pull-downs
