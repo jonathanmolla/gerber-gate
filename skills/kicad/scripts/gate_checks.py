@@ -4,7 +4,13 @@ PO-001  polarised capacitor backwards          PO-004  transistor drain/source o
 PO-002  diode, zener or TVS backwards          PO-005  symbol and footprint disagree about pin 1
 PO-003  LED backwards                          XP-001  two signals swapped at a chip
 PO-006  chip supplied backwards                XP-002  USB-C contacts on the wrong nets
-RV-001  a regulator set to another voltage than its output net is named after
+XP-005  surge part that protects nothing
+XP-003  antenna connector without a ground     XP-004  data and clock swapped at a processor's pins
+PW-001  enable fed by the output it switches   PW-002  chip whose supply inputs reach nothing
+HP-004  bootstrap capacitor far too small      HP-005  gate resistor far too large
+PN-001  pin numbers differ from KiCad's symbol
+HP-007  gate that a divider keeps too low
+HP-006  transistor gate nothing holds off      RV-001  a regulator set to another voltage than its output net is named after
 
 Each check needs evidence on both sides of the part. Where the schematic does not show which way current
 flows, nothing is reported. A finding says "possible" when a correct design could look the same.
@@ -14,7 +20,8 @@ from __future__ import annotations
 
 import re
 
-from detector_helpers import is_fitted, is_tvs_diode, symbol_name
+import kicad_symbols
+from detector_helpers import is_esd_array_ic, is_fitted, is_tvs_diode, symbol_name
 from finding_schema import make_finding, make_provenance
 from kicad_core.netnames import net_leaf, negative_split_rails, parse_voltage_from_net_name
 from kicad_core.passives import crystal_load_legs
@@ -27,13 +34,43 @@ _RETURN_NET = re.compile(r"(?:\+?\d+V\d*|V[A-Z]+|PWR|POWER|SUPPLY)[_-]?(?:RTN|RE
 _THROUGH = ("fuse", "ferrite_bead", "switch", "inductor", "jumper", "net_tie")
 
 
+# PWR_BTN_TRIGGER, PWR_LATCH_G: signals of a power button circuit, though their names start like a supply's
+_POWER_BUTTON_NET = re.compile(r"(?:\w+_)?(?:PWR|POWER)_?(?:BTN|BUTTON|KEY|LATCH|GATE|HOLD|TRIG|TRIGGER|KILL|WAKE|REQ)(?:_\w+)?")
+
+
 class _Wiring:
     """What sits on each net, and whether the net is ground or a supply."""
 
     def __init__(self, ctx: AnalysisContext):
         self.ctx = ctx
+        self._library = self._other_package = None
         self.negative = negative_split_rails(ctx.nets)
+        leaves = {net_leaf(n).upper() for n in ctx.nets}
+        self.vn = {n for n in leaves if re.fullmatch(r"(?:.*_)?A?VN(?:_\w+|\d*)", n) and n.replace("VN", "VP") in leaves}      # VN_L beside VP_L
         self.has_negative = any(self.level(n) == NEG for n in ctx.nets)
+
+    def reference(self, comp):
+        """KiCad's own symbol for this part in this package, or None."""
+        self._look_up()
+        return self._library.get(comp["reference"])
+
+    def any_package(self, comp):
+        """KiCad's own symbol for this part in any package: good for what a pin of this name can do, not for its number."""
+        self._look_up()
+        return self._library.get(comp["reference"]) or self._other_package.get(comp["reference"])
+
+    def _look_up(self):
+        if self._library is None:
+            names = {c["reference"]: self._part_names(c) for c in self.ctx.components if c["type"] in ("ic", "transistor", "led") and is_fitted(c) and len(self.pins(c["reference"])) > 2}
+            found = kicad_symbols.find({n for ns in names.values() for n in ns})
+            self._library = {ref: next((s for n in ns if (s := kicad_symbols.for_footprint(found.get(n, []), self.ctx.comp_lookup[ref].get("footprint") or ""))), None)
+                             for ref, ns in names.items()}
+            self._other_package = {ref: next((found[n][0] for n in ns if found.get(n)), None) for ref, ns in names.items()}
+
+    @staticmethod
+    def _part_names(comp):
+        value = str(comp.get("value") or "").split()
+        return list(dict.fromkeys(n.upper() for n in (str(comp.get("mpn") or ""), value[0] if value else "", symbol_name(comp.get("lib_id") or "")) if n))
 
     def level(self, net):
         """GND, POS, NEG, or None for a signal."""
@@ -44,8 +81,10 @@ class _Wiring:
         if not self.ctx.is_power_net(net):
             return None
         leaf = net_leaf(net).upper()
+        if _POWER_BUTTON_NET.fullmatch(leaf):
+            return None
         v = self.volts(net)
-        if (v is not None and v < 0 or net in self.negative or leaf.startswith(("-", "VEE", "VNEG", "NEG"))
+        if (v is not None and v < 0 or net in self.negative or leaf in self.vn or leaf.startswith(("-", "VEE", "VNEG", "NEG"))
                 or leaf.endswith(("-", "NEG")) or leaf in ("V-", "VN", "VSS", "VSSA")):
             return NEG
         return POS
@@ -120,11 +159,11 @@ def _name(net):
 
 def _finding(ctx, rule, comp, what, why, fix, nets, sure, impact, others=(), severity=None):
     return make_finding(
-        detector="gate_checks", rule_id=rule, category={"PO": "polarity", "RV": "power", "HP": "missing_part"}.get(rule[:2], "wiring"),
+        detector="gate_checks", rule_id=rule, category={"PO": "polarity", "RV": "power", "PW": "power", "HP": "missing_part"}.get(rule[:2], "wiring"),
         summary=("" if sure else "Possible: ") + what, description=why, severity=severity or ("error" if sure else "warning"),
         confidence="deterministic" if sure else "heuristic", evidence_source="topology",
         components=[comp["reference"], *others], nets=[n for n in nets if n], recommendation=fix,
-        report_section={"PO": "Parts fitted the wrong way round", "RV": "Supply voltages", "HP": "Missing helper parts"}.get(rule[:2], "Swapped signals"), impact=impact,
+        report_section={"PO": "Parts fitted the wrong way round", "PN": "Pin numbers", "RV": "Supply voltages", "PW": "Supply connections", "HP": "Missing helper parts"}.get(rule[:2], "Swapped signals"), impact=impact,
         provenance=make_provenance("gate_" + rule.lower().replace("-", "_"), "deterministic" if sure else "heuristic", [comp["reference"]]),
         schema_era="v1.4", source=ctx.source)
 
@@ -181,6 +220,7 @@ _SWITCH_PIN = re.compile(r"^(?:SW|LX|PH|VSW|VLX|SWE|SWC|SWITCH|OUT|VOUT|OUTPUT)(
 _ONE_WAY = re.compile(r"SCHOTTKY|RECTIF|ZENER|FLYBACK|(?:^|[\s:_])(?:1N\d{3,4}|S[SKRB]\d{2,3}|S?M[14]00\d|[SMU]F?4007|UF400\d|M7(?![A-Z0-9])|(?:FR|MUR|CDBA|DSK|SL)\d\d|1SS\d{3}|RB\d{3}|B[1-5]\d\d[AB]?(?![A-Z0-9])|"
                       r"(?:SM[ABC]J|SMF|P[46]KE|P[46]SM[AB]|1\.5KE)\d+(?:\.\d+)?A(?![A-Z0-9])|SS1[0-9]|B5[128]\d|MBR|PMEG|STPS|"
                       r"BAT[45]\d|BAS[13]\d|LL4148|[UER]S[123][A-M]|S[123][A-M](?![A-Z0-9])|BZ[XTV]|MM[1-5]Z|MMSZ)", re.I)
+_ONE_WAY_SURGE = re.compile(r"(?:SM[ABC]J|SMF|P[46]KE|P[46]SM[AB]|1\.5KE)\d+(?:\.\d+)?A(?![A-Z0-9])|SM6T\d+(?:V\d+)?A(?![A-Z0-9])|unidirectional", re.I)
 _PAD_1_CATHODE = ("Diode_SMD", "Diode_THT", "LED_SMD", "LED_THT")        # KiCad's own footprints
 
 
@@ -189,7 +229,10 @@ def _anode_cathode(w, comp):
     pins = w.pins(comp["reference"])
     if len(pins) != 2:
         return None
-    if (set(pins) == {"1", "2"} and (comp["type"] == "led" or _ONE_WAY.search(_text(comp))) and all(name.strip() in ("", "~", num) for num, (name, _) in pins.items())
+    plain = all(name.strip() in ("", "~", num) for num, (name, _) in pins.items())
+    # KiCad's symbols for one-way surge diodes (Diode:SMAJ20A) name their pins A1 and A2, as if they worked both ways
+    two_a = {name.strip().upper() for name, _ in pins.values()} == {"A1", "A2"} and _ONE_WAY_SURGE.search(_text(comp)) and not _TWO_WAY.search(_text(comp))
+    if (set(pins) == {"1", "2"} and (two_a or plain and (comp["type"] == "led" or _ONE_WAY.search(_text(comp))))
             and (comp.get("footprint") or "").partition(":")[0] in _PAD_1_CATHODE and pins["1"][1] != pins["2"][1]):
         return pins["2"][1], pins["1"][1]
     a = [n for name, n in pins.values() if name.strip().upper() in _ANODE]
@@ -686,8 +729,16 @@ _CODED_VOLTS = re.compile(r"(?:MCP1[78]\d\d[A-Z]?-|XC62\d\d[PA]|ME62\d\d[AC]|HT7
 _SPACED_VOLTS = re.compile(r"1117\w*\s+(\d\.\d)V?\b", re.I)
 
 
+# Fixed versions of parts that also come adjustable. TI: TPS630701 SLVSC58B, device comparison table; TPS63021 SLVS916I;
+# TPS63061 SLVSA92C; TPS63001 product page
+_FIXED_VERSION = {"TPS630701": 5.0, "TPS63021": 3.3, "TPS63061": 5.0, "TPS63001": 3.3}
+_FIXED_NAME = re.compile(r"(?<![A-Z0-9])(" + "|".join(_FIXED_VERSION) + r")(?!\d)", re.I)
+
+
 def _coded_volts(comp):
     text = f"{comp.get('value') or ''} {comp.get('mpn') or ''}"
+    if m := _FIXED_NAME.search(text):
+        return _FIXED_VERSION[m[1].upper()]
     if m := _CODED_VOLTS.search(text):
         return int(m[1]) / 10
     return float(m[1]) if (m := _SPACED_VOLTS.search(text)) else None
@@ -727,8 +778,9 @@ def check_output_voltage(ctx, w, regulators):
     out = []
     for reg in regulators:
         comp, vout = ctx.comp_lookup.get(reg.get("ref")), reg.get("estimated_vout")
-        coded = _coded_volts(comp) if comp and not vout else None
-        vout = vout or coded
+        fixed = bool(comp) and bool(_FIXED_NAME.search(f"{comp.get('value') or ''} {comp.get('mpn') or ''}"))
+        coded = _coded_volts(comp) if comp and (fixed or not vout) else None
+        vout = coded if fixed else vout or coded
         if not comp or not vout or not is_fitted(comp):
             continue
         rail = reg.get("output_rail")
@@ -739,13 +791,14 @@ def check_output_voltage(ctx, w, regulators):
         if not named or abs(abs(vout) - named[1]) <= 0.1 * named[1]:
             continue
         net, volts = named
-        reach = _pot_range(w, reg, vout)
+        reach = None if fixed else _pot_range(w, reg, vout)
         if reach and reach[0] <= volts <= reach[1] * 1.1:
             continue
         ref, div, vref = comp["reference"], reg.get("feedback_divider"), reg.get("assumed_vref")
         if coded or reg.get("vref_source") == "fixed_suffix" or not div:
             out.append(_finding(ctx, "RV-001", comp, f"{_name(net)} is made by {_label(comp)}, which is a {abs(vout):g} V part",
-                                f"The part number of {ref} names a fixed {abs(vout):g} V output, but its output net is called {_name(net)}.",
+                                f"The part number of {ref} names a fixed {abs(vout):g} V output, but its output net is called {_name(net)}."
+                                + (f" It does not use the divider {div['r_top']['ref']} and {div['r_bottom']['ref']}: that needs the adjustable version." if fixed and div and div.get("r_top") and div.get("r_bottom") else ""),
                                 f"Fit the {volts:g} V version of {ref}, or rename the net.", [reg.get("output_rail"), net], True,
                                 f"Everything on {_name(net)} gets {abs(vout):g} V"))
             continue
@@ -780,6 +833,27 @@ _OTHER_BOOT_NAMES = re.compile(r"(?:BS|CB|BOOST|HB|VB)_?[A-D1-4]?", re.I)   # MP
 _NO_MODE_PINS = re.compile(r"STM32|GD32|AT32|CH32|ESP|MCU|IMX|RT10|LPC|KINETIS|MK\d", re.I)       # their BOOT pin selects the start-up mode
 
 
+# A bootstrap capacitor hands its charge to the gate of the upper transistor each cycle. A separate power transistor takes
+# at least about 5 nC, which already pulls 1 nF down by 5 V. A chip with its own small transistors can need much less:
+# TI's LM5164 asks for 1.5 to 2.5 nF, and a larger one damages it (SNVSAU4C and SNVSB51C, recommended operating conditions)
+_LEAST_BOOTSTRAP, _LEAST_BOOTSTRAP_INSIDE = 4.7e-9, 1.5e-9
+
+
+def _small_bootstrap(ctx, w, comp, pin, net):
+    ref, own = comp["reference"], {n for _, n in w.pins(comp["reference"]).values()}
+    caps = [(c, ctx.parsed_values.get(c["reference"])) for c, _, _ in w.on(net, ref) if c["type"] == "capacitor" and (f := w.far(c["reference"], net)) in own and w.level(f) != GND]
+    # "104" is a marking code (100 nF) and "0402" a package, not picofarads
+    total = 0 if not caps or any(not v or v <= 0 or re.fullmatch(r"\d+(?:[\s/,_-]+\d+(?:\.\d+)?\s?V\w*)?", str(c.get("value") or "").strip(), re.I) for c, v in caps) else sum(v for _, v in caps)
+    outside = any(_GATE_DRIVE_PIN.fullmatch(re.sub(r"[{}~]", "", name).upper()) for name, _ in w.pins(ref).values())
+    if not 0 < total < (_LEAST_BOOTSTRAP if outside else _LEAST_BOOTSTRAP_INSIDE):
+        return []
+    c = caps[0][0]
+    return [_finding(ctx, "HP-004", c, f"{_label(c)} is far too small for the bootstrap pin {pin} of {_label(comp)}",
+                     f"This capacitor turns on the upper transistor. Every gate takes some nanocoulombs, and {_farads(total)} cannot give them without losing volts, "
+                     "so the transistor turns on badly or not at all.", f"Fit the value that the datasheet of {ref} asks for, not simply a large one: some chips have an upper limit too.", [net], False,
+                     "The supply or driver does not work", [ref])]
+
+
 def check_bootstrap(ctx, w, _regulators, _crystals):
     """HP-001: a switching regulator's bootstrap pin without its capacitor to the switch pin."""
     out = []
@@ -790,7 +864,8 @@ def check_bootstrap(ctx, w, _regulators, _crystals):
         pins = w.pins(ref)
         switches = [(m[1].upper(), net) for name, net in pins.values() if net and (m := _NODE_PIN.fullmatch(re.sub(r"[~{}]", "", name)))]
         for name, net in pins.values():
-            if not net or w.level(net) or not (_is_bootstrap_pin_name(name) or _OTHER_BOOT_NAMES.fullmatch(name)):
+            allegro = re.fullmatch(r"C[ABC]", name.upper()) and any(nm.upper() == "GH" + name[-1].upper() for nm, _ in pins.values())        # A4957: CA, SA, GHA
+            if not net or w.level(net) or not (_is_bootstrap_pin_name(name) or _OTHER_BOOT_NAMES.fullmatch(name) or allegro):
                 continue
             channel = m[1] if (m := re.search(r"_?([A-D1-4])$", name.upper())) else ""
             mine = [n for c, n in switches if not channel or not c or c == channel]
@@ -799,7 +874,12 @@ def check_bootstrap(ctx, w, _regulators, _crystals):
             if not mine:
                 mine = [n for nm, n in pins.values() if n and (m := _BRIDGE_PIN.fullmatch(nm)) and (not channel or not m[1] or m[1].upper() == channel)
                         and not w.level(n) and any(c["type"] == "transistor" for c, _, _ in w.on(n, ref))]
-            if not mine or _bootstrap_capacitor(ctx, ref, net):
+            if not mine and allegro:
+                mine = [n for nm, n in pins.values() if n and nm.upper() == "S" + name[-1].upper() and not w.level(n)]
+            if not mine:
+                continue
+            if _bootstrap_capacitor(ctx, ref, net):
+                out += _small_bootstrap(ctx, w, comp, name, net)
                 continue
             rest = [c for c, _, _ in w.on(net, ref) if c["type"] != "test_point"]
             to_ground = [c for c in rest if c["type"] == "capacitor" and w.level(w.far(c["reference"], net)) == GND]
@@ -880,9 +960,306 @@ def check_charge_pump(ctx, w, _regulators, _crystals):
     return out
 
 
+# --- PW-001 and PW-002: enables and supply inputs ------------------------------------------------------------
+
+_ENABLE_PIN = re.compile(r"(?:EN|ENABLE|RUN|CE|SHDN|ON|ON/OFF|EN/UVLO)\d?")
+
+
+def check_enable_source(ctx, w, regulators, _crystals):
+    """PW-001: an enable held high only by the output it switches on. The regulator never starts."""
+    out = []
+    makers = [reg.get("output_rail") for reg in regulators]
+    for reg in regulators:
+        comp, rail = ctx.comp_lookup.get(reg.get("ref")), reg.get("output_rail")
+        if not comp or not rail or not is_fitted(comp) or makers.count(rail) != 1 or rail == reg.get("input_rail"):
+            continue
+        ref = comp["reference"]
+        if sum(bool(_ENABLE_PIN.fullmatch(re.sub(r"[{}~/]", "", name or "").strip().upper())) for name, _ in w.pins(ref).values()) > 1:
+            continue                                            # EN1 and EN2 of a charger choose a current limit (TI BQ24074)
+        for name, net in w.pins(ref).values():
+            pin = re.sub(r"[{}]", "", name or "").strip().upper()
+            low = pin.startswith(("~", "/")) and "SHDN" not in pin
+            if not net or low or not _ENABLE_PIN.fullmatch(pin.strip("~/")):
+                continue
+            pulls = [c for c, _, _ in w.on(net, ref) if c["type"] not in ("capacitor", "test_point")] if net != rail else []
+            if net != rail and (not pulls or any(c["type"] != "resistor" for c in pulls)):
+                continue
+            ends = {w.far(c["reference"], net) for c in pulls} or {rail}
+            if {n for n in ends if w.level(n) != GND} != {rail}:
+                continue
+            # another chip that makes this supply too, or a boost converter, whose coil and diode pass the input on to the output
+            if any(c["type"] == "ic" and kind == "power_out" for c, _, kind in w.on(rail, ref)) or str(reg.get("topology") or "").lower() == "boost" or any(
+                    c["type"] == "diode" and (ak := _anode_cathode(w, c)) and ak[1] == rail and any(x["type"] == "inductor" for x, _, _ in w.on(ak[0])) for c, _, _ in w.on(rail, ref)):
+                continue
+            # a switch or connector on the output can start it from elsewhere
+            other = [c for c, _, _ in w.on(rail, ref) if c["type"] in ("connector", "diode", "switch", "transistor", "battery")]
+            via = f" through {pulls[0]['reference']}" if pulls else ""
+            out.append(_finding(ctx, "PW-001", comp, f"{_label(comp)} cannot start: its enable pin {name} is fed{via} by {_name(rail)}, the output it makes itself",
+                                f"{ref} makes {_name(rail)} only once {name} is high, and {name} gets its voltage from {_name(rail)}.",
+                                f"Connect {name} to the input side of {ref} instead.", [net, rail], not other, f"{_name(rail)} never comes up", [c["reference"] for c in pulls]))
+    return out
+
+
+_OTHER_SUPPLY_PIN = re.compile(r"\+.*|\d+(?:V\d*|P\d)\w*|V?SYS|PWR|POWER|V(?!REF|OUT|FB|SENSE|SNS|O\d?$|MON)\w*")
+
+
+def check_unsupplied_chip(ctx, w, _regulators, _crystals):
+    """PW-002: all supply inputs of a chip are on nets that reach nothing else. Pins typed as supplies are reported by
+    NT-001 and PP-001; many home-made symbols leave the type open, and then nothing said so."""
+    out = []
+    for comp in ctx.components:
+        if comp["type"] != "ic" or not is_fitted(comp):
+            continue
+        ref, pins = comp["reference"], w.pins(comp["reference"])
+        names = {num: re.sub(r"[{}~\s]", "", n or "").upper() for num, (n, _) in pins.items()}
+        inputs = [num for num, n in names.items() if _SUPPLY_PIN.fullmatch(n)]
+        if not inputs and any(re.fullmatch(r"/?EN\w?\d?", n) for n in names.values()) and any(re.fullmatch(r"V?OUT\d?", n) for n in names.values()):
+            inputs = [num for num, n in names.items() if re.fullmatch(r"IN\d?", n)]                        # a power switch: IN1, EN1, OUT1
+        kinds = {kind for num in inputs for c, pin, kind in w.on(pins[num][1]) if c["reference"] == ref and pin == pins[num][0]}
+        if not inputs or len(pins) < 3 or "power_in" in kinds:
+            continue
+        # supplied through a pin with another name: 3V3, VSYS, 5V
+        if any(net and w.level(net) == POS and num not in inputs and _OTHER_SUPPLY_PIN.fullmatch(names[num]) for num, (_, net) in pins.items()):
+            continue
+        alone = [num for num in inputs if pins[num][1] and not w.level(pins[num][1]) and not (ctx.nets.get(pins[num][1]) or {}).get("no_connect")
+                 and not any(q["component"] != ref for q in ctx.nets[pins[num][1]]["pins"])]
+        if len(alone) == len(inputs):
+            listed = ", ".join(f"{num} ({pins[num][0]})" for num in alone[:4])
+            out.append(_finding(ctx, "PW-002", comp, f"{_label(comp)} has no supply: its input pin{'s' * (len(alone) > 1)} {listed} connect{'s' * (len(alone) == 1)} to nothing",
+                                f"No other part is on the net of {listed}, and {ref} has no other supply pin.", f"Connect the supply input of {ref}.",
+                                [pins[num][1] for num in alone], True, "The chip does not work"))
+    return out
+
+
+# --- HP-005 and HP-006: transistor gates ---------------------------------------------------------------------
+
+_GATE_DRIVE_PIN = re.compile(r"(?:G[HL]|[HL]G|HO|LO|GATE_?[HL]|DRV[HL]|[HL]DRV|UGATE|LGATE|HGATE|HSG|LSG)_?[A-D1-4U-W]?")
+_LARGEST_GATE_OHMS = 470
+
+
+def _has_gpio(w, comp):
+    """A processor: many of its pins are free inputs and outputs until the program sets them."""
+    return sum(any(re.match(r"(?:[PR][A-K]|GPIO|GP|IO|P|D|A)_?\d", part) for part in re.split(r"[/\s(]", (name or "").upper())) for name, _ in w.pins(comp["reference"]).values()) >= 4
+
+
+_LEAST_GATE_VOLTS = 0.8                 # below this no common small MOSFET turns on (2N7002: 1 to 2.5 V, onsemi 2N7002K datasheet, VGS(th))
+
+
+def _weak_gate(ctx, w, comp, t):
+    """HP-007: the pull-down of a gate and the resistor that should lift it form a divider that leaves too little."""
+    ref, gate, ohms = comp["reference"], t["G"], ctx.parsed_values.get
+    if w.level(t["S"]) != GND or _channel(comp) == "P":
+        return None
+    near = [c for c, _, _ in w.on(gate, ref)]
+    down = [r for r in near if r["type"] == "resistor" and w.level(w.far(r["reference"], gate)) == GND and ohms(r["reference"])]
+    if len(down) != 1:
+        return None
+    # each way that can lift the gate: a resistor straight from a supply, or a diode behind one
+    ways = []
+    for c in near:
+        far = w.far(c["reference"], gate)
+        if not far or w.level(far) == GND:
+            continue
+        if c["type"] == "resistor" and w.level(far) == POS:
+            ways.append((c, far, 0.0))
+        elif c["type"] == "diode" and (ak := _anode_cathode(w, c)) and ak == (far, gate) and not w.level(far):
+            ways += [(r, w.far(r["reference"], far), 0.5) for r, _, _ in w.on(far, c["reference"])
+                     if r["type"] == "resistor" and w.level(w.far(r["reference"], far)) == POS and not any(x["type"] in ("ic", "connector", "switch") for x, _, _ in w.on(far, c["reference"]))]
+    for r, rail, drop in ways:
+        up, down_ohms, volts = ohms(r["reference"]), ohms(down[0]["reference"]), w.volts(rail)
+        if volts is None and re.fullmatch(r"V?SYS|VCC|VDD|VUSB|VBUS|USB_?5V", rail.rpartition("/")[2].upper()):
+            volts = 5.0                                         # a supply without a figure in its name: such a one is rarely higher
+        if not up or not volts or volts <= 0:
+            continue
+        gets = max(0.0, volts - drop) * down_ohms / (up + down_ohms)
+        if gets < _LEAST_GATE_VOLTS:
+            return _finding(ctx, "HP-007", down[0], f"{_label(down[0])} keeps the gate of {ref} at about {gets:.1f} V, so {r['reference']} ({r.get('value')}) cannot turn it on",
+                            f"{r['reference']} from {_name(rail)} and {down[0]['reference']} to ground form a divider: {volts:g} V{' less 0.5 V in the diode' if drop else ''} x {down_ohms:g} / ({up:g} + {down_ohms:g}) = {gets:.2f} V. "
+                            f"A small MOSFET needs 1 to 2.5 V.", f"Make {down[0]['reference']} at least ten times {r['reference']}.", [gate, rail], False, f"{ref} never turns on this way", [ref, r["reference"]])
+    return None
+
+
+def check_gate_resistors(ctx, w, _regulators, _crystals):
+    """HP-005: a gate driver behind a large resistor. HP-006, one line for the board: gates that float while the processor starts."""
+    out, floating = [], []
+    for comp in ctx.components:
+        if comp["type"] != "transistor" or not is_fitted(comp) or "G" not in (t := _terminals(w, comp)):
+            continue
+        ref, gate = comp["reference"], t["G"]
+        if w.level(gate):
+            continue
+        near = w.on(gate, ref)
+        series = [c for c, _, _ in near if c["type"] == "resistor" and (f := w.far(c["reference"], gate)) and not w.level(f) and f != t["S"]]
+        for r in series:
+            ohms, far = ctx.parsed_values.get(r["reference"]), w.far(r["reference"], gate)
+            driver = next((c for c, pin, _ in w.on(far, r["reference"]) if c["type"] == "ic" and _GATE_DRIVE_PIN.fullmatch(re.sub(r"[{}~]", "", pin).upper())), None)
+            if driver and ohms is not None and ohms >= _LARGEST_GATE_OHMS and not any(c["type"] == "diode" for c, _, _ in near):
+                out.append(_finding(ctx, "HP-005", r, f"{_label(r)} looks far too large between {driver['reference']} and the gate of {ref}",
+                                    f"The gate of a power transistor holds a lot of charge. Through {r.get('value')} it fills slowly, so {ref} stays half on, gets hot, and in a bridge both transistors can conduct at once.",
+                                    "Gate resistors are usually 2 to 100 ohm. Check the datasheet of the driver.", [gate, far], False, "The transistor overheats or never switches fully", [ref, driver["reference"]]))
+        if low := _weak_gate(ctx, w, comp, t):
+            out.append(low)
+        # N-channel on ground, driven only by processor pins
+        if w.level(t["S"]) != GND or _channel(comp) == "P":
+            continue
+        serial = {r["reference"] for r in series}
+        parts = [(c, kind) for n in [gate] + [w.far(r, gate) for r in serial] for c, _, kind in w.on(n, ref) if c["reference"] not in serial]
+        chips = [(c, kind) for c, kind in parts if c["type"] == "ic"]
+        if not chips or any(c["type"] not in ("ic", "test_point") for c, _ in parts) or any(kind not in ("bidirectional", "tri_state") or not _has_gpio(w, c) for c, kind in chips):
+            continue
+        # a reset line or a level shifter does no harm: what matters is a load, or a second transistor that switches one
+        if any(c["type"] in ("connector", "inductor", "diode", "transistor", "relay", "motor", "buzzer", "speaker", "fuse") for c, _, _ in w.on(t["D"], ref)):
+            floating.append((comp, gate, chips[0][0]["reference"]))
+    if floating:
+        refs = [c["reference"] for c, _, _ in floating]
+        by = ", ".join(dict.fromkeys(chip for _, _, chip in floating))
+        few = ", ".join(refs[:8]) + (f" and {len(refs) - 8} more" if len(refs) > 8 else "")
+        out.append(_finding(ctx, "HP-006", floating[0][0], f"nothing holds the gate of {few} off while {by} starts",
+                            f"Until its program runs, the pins of {by} are inputs. The gate of {few} then floats, and what it switches can turn on by itself for a moment.",
+                            "Fit a resistor of 10k to 100k from each gate to ground, unless a short pulse at power-up does no harm.", [g for _, g, _ in floating], False,
+                            "A motor, relay or heater can switch on during start-up", refs[1:]))
+    return out
+
+
+# --- XP-003: antenna connectors ------------------------------------------------------------------------------
+
+_COAXIAL = re.compile(r"(?<![A-Z])U\.?FL(?![A-Z])|I-?PEX|MMCX|(?<![A-Z])MCX|(?<![A-Z])(?:RP-?)?SMA(?![A-Z]|_DO)|(?<![A-Z])BNC|Coaxial", re.I)
+
+
+def check_antenna_ground(ctx, w, _regulators, _crystals):
+    out = []
+    for comp in ctx.components:
+        if comp["type"] != "connector" or not is_fitted(comp) or not _COAXIAL.search(f"{comp.get('value') or ''} {symbol_name(comp.get('lib_id') or '')} {(comp.get('footprint') or '').split(':')[-1]}"):
+            continue
+        ref, pins = comp["reference"], w.pins(comp["reference"])
+        nets = {n for _, n in pins.values() if n}
+        if len(pins) < 2 or not nets or any(w.level(n) == GND or "GND" in n.upper() for n in nets):
+            continue
+        # a net with a part behind it may be the return of an isolated or balanced input
+        free = [num for num, (_, n) in pins.items() if not n or not any(q["component"] != ref for q in ctx.nets[n]["pins"])]
+        if not free or len(free) == len(pins):
+            continue
+        out.append(_finding(ctx, "XP-003", comp, f"the shield of antenna connector {_label(comp)} is not on ground: pin {', '.join(free[:4])} connects to nothing",
+                            f"The signal of a coaxial connector returns through its shield. No pin of {ref} is on ground.", f"Connect the shield pin of {ref} to ground.",
+                            [pins[num][1] for num in free], False, "The antenna or signal hardly works"))
+    return out
+
+
+# --- PN-001: pin numbers -------------------------------------------------------------------------------------
+
+def check_symbol_pins(ctx, w, _regulators, _crystals):
+    """PN-001 against KiCad's library; PN-002 lists the parts it cannot judge, for a comparison with their datasheets."""
+    out, seen, unknown = [], set(), {}
+    own_libraries = kicad_symbols.library_names()
+    for comp in ctx.components:
+        ref = comp["reference"]
+        if comp["type"] not in ("ic", "transistor", "led") or not is_fitted(comp) or ref in seen:
+            continue
+        seen.add(ref)
+        if not (lib := w.reference(comp)):
+            if len(w.pins(ref)) > 2 and own_libraries is not None and (nick := (comp.get("lib_id") or "").rpartition(":")[0]) and nick not in own_libraries:
+                name = _label(comp).partition(" ")[2].strip("()") or ref
+                unknown.setdefault((name, comp.get("lib_id"), tuple(sorted((num, n) for num, (n, _) in w.pins(ref).items()))), (comp, []))[1].append(ref)
+            continue
+        own = {num: name for num, (name, _) in w.pins(ref).items()}
+        if len(set(own) ^ set(lib["pins"])) > max(2, len(own) // 8):
+            continue                                            # another package, or another part
+        moved = kicad_symbols.moved_pins(own, lib["pins"])
+        if len(moved) < 2:
+            continue
+        listed = "; ".join(f"pin {num} is {mine} here and {theirs} in KiCad's symbol" for num, mine, theirs, _ in moved[:4]) + (f"; and {len(moved) - 4} more" if len(moved) > 4 else "")
+        pins = w.pins(ref)
+        out.append(_finding(ctx, "PN-001", comp, f"{_label(comp)} has other pin numbers than KiCad's own symbol for this part and package: {listed}",
+                            f"The symbol {comp.get('lib_id')} was compared with {lib['library']}:{lib['name']}, which is made for the footprint {(comp.get('footprint') or '').rpartition(':')[2]}. {listed[0].upper() + listed[1:]}.",
+                            f"Compare the pin table in the datasheet of {ref} with both symbols, for exactly this package.", [pins[num][1] for num, *_ in moved], False,
+                            "The part is wired to the wrong pins", severity="error"))
+    if unknown:
+        rows = [f"{', '.join(refs)} {name}: " + ", ".join(f"{num} {n or '?'}" for num, (n, _) in sorted(w.pins(c["reference"]).items(), key=lambda x: (len(x[0]), x[0]))[:64])
+                for (name, *_), (c, refs) in unknown.items()]
+        finding = _finding(ctx, "PN-002", next(iter(unknown.values()))[0], f"{len(unknown)} part{'s use' if len(unknown) > 1 else ' uses'} a symbol that KiCad's library cannot confirm: "
+                           + ", ".join([name for name, *_ in unknown][:12]) + (f" and {len(unknown) - 12} more" if len(unknown) > 12 else ""),
+                           "Pin numbers of a symbol as they are in the schematic. " + "; ".join(rows) + ".",
+                           "Compare each of these pin tables with the datasheet, for the package that is fitted. Wrong pin numbers are the most common fault that no other check can see.",
+                           [], True, "", [r for _, refs in list(unknown.values()) for r in refs][1:], severity="info")
+        out.append(finding)
+    return out
+
+
+# --- XP-005: surge parts on nets that reach nothing -----------------------------------------------------------
+
+def check_idle_protection(ctx, w, _regulators, _crystals):
+    out = []
+    for comp in ctx.components:
+        ref = comp["reference"]
+        if comp["type"] not in ("ic", "diode") or not is_fitted(comp) or not (is_esd_array_ic(comp) or is_tvs_diode(comp)):
+            continue
+        lines = {n for _, n in w.pins(ref).values() if n and w.level(n) != GND and not (ctx.nets.get(n) or {}).get("no_connect")}
+        # only nets that were given a name: somebody meant them to go somewhere
+        alone = sorted(n for n in lines if not n.startswith("__unnamed") and not any(q["component"] != ref for q in ctx.nets[n]["pins"]))
+        if len(alone) >= 2 and len(alone) * 2 >= len(lines):
+            out.append(_finding(ctx, "XP-005", comp, f"{_label(comp)} protects nothing: {', '.join(map(_name, alone[:6]))} connect{'s' * (len(alone) == 1)} to no other part",
+                                f"The nets of this surge part have names, but no other part is on them. A misspelt label does this.",
+                                f"Compare these net names with those of the connector that {ref} should protect.", alone, True, "The connector has no protection", severity="warning"))
+    return out
+
+
+# --- XP-004: data and clock swapped at a processor ------------------------------------------------------------
+
+_PARTNER = {("I2C", "SDA"): "SCL", ("I2C", "SCL"): "SDA", ("SPI", "MOSI"): "MISO", ("SPI", "MISO"): "MOSI"}
+
+
+def _bare(name):
+    return re.split(r"[-/ ]", re.sub(r"[~{}]", "", name or "").upper())[0]
+
+
+def _pin_functions(ctx, comp, num, name, reference=None):
+    """The I2C and SPI roles the hardware can give this pin, or None when that is not known. STM32 and similar symbols
+    list them. RP2040 and RP2350: I2C data on even and clock on odd GPIOs; SPI receives on 4n and sends on 4n + 3
+    (table "GPIO functions" in both datasheets)."""
+    if re.search(r"RP2040|RP2350", _text(comp), re.I) and (m := re.match(r"GP(?:IO)?_?(\d+)(?!\d)", (name or "").upper())):
+        n = int(m[1])
+        return {("I2C", "SCL" if n % 2 else "SDA")} | ({("SPI", "MISO")} if n % 4 == 0 else {("SPI", "MOSI")} if n % 4 == 3 else set())
+    alts = ((ctx.lib_symbols.get(comp.get("lib_name") or comp.get("lib_id")) or ctx.lib_symbols.get(comp.get("lib_id")) or {}).get("alternates") or {}).get(num)
+    if not alts and reference and name:                         # a symbol without them, but KiCad's has a pin of this name
+        alts = next((reference["alternates"].get(n) for n, own in reference["pins"].items() if _bare(own) == _bare(name)), None)
+    if not alts:
+        return None
+    names = [a["name"] if isinstance(a, dict) else str(a) for a in alts]
+    return {r for a in names if (r := _net_role(a)) and r[0] in ("I2C", "SPI")}
+
+
+def check_processor_pins(ctx, w, _regulators, _crystals):
+    out, seen = [], set()
+    for comp in ctx.components:
+        ref = comp["reference"]
+        if comp["type"] != "ic" or not is_fitted(comp) or ref in seen:
+            continue
+        seen.add(ref)
+        wrong = []
+        for num, (name, net) in w.pins(ref).items():
+            role = _net_role(net)
+            if role not in _PARTNER or w.level(net) or not (can := _pin_functions(ctx, comp, num, name, w.any_package(comp))):
+                continue
+            if role not in can and (role[0], _PARTNER[role]) in can:
+                # RP2040 pins send or receive, whichever side it is on: as the slave of another processor, or of
+                # whatever plugs into a plain header, they are the other way round
+                if role[0] == "SPI" and re.search(r"RP2040|RP2350|Pico", _text(comp), re.I) and not any(
+                        c["type"] == "ic" and not _has_gpio(w, c) or c["type"] == "connector" and not re.fullmatch(r"(?:PIN|P)?_?\w?\d*|~", pin.upper()) for c, pin, _ in w.on(net, ref)):
+                    continue
+                wrong.append((num, name, net, role))
+        if wrong:
+            listed = "; ".join(f"{_name(net)} is on pin {num} ({name}), which can only be {_PARTNER[role]}" for num, name, net, role in wrong)
+            out.append(_finding(ctx, "XP-004", comp, f"data and clock, or send and receive, look swapped at {_label(comp)}: {listed}",
+                                f"The hardware of {ref} gives each pin a fixed role on I2C and SPI: {listed}.",
+                                "Swap these two nets at the processor. Ignore this if the program drives the pins itself, or the chip can swap them.",
+                                [net for _, _, net, _ in wrong], False, "The bus does not work with the chip's own hardware"))
+    return out
+
+
 def run_gate_checks(ctx: AnalysisContext, regulators: list[dict] = (), crystals: list[dict] = ()) -> list[dict]:
     w = _Wiring(ctx)
-    helpers = [f for check in (check_bootstrap, check_crystal_capacitors, check_charge_pump) for f in check(ctx, w, regulators, crystals)]
+    helpers = [f for check in (check_bootstrap, check_crystal_capacitors, check_charge_pump, check_enable_source, check_unsupplied_chip,
+                                 check_gate_resistors, check_antenna_ground, check_symbol_pins, check_idle_protection, check_processor_pins) for f in check(ctx, w, regulators, crystals)]
     return check_output_voltage(ctx, w, regulators) + helpers + [f for check in (check_capacitor_polarity, check_diode_polarity, check_diode_footprints, check_transistor_polarity,
                                                                 check_chip_supply, check_usb_c_contacts, check_swapped_signals)
             for f in check(ctx, w)]

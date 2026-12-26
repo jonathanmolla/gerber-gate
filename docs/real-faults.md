@@ -38,6 +38,8 @@ Also found: airj4 is an earlier version of airq1's board, and the skill flags th
 
 **12 of 45 faults caught (27 %).** The first frozen test gave 4 of 17 (24 %). So on faults it was not written for, the skill finds about one in four, whatever the higher score on known faults says.
 
+After gaps 34 to 45 were fixed it finds 28 of these 45 (`fixes.md`). That is no fair score: the fixes were written for these faults.
+
 Four of the 49 do not count: two on stripctl and one on pami are not in the files (KiCad's own netlist and check agree with the skill), and c3dev's schematic is in an old format KiCad 5 used.
 
 | Kind of fault | Caught | Missed |
@@ -55,6 +57,8 @@ Four of the 49 do not count: two on stripctl and one on pami are not in the file
 - vco: the AD633JRZ is an SOIC part and had the right pins. The fix gave it the PDIP pin order. Source: Analog Devices AD633 datasheet, page 5, tables 4 and 5.
 - stripctl: the fix moved SDA to the pin its symbol calls GPIO43 and SCL to GPIO42. On this chip family I2C data is on even pins and clock on odd ones. It also tied the clock chip's reset to SCL.
 
+Two more came with the fixes: wrong pin numbers on rc6m's LT5560 and Si5351A, confirmed in both datasheets and never listed by the maker.
+
 Real faults it found that were not on the list: LEDs D1 and D3 backwards on forge (the maker turned them in the same fix), and D1 and D2 on drone, where symbol and footprint disagree.
 
 False errors on these boards: buchla C106 and C206 "backwards" on a negative supply called `VN_L`, and picofusion U3 "no path to a supply" though two diodes feed it.
@@ -65,4 +69,4 @@ False errors on these boards: buchla C106 and C206 "backwards" on a negative sup
 
 - Real: zereader's ground is in two pieces (KiCad agrees); on c2c64 a crystal pad touches a button track (KiCad's own check); supply capacitors far away on mackerel08 U15 and megadesk U4.
 - False: 2 errors on pmw3610 (a capacitor between two pins of the same chip), "no capacitor on the USB supply" on zereader and lidar though it sits behind the fuse or bead, and missing USB-C resistors on powerbank, whose charger chip handles those pins itself.
-- Mostly true but of little use: distances to the board edge (43 lines) and overlapping part outlines (26). Repeats: 52 lines "value differs" on two boards because the layout holds only the symbol's name, and 14 lines for clocks near connectors.
+- Mostly true but of little use: distances to the board edge (40 lines) and overlapping part outlines (29). Repeats: 51 lines "value differs" on two boards because the layout holds only the symbol's name, and 14 lines for clocks near connectors.

@@ -8,7 +8,7 @@ SMA = "Diode_SMD:D_SMA"
 
 
 def found(*parts, **kw):
-    return [(f["rule_id"], f["components"][0], f["severity"]) for f in run_gate_checks(circuit(*parts, **kw))]
+    return [(f["rule_id"], f["components"][0], f["severity"]) for f in run_gate_checks(circuit(*parts, **kw)) if f["rule_id"] != "PN-002"]
 
 
 class PlainSymbolOnAPolarisedFootprint(unittest.TestCase):

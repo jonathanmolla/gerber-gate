@@ -1,6 +1,6 @@
 # Gaps in kicad-happy, ranked
 
-**Status 2026-12-26: gaps 1 to 11 and 18 to 20 are fixed (`fixes.md`). So are 12 to 17 and 21 to 33. Gaps 34 to 45 are open, found by the fair test. The limits that remain are listed in `fixes.md`.** The text below describes the unmodified version.
+**Status 2026-12-26: gaps 1 to 11 and 18 to 20 are fixed (`fixes.md`). So are 12 to 17 and 21 to 45, as far as files alone allow. The limits that remain are listed in `fixes.md`.** The text below describes the unmodified version.
 
 Version 84dd153 (v3.0.3), unmodified, scripts only. Its written review with Claude was not tested and may catch some of the misses.
 

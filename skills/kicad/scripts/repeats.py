@@ -5,6 +5,8 @@ the board was drawn. Reported place by place they made up 411 of 1079 errors and
 NT-001 joins only the pins that may stay open (`unused_pin`): 69 of 398 lines on 15 other boards.
 IO-001 is advice on radio noise: 20 of 283 lines on the same 15 boards.
 A remark that occurs once is left as it was.
+_LISTS are ordinary findings that are joined only when a board has many of them, as an unfinished one does: on 26 boards
+with known faults, 127 lines about one board's missing tracks hid the rest. Errors and warnings are never mixed.
 """
 
 from __future__ import annotations
@@ -19,6 +21,19 @@ _KEEP = {
     "NT-001": ("unused_pin", "summary", "components", "detector", "nets", "pins", "net_display_name", "pin_type", "pin_name"),
     "IO-001": ("summary", "components", "description", "detector", "category", "confidence", "recommendation", "nets", "fix_params"),
 }
+# rule: (how many it takes, what is said of them, "{n}" being the number, advice or None for that of the first)
+_LISTS = {
+    "RT-001": (12, "{n} nets are not fully connected", "Route these nets. With this many the board looks unfinished; check it again when it is routed."),
+    "PM-002": (4, "{n} parts are {kind}", None),
+    "PM-001": (6, "{n} pairs of parts overlap", "Move these parts apart, or correct their courtyards if the parts themselves fit."),
+    "XV-002": (4, "{n} parts have {kind}", "Update PCB from schematic, so that both say the same."),
+    "XV-003": (4, "{n} parts have another footprint on the board than in the schematic", "Update PCB from schematic, or assign the board's footprints to the symbols."),
+    "XV-004": (4, "{n} parts have another part number on the board than in the schematic", None),
+    "RP-002": (4, "{n} nets have little copper of a plane under them", "Give these nets a plane without gaps below them, the fastest ones first."),
+    "CK-003": (3, "{n} times a clock track passes near a connector", "Move these clock tracks away from the connectors, or put ground between them."),
+    "DC-003": (4, "{n} supply capacitors are far from a via", "Place a via next to the pads of these capacitors, with short wide tracks."),
+}
+_OPEN_PINS = 4                      # NT-001: that many pins of one part that connect to nothing
 _WHOLE = ("NT-001", "IO-001")      # their places are the findings as they were
 SHOWN = 8
 
@@ -78,6 +93,76 @@ def _joined(rule: str, rows: list[dict]) -> dict:
     return out
 
 
+def _kind(f: dict) -> str:
+    """What a line of _LISTS says, where one rule says two things."""
+    rule, text = f["rule_id"], f.get("summary") or ""
+    if rule == "PM-002":
+        return "outside the board outline" if "off-board" in text else "close to the board edge"
+    if rule == "XV-002":
+        board = m[1] if (m := re.search(r'"([^"]*)"$', text)) else ""
+        return ("only the name of a symbol or footprint as their value on the board" if "never synchronised" in text or re.fullmatch(r"(?:C|R|L|D|Q|LED)(?:_\w+)?", board)
+                else "another value on the board than in the schematic")
+    return ""
+
+
+def _item(f: dict) -> str:
+    """One line of a list, shortened to what differs."""
+    rule, text, parts, nets = f["rule_id"], f.get("summary") or "", f.get("components") or [], f.get("nets") or []
+    if rule in ("XV-002", "XV-003", "XV-004"):
+        said = re.search(r'"[^"]*" vs .*$', text)
+        return f"{parts[0]} ({said[0]})" if parts and said else text
+    if rule == "PM-001":
+        return " and ".join(parts[:2])
+    if rule == "CK-003" and nets and parts:
+        return f"{nets[0]} near {parts[0]}"
+    return str(nets[0]) if rule in ("RT-001", "RP-002") and nets else str(parts[0]) if parts else text
+
+
+def _list_line(rule: str, rows: list[dict]) -> dict:
+    first, n = rows[0], len(rows)
+    out = {k: first.get(k) for k in ("detector", "rule_id", "category", "severity", "confidence", "evidence_source")}
+    if rule == "NT-001":
+        ref = first["components"][0]
+        names = [str(r.get("pin_name") or (r.get("pins") or ["?"])[0]) for r in rows]
+        out["summary"] = f"{n} pins of {ref} connect to nothing: {_listed(names)}"
+        out["description"] = f"Each of these pins of {ref} is alone on its net: {_listed(names, 200)}."
+        out["recommendation"] = "Look for missing wires and misspelt labels, and mark the pins that are meant to stay open with KiCad's no-connect flag."
+    else:
+        _, what, advice = _LISTS[rule]
+        what, items = what.format(n=n, kind=_kind(first)), [_item(r) for r in rows]
+        out["summary"] = f"{what}: {_listed(items)}"
+        out["description"] = f"{what}. " + " ".join(dict.fromkeys((r.get("description") or r["summary"]).strip() for r in rows))
+        out["recommendation"] = advice or first.get("recommendation") or ""
+    out["components"] = list(dict.fromkeys(c for r in rows for c in r.get("components") or []))
+    out["nets"] = list(dict.fromkeys(x for r in rows for x in r.get("nets") or []))
+    out["pins"] = list(dict.fromkeys(x for r in rows for x in r.get("pins") or []))
+    out["report_context"] = first.get("report_context") or {}
+    if first.get("schema_era"):
+        out["schema_era"] = first["schema_era"]
+    out["count"], out["places"] = n, rows
+    out["detection_id"] = f"{rule}-{first['components'][0] + ('-supply' if first.get('pin_type') == 'power_in' else '') if rule == 'NT-001' else _kind(first) or 'all'}-{first['severity']}"
+    return out
+
+
+def join_lists(findings: list[dict]) -> None:
+    """Joins the lines of _LISTS, and pins of one part that connect to nothing. Call it when no later step looks for single lines."""
+    groups = collections.defaultdict(list)
+    for f in findings:
+        rule = f.get("rule_id")
+        if "count" in f or f.get("suppressed") or f.get("severity") not in ("error", "warning"):
+            continue
+        if rule in _LISTS:
+            groups[rule, f["severity"], _kind(f)].append(f)
+        elif rule == "NT-001" and f.get("pins") and f.get("components"):
+            groups[rule, f["severity"], f["components"][0], f.get("pin_type") == "power_in"].append(f)      # an open supply pin must not hide among spare ones
+    gone, new = set(), []
+    for (rule, *_), rows in groups.items():
+        if len(rows) >= (_LISTS[rule][0] if rule in _LISTS else _OPEN_PINS):
+            gone |= {id(r) for r in rows}
+            new.append(_list_line(rule, rows))
+    findings[:] = [f for f in findings if id(f) not in gone] + new
+
+
 def _state(f: dict) -> str:
     m = re.search(r"\(([^()]*)\)$", f.get("summary") or "")
     return m.group(1) if m else "in pad"
@@ -116,6 +201,10 @@ def by_place(findings) -> list:
     out = []
     for f in findings if isinstance(findings, list) else []:
         rule = f.get("rule_id") if isinstance(f, dict) else None
+        if rule in _LISTS or rule == "NT-001" and isinstance(f.get("places"), list) and all(isinstance(p, dict) and "rule_id" in p for p in f["places"]):
+            places = f.get("places")
+            out += [{"severity": f.get("severity"), **p} for p in places if isinstance(p, dict)] if isinstance(places, list) else [f]
+            continue
         if rule not in _KEEP or rule in _WHOLE and not isinstance(f.get("places"), list):
             out.append(f)
             continue

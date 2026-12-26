@@ -25,7 +25,7 @@ import sys
 import tempfile
 
 from finding_schema import make_finding
-from repeats import join_repeats
+from repeats import join_lists, join_repeats
 
 TIME_LIMIT = 300
 SHOWN = 6
@@ -348,6 +348,7 @@ def refresh(result: dict) -> None:
     """Sort again and count again after findings were added, changed or joined."""
     from finding_schema import compute_trust_summary, sort_findings
     findings = result["findings"]
+    join_lists(findings)
     sort_findings(findings)
     result["trust_summary"] = compute_trust_summary(findings)
     counts = collections.Counter(str(f.get("severity", "info")).lower() for f in findings)

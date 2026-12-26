@@ -171,9 +171,13 @@ def parse_value(value_str: str, component_type: str | None = None) -> float | No
     when it stands alone after R_ with two or more digits ("R_100").
     """
     try:
-        return _parse_value(value_str, component_type)
+        return _parse_value(_RATING_FIRST.sub("", value_str) if isinstance(value_str, str) else value_str, component_type)
     except AmbiguousValueSeparator:
         return None
+
+
+# A rating or package written before the value: "50V 330nF", "1% 10k", "0805 100nF"
+_RATING_FIRST = re.compile(r"^\s*(?:(?:\d+(?:[.,]\d+)?\s?(?:k?V|%)|0402|0603|0805|1206|1210)[\s/_-]+)+(?=\d+(?:[.,]\d+)?\s?(?:[pnuµμ][FfHh]?|m[FH]|[FH]|[kKM]|R|Ω|[oO]hm)(?![A-Za-z]))")
 
 
 def component_value(comp: dict, component_type: str | None = None) -> float | None:

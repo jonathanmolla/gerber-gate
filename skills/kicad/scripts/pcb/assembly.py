@@ -5,7 +5,7 @@ import math
 import re
 
 from finding_schema import make_finding
-from kicad_core.classify import is_touch_pad
+from kicad_core.classify import bare_reference, is_touch_pad
 from kicad_core.diagnostics import record
 from kicad_core.hotloop import polygon_loop_area
 from kicad_core.netnames import IC_SIGNAL_PIN_TYPES, is_ground_name, is_power_net_name, unbracket
@@ -106,8 +106,9 @@ _NO_SUPPLY_PIN = re.compile(r"PC[389]\d\d|FOD8\d\d|SFH6\d\d|VO6\d\d|H11[A-Z]\d|A
 
 def is_ic_reference(fp: dict) -> bool:
     """U7, IC3, names with letters or separators in them (U_A_1, IC_PWR, MCU1, Eagle's U$1), and LEDs with a chip inside."""
-    return bool(re.match(r"^(U|IC)(\d|[_-]\w)|^U\$\d|^MCU\d*$", fp.get("reference", ""))
-                or re.match(r"^(D|LED)\d", fp.get("reference", "")) and _LED_WITH_CHIP.search(str(fp.get("value") or "")))
+    ref = bare_reference(fp.get("reference", ""))
+    return bool(re.match(r"^(U|IC)(\d|[_-]\w)|^U\$\d|^MCU\d*$", ref)
+                or re.match(r"^(D|LED)\d", ref) and _LED_WITH_CHIP.search(str(fp.get("value") or "")))
 
 
 def has_no_supply_pin(fp: dict) -> bool:
@@ -118,7 +119,7 @@ def is_capacitor_footprint(fp: dict) -> bool:
     """C7 and C_A_5, or a two-pad part on a capacitor footprint or with a capacitor's name (CIN, CB1)."""
     if fp.get("dnp"):
         return False
-    ref = fp.get("reference", "")
+    ref = bare_reference(fp.get("reference", ""))
     if re.match(r"^C(\d|[_-]\w)", ref):
         return True
     lib, _, name = (fp.get("library") or fp.get("footprint") or "").rpartition(":")
@@ -256,7 +257,7 @@ def find_bare_supplies(footprints: list[dict], decoupling: list[dict], power_rai
         """Net-(U1-VDDA) is a supply when a bead, coil or resistor joins it to one."""
         for fp in on[net]:
             nets = {p.get("net_name") for p in fp.get("pads", [])}
-            if len(nets) == 2 and re.match(r"^(FB|L|R)\d", fp.get("reference", "")):
+            if len(nets) == 2 and re.match(r"^(FB|L|R)\d", bare_reference(fp.get("reference", ""))):
                 other = next(iter(nets - {net}), None)
                 if other and not is_ground_name(other) and not other.startswith("Net-(") and is_power_net_name(other, power_rails):
                     return True

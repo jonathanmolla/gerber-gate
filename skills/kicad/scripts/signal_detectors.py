@@ -6443,6 +6443,17 @@ def audit_power_pin_dc_paths(ctx: AnalysisContext,
                    and (_is_dc_rail(n, ref) or n in nets_with_connector)
                    for _pn, n, _pt in ref_pins.get(ref, []))
 
+    def _diode_from_rail(ref: str, cur_net: str) -> bool:
+        # The cathode of a diode whose anode is on a rail or a supply connector: two supplies joined by diodes.
+        c = components.get(ref) or {}
+        if c.get("type") != "diode" or not is_fitted(c) or len(ref_pins.get(ref, [])) != 2:
+            return False
+        names = {str(p.get("pin_name") or "").strip().upper(): n for n in {n for _, n, _ in ref_pins[ref] if n}
+                 for p in nets.get(n, {}).get("pins", []) if p.get("component") == ref}
+        anode = names.get("A") or names.get("ANODE")
+        return (bool(anode) and anode != cur_net and not ctx.is_ground(anode)
+                and (_is_dc_rail(anode, ref) or anode in nets_with_connector))
+
     def _is_capacitor(ref: str) -> bool:
         c = components.get(ref) or {}
         return (c.get("type") or "").lower() == "capacitor"
@@ -6531,7 +6542,7 @@ def audit_power_pin_dc_paths(ctx: AnalysisContext,
                         if _is_capacitor(cref):
                             saw_capacitor_on_path = True
                             continue
-                        if _feeds_from_rail(cref, cur_net) or _switch_to_rail(cref, cur_net):
+                        if _feeds_from_rail(cref, cur_net) or _switch_to_rail(cref, cur_net) or _diode_from_rail(cref, cur_net):
                             reached_rail = True
                             continue
                         if not _bridges_dc(cref):
@@ -6561,6 +6572,14 @@ def audit_power_pin_dc_paths(ctx: AnalysisContext,
             pin_label = f"{ref}.{pin_num}"
             if pin_name:
                 pin_label += f" ({pin_name})"
+            # a name that is no supply's (PASS_T) may belong to a pin that takes only this capacitor
+            _other_name = (bool(pin_name.strip("~ ")) and not _SUPPLY_NAMED_PIN.fullmatch(re.sub(r"[^0-9A-Z]", "", pin_name.upper()))
+                           and not re.match(r"[ADP]?V|\+|PWR|SUP|\d+(?:\.\d+)?V|\d+P\d|\w*V(?:DD|CC|IN|BAT|BUS)", pin_name.upper()))
+            # A capacitor between two pins of the same chip (a charge pump with names of its own): no supply is meant
+            if _other_name and any(len(far := {n for _pn, n, _pt in ref_pins.get(c, []) if n != net_name}) == 1 and not ctx.is_ground(next(iter(far)))
+                   and {q.get("component") for q in nets.get(next(iter(far)), {}).get("pins", [])} == {ref, c}
+                   for c in {q.get("component") for q in net_info.get("pins", [])} if _is_capacitor(c) and "?" not in f"{ref}{c}"):
+                continue
             # Module-internal LDO rails (VDDPLL_*, VDDA_INT_*, VDDCORE_*, etc.)
             # are driven by an INTERNAL regulator inside the IC — they don't
             # need an external DC source, only decoupling. Demote to info.
@@ -6569,12 +6588,13 @@ def audit_power_pin_dc_paths(ctx: AnalysisContext,
                                  or _is_internal_regulator_pin(
                                      pin_name, " ".join(str(_part.get(k) or "")
                                                         for k in ("value", "lib_id", "mpn"))))
-            _severity = 'info' if _is_internal_rail else 'error'
+            _maybe = _other_name and not _is_internal_rail
+            _severity = 'info' if _is_internal_rail else 'warning' if _maybe else 'error'
             _summary_prefix = (
                 f"IC power pin {pin_label} on internal-LDO rail "
                 f"(net {net_name!r}) — decoupling-only is correct"
                 if _is_internal_rail else
-                f"IC power pin {pin_label} has no DC path to a "
+                f"{'Possible: ' if _maybe else ''}IC power pin {pin_label} has no DC path to a "
                 f"power rail (net {net_name!r})"
             )
             findings.append({

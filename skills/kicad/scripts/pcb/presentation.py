@@ -273,6 +273,7 @@ def assemble_result(board: "BoardData", analyses: "PcbAnalyses", *, proximity: b
                     entry["pin"] = pf
                 pad_nets[pad["number"]] = entry
         fp_summary["pad_nets"] = pad_nets
+        fp_summary["pads_without_net"] = sorted({str(p.get("number") or "") for p in fp.get("pads", [])} - {"", *map(str, pad_nets)})
         fp_summary["connected_nets"] = sorted(fp_nets)
         footprint_summary.append(fp_summary)
 

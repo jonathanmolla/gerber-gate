@@ -2803,6 +2803,12 @@ def analyze_usb_compliance(ctx: AnalysisContext,
                         if _dead_battery_rd(ic, p, nets[net_name]["pins"]):
                             pd_controller = p["component"]
                             break
+                        # a charger or power-bank chip with CC pins of its own (IP5328 CC1, CC2) handles the port
+                        if (re.fullmatch(r"(?:USB)?_?CC[12]?", str(p.get("pin_name") or "").upper()) and not is_esd_array_ic(ic)
+                                and any(re.fullmatch(r"L?X?SW\d?|LX\d?|VSYS|V?BAT\d?", str(q.get("pin_name") or "").upper())
+                                        for n in {n for n, _ in ref_pins.get(p["component"], {}).values() if n} for q in nets.get(n, {}).get("pins", []) if q["component"] == p["component"])):
+                            pd_controller = p["component"]
+                            break
 
                 # Check for resistors on CC net
                 for p in nets[net_name]["pins"]:
@@ -3061,6 +3067,17 @@ def analyze_usb_compliance(ctx: AnalysisContext,
                             "farads": cap_val,
                         })
 
+            if not has_decoupling:                    # behind the fuse, bead, coil or diode that leads to the rest of the board
+                for p in nets[vbus_net]["pins"]:
+                    through = comp_lookup.get(p["component"]) or {}
+                    if through.get("type") not in ("fuse", "ferrite_bead", "inductor", "diode", "filter") or is_tvs_diode(through) or not is_fitted(through):
+                        continue
+                    # a diode with its cathode on VBUS passes nothing on
+                    if through.get("type") == "diode" and str(p.get("pin_name") or "").upper() in ("K", "C", "CATHODE"):
+                        continue
+                    for behind in {n for n, _ in ref_pins.get(p["component"], {}).values() if n and n != vbus_net and not is_ground(n)}:
+                        has_decoupling |= any((c := comp_lookup.get(q["component"]) or {}).get("type") == "capacitor" and is_fitted(c)
+                                              and any(is_ground(n) for n, _ in ref_pins.get(q["component"], {}).values() if n) for q in nets[behind]["pins"])
             conn_checks["checks"]["vbus_esd_protection"] = "pass" if has_esd else "fail"
             conn_checks["checks"]["vbus_decoupling"] = "pass" if has_decoupling else "fail"
 

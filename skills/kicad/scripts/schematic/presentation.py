@@ -4,7 +4,7 @@ analyses into the analyzer output dict.
 
 from kicad_core.classify import NON_COMPONENT_TYPES
 from kicad_core.render import normalize_severity
-from repeats import join_repeats
+from repeats import join_lists, join_repeats
 from kicad_core.values import component_value
 from kicad_core.project import (
     extract_pro_text_variables,
@@ -268,12 +268,13 @@ def assemble_result(ctx, parsed, nets, bom, analyses, *, path, sheets_parsed,
             schema_era="v3.0",
         ))
 
+    show_decoded_names(findings)
+    join_lists(findings)
     # Build severity summary
     sev_counts = {"error": 0, "warning": 0, "info": 0}
     for _f in findings:
         sev_counts[normalize_severity(_f.get("severity") if isinstance(_f, dict) else None)] += 1
 
-    show_decoded_names(findings)
     # Deterministic order so repeated runs produce byte-identical output.
     # Sort key: (rule_id, detector, first_component, first_net, summary).
     sort_findings(findings)

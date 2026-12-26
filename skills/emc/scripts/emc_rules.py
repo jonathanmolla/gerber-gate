@@ -38,7 +38,7 @@ from kicad_core.parts import (
     lookup_switching_freq as _estimate_switching_freq,
     default_switching_freq as _default_switching_freq,
 )
-from kicad_core.classify import classify_component
+from kicad_core.classify import bare_reference, classify_component
 from kicad_core.netnames import (is_ground_name, is_power_net_name, is_rail_signal_name,
                                  net_leaf, shown_leaf, unbracket)
 from kicad_core.netquery import build_net_id_map
@@ -455,7 +455,7 @@ def _connector_refs(footprints: list, include_dnp: bool = False) -> list:
     for fp in footprints:
         if fp.get('dnp') and not include_dnp:
             continue  # not fitted: no cable attaches to it
-        ref = str(fp.get('reference') or '')
+        ref = bare_reference(str(fp.get('reference') or ''))
         raw_val = fp.get('value', '')
         val = (raw_val if isinstance(raw_val, str) else str(raw_val)).lower()
         raw_lib = fp.get('library', fp.get('lib_id', ''))
@@ -468,6 +468,10 @@ def _connector_refs(footprints: list, include_dnp: bool = False) -> list:
                 continue
             connectors.append(fp)
         elif 'connector' in lib or 'conn_' in lib or 'usb' in lib:
+            # a library named after the project (USB-LiDAR:C_0402) says nothing about a chip or a resistor
+            if re.match(r'TP\d', ref) or ('conn' not in lib and re.match(r'(?:U|IC|R|C|L|D|Q|Y|FB|LED|SW|F)\d', ref)
+                                          and not re.search(r'usb|type-?c', lib.rpartition(':')[2])):
+                continue
             connectors.append(fp)
     return connectors
 
@@ -1818,9 +1822,6 @@ def check_clock_near_connector(pcb: Dict,
                     ),
                     schema_era="v3.0",
                 ))
-
-                if len(findings) > 10:
-                    return findings
 
     return findings
 

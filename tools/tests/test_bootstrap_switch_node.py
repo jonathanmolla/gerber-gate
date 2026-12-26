@@ -104,14 +104,14 @@ class Guards(unittest.TestCase):
         nets["HSA"] = [p for p in nets["HSA"] if p[0] != "C1"] + [("C1", "1", "", "passive")]
         nets["GND"].append(("C1", "2", "", "passive"))
         pp, rs = _records(comps, nets)
-        self.assertEqual(pp["U1.4"]["severity"], "error")
+        self.assertEqual(pp["U1.4"]["severity"], "warning")
         self.assertIn("HSA", rs)
 
     def test_unannotated_capacitor_is_no_bootstrap_return(self):
         for cap, part in (("C?", "U1"), ("C1", "U?")):
             with self.subTest(cap=cap, part=part):
                 pp, rs = _records(*_gate_driver(cap, part))
-                self.assertEqual(pp[f"{part}.4"]["severity"], "error")
+                self.assertEqual(pp[f"{part}.4"]["severity"], "warning")
                 self.assertIn("HSA", rs)
 
     def test_mcu_pin_beside_a_boot_pin_is_no_return(self):
@@ -135,8 +135,8 @@ class Guards(unittest.TestCase):
                      ("C2", "2", "", "passive")],
              "CC1_N": [("U1", "4", "CC1", "power_in"), ("C1", "1", "", "passive")],
              "CC2_N": [("U1", "5", "CC2", "power_in"), ("C2", "1", "", "passive")]})
-        self.assertEqual(pp["U1.4"]["severity"], "error")
-        self.assertEqual(pp["U1.5"]["severity"], "error")
+        self.assertEqual(pp["U1.4"]["severity"], "warning")
+        self.assertEqual(pp["U1.5"]["severity"], "warning")
 
 
 if __name__ == "__main__":

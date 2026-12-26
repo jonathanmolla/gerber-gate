@@ -14,6 +14,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import math
 import os
@@ -32,6 +33,7 @@ from kicad_core.netnames import (RAIL_SIGNAL_SUFFIXES, _VOLTAGE_SIGNAL_SUFFIXES,
                                  is_pin_guarded_signal, is_power_net_name, net_leaf, unbracket)
 from kicad_core.netquery import build_net_id_map as _build_net_id_map
 from kicad_core.pairing import pair_by_path
+from repeats import join_lists
 from schematic.erc_pins import pin_kind
 from envelopes.cross_analysis import CrossAnalysisEnvelope
 from schema_codec import emit_schema
@@ -805,6 +807,108 @@ def check_cross_validation(schematic: dict, pcb: dict | None, recorder=None) -> 
     return findings
 
 
+def _turned_round(moved: dict, units: dict) -> set:
+    """Pads of resistors, plain capacitors and the like whose two ends changed places: the circuit is the same."""
+    out = set()
+    for pad, (want, has) in moved.items():
+        ref, _, num = pad.rpartition('.')
+        other = moved.get(f"{ref}.{'2' if num == '1' else '1'}")
+        c = (units.get(ref) or [{}])[0]
+        if (num in ('1', '2') and other and want and want == other[1] and has == other[0] and len(c.get('pin_nets') or {}) == 2
+                and c.get('type') in ('resistor', 'capacitor', 'ferrite_bead', 'fuse', 'inductor', 'crystal', 'switch', 'jumper', 'solder_jumper', 'net_tie')
+                and not re.search(r'(?i)polar|(?:^|:)CP\d?(?:_|$)', f"{c.get('lib_id') or ''} {(c.get('description') or '') if 'npolari' not in (c.get('description') or '') else ''}")):
+            out.add(pad)
+    return out
+
+
+_BOARD_DIFFERS = 0.2                    # share of pads on other nets from which the two files are different versions
+
+
+def check_pad_nets(schematic: dict, pcb: dict | None, recorder=None) -> list[dict]:
+    """XV-005: a wired symbol pin whose number no pad of the footprint has: it ends up connected to nothing.
+    XV-006: pads that are on another net on the board than in the schematic. A net is recognised by the pads it
+    joins, not by its name, so a renamed net is no difference."""
+    findings: list[dict] = []
+    if not pcb or not any('pads_without_net' in fp for fp in pcb.get('footprints', [])):
+        _record(recorder, 'XV-005..006', False, 'no PCB data provided', 0, findings)
+        return findings
+    pairs, _, _ = pair_by_path(schematic, pcb)
+    units, nets = _units_by_ref(schematic), schematic.get('nets') or {}
+    once = collections.Counter(ref for ref, _ in pairs)
+    wired = {n for n, v in nets.items() if len({(p.get('component'), p.get('pin_number')) for p in v.get('pins') or []
+                                                if not str(p.get('component') or '').startswith('#')}) > 1
+             and not v.get('no_connect') and not re.fullmatch(r'NC|DNC|N/C', n.rpartition('/')[2], re.I)}
+    seen, missing = [], []
+    for ref, fp in pairs:
+        pins = {}
+        for c in units.get(ref) or []:
+            pins.update({str(k): v for k, v in (c.get('pin_nets') or {}).items() if v})
+        pads = {str(k): v.get('net') for k, v in (fp.get('pad_nets') or {}).items()}
+        have = set(pads) | set(fp.get('pads_without_net') or [])
+        if once[ref] > 1 or not have or not pins:
+            continue
+        for num, net in pins.items():
+            if num in have:
+                if net in wired:
+                    seen.append((net, pads.get(num), f'{ref}.{num}'))
+            elif net in wired and is_fitted(units[ref][0]) and not any(n == net for k, n in pins.items() if k in have):
+                missing.append((ref, num, net, fp))
+    by_part: dict = {}
+    for ref, num, net, fp in missing:
+        by_part.setdefault(ref, (fp, []))[1].append((num, net))
+    # the same symbol and footprint often sit on a board many times: one line for them all
+    alike: dict = {}
+    for ref, (fp, rows) in by_part.items():
+        alike.setdefault((str(units[ref][0].get('lib_id')), str(fp.get('library')), tuple(n for n, _ in rows)), []).append((ref, rows))
+    for (_, footprint, nums), parts in alike.items():
+        refs, one = [r for r, _ in parts], len(parts[0][1]) == 1
+        names = {str(p.get('pin_number')): p.get('pin_name') for n in {n for _, n in parts[0][1]} for p in nets[n].get('pins') or [] if p.get('component') == refs[0]}
+        listed = ', '.join(f"{n} ({names[n]})" if names.get(n) and names[n] not in ('~', n) else n for n in nums[:8]) + (f' and {len(nums) - 8} more' if len(nums) > 8 else '')
+        who = ', '.join(refs[:8]) + (f' and {len(refs) - 8} more' if len(refs) > 8 else '')
+        findings.append(make_finding(
+            detector='check_pad_nets', rule_id='XV-005', category='design_sync',
+            summary=f"{who}: pin{'' if one else 's'} {listed} of the symbol {'has' if one else 'have'} no pad in the footprint {_fpid_name(footprint)}",
+            description=(f"In the schematic {'this pin is' if one else 'these pins are'} wired: " + ', '.join(f'{n} to {net}' for n, net in parts[0][1][:8]) +
+                         f'. The footprint has no pad with {"that number" if one else "those numbers"}, so nothing on the board connects {"it" if one else "them"}.'),
+            severity='error', confidence='deterministic', evidence_source='topology', components=refs, nets=sorted({net for _, rows in parts for _, net in rows}),
+            recommendation='Use a footprint whose pad numbers match the symbol, or correct the symbol. Check both against the datasheet.',
+            impact='The part misses a connection', source=ANALYZER_SOURCE, schema_era='v3.0'))
+
+    tally = collections.Counter((s, b) for s, b, _ in seen if b)
+    of_sch, of_board = {}, {}
+    for (s, b), _ in sorted(tally.items(), key=lambda x: (-x[1], str(x[0]))):
+        if s not in of_sch and b not in of_board:
+            of_sch[s], of_board[b] = b, s
+    # a net that no pad agrees on yet is a pair of its own; only pads that left their net count
+    moved = [(s, b, pad) for s, b, pad in seen if b and of_sch.get(s) != b]
+    bare = [(s, b, pad) for s, b, pad in seen if not b]
+    turned = _turned_round({pad: (of_sch.get(s), b) for s, b, pad in moved}, units)
+    wrong = [w for w in moved if w[2] not in turned] + bare
+    if wrong and len(wrong) > max(8, _BOARD_DIFFERS * len(seen)):
+        findings.append(make_finding(
+            detector='check_pad_nets', rule_id='XV-006', category='design_sync',
+            summary=f'The board is wired differently from the schematic at {len(wrong)} of {len(seen)} pads: they look like different versions',
+            description='Pads on another net than in the schematic: ' + ', '.join(p for _, _, p in wrong[:40]) + ('...' if len(wrong) > 40 else '') + '.',
+            severity='warning', confidence='deterministic', evidence_source='topology', components=sorted({p.rpartition('.')[0] for _, _, p in wrong}),
+            recommendation='Open the board and run Update PCB from Schematic, then check it again. Other findings may be about the older version.',
+            impact='The board does not do what the schematic shows', source=ANALYZER_SOURCE, schema_era='v3.0'))
+    elif wrong:
+        def told(s, b, pad):
+            name = of_sch.get(s) or (nets[s].get('display_name') or s if s.startswith('__unnamed') else s)
+            return f"{pad} is on {b or 'no net'}, not on {name}"
+        listed = [told(*w) for w in wrong]
+        findings.append(make_finding(
+            detector='check_pad_nets', rule_id='XV-006', category='design_sync',
+            summary=f"{len(wrong)} pad{'s are' if len(wrong) > 1 else ' is'} wired differently on the board than in the schematic: " + '; '.join(listed[:4]) + (f'; and {len(wrong) - 4} more' if len(wrong) > 4 else ''),
+            description='; '.join(listed) + '. The rest of the board matches the schematic.',
+            severity='error', confidence='deterministic', evidence_source='topology', components=sorted({p.rpartition('.')[0] for _, _, p in wrong}),
+            nets=sorted({n for s, b, _ in wrong for n in (s, b) if n}),
+            recommendation='Find out which of the two is right, correct the other, and run Update PCB from Schematic.',
+            impact='The board does not do what the schematic shows', source=ANALYZER_SOURCE, schema_era='v3.0'))
+    _record(recorder, 'XV-005..006', True, None, len(seen), findings)
+    return findings
+
+
 def check_mpn_parity(schematic: dict, pcb: dict | None, recorder=None, notes=None) -> list[dict]:
     """XV-004: a footprint's MPN differs from its symbol's (both non-blank; Update PCB
     copies symbol fields to the footprint exactly). With a *notes* list, a line counting the
@@ -1416,6 +1520,7 @@ def run_all_checks(schematic: dict, pcb: dict | None, notes=None) -> tuple[list[
     findings.extend(check_decoupling_adequacy(schematic, pcb, recorder=recorder))
     findings.extend(check_cross_validation(schematic, pcb, recorder=recorder))
     findings.extend(check_mpn_parity(schematic, pcb, recorder=recorder, notes=notes))
+    findings.extend(check_pad_nets(schematic, pcb, recorder=recorder))
     # PCB intelligence checks
     findings.extend(check_critical_net_routing(schematic, pcb, recorder=recorder))
     findings.extend(check_return_path_enhanced(schematic, pcb, recorder=recorder))
@@ -1532,6 +1637,7 @@ def main(argv: list[str] | None = None) -> int:
     for note in notes:
         print(note, file=sys.stderr)
     show_decoded_names(findings)
+    join_lists(findings)
     elapsed = time.time() - t0
 
     sev_counts = {'error': 0, 'warning': 0, 'info': 0}

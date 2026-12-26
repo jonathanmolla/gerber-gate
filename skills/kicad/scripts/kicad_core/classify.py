@@ -315,6 +315,15 @@ def _not_a_chip(lib_id: str, value: str, footprint: str, pins: list | None) -> s
     return None
 
 
+_SHEET_LETTER = re.compile(r"[a-z]{1,2}(?=(?:R|C|L|D|Q|U|J|Y|X|F|K|P|S|T|M|H|FB|IC|SW|TP|JP|RN|RV|LED|BT|CN|BZ)\d)")
+
+
+def bare_reference(ref: str) -> str:
+    """The reference without a small sheet or channel letter in front: dU1 is U1, bC10 is C10."""
+    m = _SHEET_LETTER.match(ref or "")
+    return ref[m.end():] if m else ref
+
+
 def classify_component(ref: str, lib_id: str, value: str, is_power: bool = False,
                        footprint: str = "", in_bom: bool = False,
                        description: str = "", pins: list | None = None) -> str:
@@ -740,6 +749,10 @@ def classify_component(ref: str, lib_id: str, value: str, is_power: bool = False
                     return "transformer"
             return result
 
+    # dU1, aJ2, bC10: a small letter for the sheet or channel in front of the usual ones
+    bare = bare_reference(ref)
+    if bare != ref:
+        return classify_component(bare, lib_id, value, is_power, footprint, in_bom, description, pins)
     return "other"
 
 

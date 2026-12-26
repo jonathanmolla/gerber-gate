@@ -515,8 +515,9 @@ def main(argv: list[str] | None = None) -> int:
         findings = [f for f in findings
                     if str(f.get('severity', 'info')).lower() != 'info']
 
-    from repeats import join_repeats
+    from repeats import join_lists, join_repeats
     join_repeats(findings)
+    join_lists(findings)
 
     # Build summary over the standard v1.3 severity vocabulary.  EMC
     # findings go through _make_finding which normalizes legacy

@@ -274,7 +274,7 @@ class PCBEnvelope:
         "description": "Every placed footprint. Fields include reference, "
                        "value, library, footprint, layer, x, y, angle, "
                        "type, mpn, manufacturer, description, pad_count, "
-                       "courtyard, courtyard_poly, pad_nets, connected_nets, "
+                       "courtyard, courtyard_poly, pad_nets, pads_without_net, connected_nets, "
                        "sch_path, sheetname, sheetfile."})
     zones: list[dict] = field(metadata={
         "description": "Copper zones: [{net, net_name, layers, clearance, "

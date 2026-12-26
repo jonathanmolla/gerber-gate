@@ -143,8 +143,52 @@ Three Sonnet testers and one recheck (about 530,000 tokens) found about 40 probl
 
 Left as it is: an output connector behind a fuse or shunt counts as a way in for a supply; a ground called GND_USB that only a capacitor and 1 Mohm tie to GND is a warning.
 
+## Gaps 34 to 45: what the fair test missed
+
+**28 of the 45 faults are caught now, 12 before.** The checks were written with these faults in view, so 28 is not a fair score. The next fair test needs new boards.
+
+| Gap | What is new | Faults it now finds |
+|---|---|---|
+| 34 | A small sheet letter in front of a reference (`dU1`, `bC10`) no longer hides what the part is | swarm 1 |
+| 35 | PN-001: pin numbers against KiCad's own symbol for the same part and package, when KiCad is installed. PN-002: an information line with the pin tables that KiCad's library cannot confirm; SKILL.md tells Claude to compare each with the datasheet | solar 1. PN-002 lists the parts of j48 1, disco 1, drone 1 and vco 1 |
+| 35 | XV-005, an error: a wired symbol pin that no pad of the footprint has | disco 2 |
+| 36 | XP-004, "possible": I2C or SPI nets on pins whose hardware can only do the opposite role, for STM32 and other parts whose KiCad symbol lists its functions, RP2040 and RP2350. UART is left out, because its names are ambiguous | stripctl 1, condor 2 |
+| 37 | PO-002 knows one-way surge diodes under KiCad's symbol with pins A1 and A2 | devhub 1 |
+| 38 | PW-001: enable fed by the output it switches on. PW-002: a chip whose supply inputs reach nothing | teacup 1, teacup 2 |
+| 39 | HP-004: bootstrap capacitor far too small. HP-005: 470 ohm or more between a gate driver and its transistor. HP-007: a gate divider that leaves less than 0.8 V. RV-001 knows fixed versions of TPS63xxx | gdhb 1, gdhb 2, snips 2, forge 1 |
+| 40 | HP-006, one line per board: gates that only a processor pin drives, when they switch a load | fuel 3 |
+| 41 | XV-006: pads on another net on the board than in the schematic, recognised by what they join and not by name. XP-003: antenna connector whose shield connects to nothing | s3power 1, rc6m 2 |
+| - | XP-005: a surge part whose named nets reach no other part | cm5drone 3 |
+| 42 | `VN` and `VN_L` are negative supplies when a `VP` stands beside them | |
+| 43 | PP-001: a supply through a diode, a capacitor between two pins of the same chip, "Possible" when the pin's name is not a supply's | |
+| 44 | USB: the capacitor behind a fuse, bead or diode counts; a power chip with CC pins of its own handles the port | |
+| 45 | Many alike lines of RT-001, PM-001, PM-002, XV-002 to XV-004, RP-002, CK-003 and DC-003, and many open pins of one part, become one line with every place kept in it. An open supply pin keeps its own line | |
+
+| Errors and warnings | Before | After |
+|---|---|---|
+| 26 boards with known faults, later version | 1022 | 383 |
+| Learning boards (25) | 500 | 330 |
+| Second set (27) | 452 | 349 |
+
+Most of the drop is joining, not removal: the places are all still there. Apart from the false alarms named above, no line was lost.
+
+On the 80 or so other boards the new checks add 7 lines, and each is true of the files: XP-004 on acidsynth and gem, HP-006 on zereader, XV-006 on openair-max, XV-005 on royalblue54L, the planted transistor in `bad-fet`, found by PN-001 as well, and one clock line.
+
+**Two real faults that the maker never listed**, on rc6m: the mixer LT5560 and the clock chip Si5351A have wrong pin numbers. The datasheets agree with the skill (Linear Technology LT5560, page 2, pin drawing; Silicon Labs Si5351A/B/C-B, page 33, table 20).
+
+KiCad's own schematic parity check agrees with XV-005 and XV-006 on the six boards compared. It lists 199 conflicts on s3power, nearly all renamed nets; XV-006 names the 3 pads that differ.
+
+Still missed, 17 of 45: three pin tables that need a datasheet and AD633 (PN-002 hands them to Claude), connector order against another board (bmu 1, irstrobe 1), send and receive or signal swaps without a fixed rule (picofusion 1, cm5drone 2, vco 2), missing capacitors on some supplies (teacup 4, pami 2, step 2), and what only the design's purpose tells (step 1, step 3, step 4, buchla 1, buchla 2).
+
+One Sonnet tester found 10 mistakes in the new checks and, in the one recheck, 8 more, mostly from the first repairs. All 18 are repaired and have tests of their own; the last 8 repairs were not rechecked by the tester. Left as it is:
+
+- XV-006 reports a two-pin speaker or buzzer that is turned round, because some have a polarity.
+- XP-004 says nothing about an RP2040 whose SPI goes only to a plain pin header or to another processor: it may be the slave there.
+- HP-006 needs four pins with usual port names (PA1, RB2, GPIO3, IO4, D5) to take a chip for a processor.
+
 ## Limits we chose
 
+- HP-004's 4.7 nF for drivers with separate transistors, 1.5 nF for chips with their own, HP-005's 470 ohm and HP-007's 0.8 V are our choices, far from usual values, so the findings say "Possible".
 - GP-001: a gap matters from a sixth of the distance that the signal's edge spans, at 5.6 ps/mm: 9 mm for USB, SPI and clocks, 1.2 mm for the very fast ones; half of it is a warning. The sixth is a common rule of thumb and our choice. Edge times: 300 ps (USB-IF, USB 2.0 Electrical Compliance Test Specification v1.08) and 42.5 ps (Diodes, HDMI 2.0 compliance report of the PI3HDX1204B1), both read from search results.
 
 - HP-002's 33 pF is our choice, not a datasheet figure. Most crystals ask for 6 to 20 pF, so the finding says "Possible" and sends the reader to the crystal's datasheet.
@@ -178,9 +222,12 @@ Left as it is: an output connector behind a fuse or shunt counts as a way in for
 | `test_emc_missing_decoupling` | USBLC6 stood for "some chip"; it now needs no capacitor, so the test uses LM358 |
 | `test_pcb_pm002_outline` | a connector may overhang |
 | `test_emc_usb_connectors`, `test_unfitted_readers` | a missing filter is a warning now, not an error |
+| `test_bootstrap_switch_node` | a pin whose name is not a supply's (SW, BST) and that reaches no supply is a "Possible" warning, not an error |
 | `test_spice_input_root`, `test_what_if_cli_modes` | removed: they test parts that were not imported |
 
 ## Sources of part figures
+
+Fixed-voltage versions: TPS630701 5 V (TI SLVSC58B, device comparison), TPS63021 3.3 V (SLVS916), TPS63061 5 V (SLVSA92C), TPS63001 3.3 V (TI product page). Bootstrap capacitor: LM5164 1.5 to 2.5 nF, and a larger one damages it (TI SNVSAU4C, SNVSB51C). 2N7002 gate threshold 1.0 to 2.5 V (onsemi 2N7002K). EN1 and EN2 of BQ24074 set the input current limit (TI SLUS810N).
 
 Read from the makers' datasheets through search results, not all opened as PDF: TPS54620 0.8 V, TPS54622 0.6 V (EP version), TPS54821 0.6 V, TPS54331 0.8 V (SLVS839), TPS62130 0.8 V, TLV62569 0.6 V, MP1584 0.8 V (Rev. 1.1), MT3608 0.6 V, SY8089 0.6 V, RT8059 0.6 V (DS8059-06), AP63203 3.3 V and AP63205 5.0 V. EN may float on TPS54331 ("Float this pin to enable"), MP1584 (1 µA pull-up) and XL6009 ("Floating is default high").
 

@@ -68,7 +68,8 @@ def check_routing(pcb: Dict) -> List[Dict]:
         return [_check("routing", "routing_completeness", "pass", msg)]
 
     # The analyzer moves its unrouted entries into findings[] as RT-001.
-    unrouted_list = sorted({n for f in pcb.get("findings", [])
+    from repeats import by_place
+    unrouted_list = sorted({n for f in by_place(pcb.get("findings", []))
                             if isinstance(f, dict) and f.get("rule_id") == "RT-001"
                             for n in (f.get("nets") or [])[:1]}
                            | {u.get("net_name", "?") for u in conn.get("unrouted", [])})
