@@ -31,7 +31,7 @@ Better than kicad-happy means: at least as many real problems found, clearly few
 1. Study kicad-happy and list its gaps (done 2026-12-25: `gaps.md`, `judged.md`).
 2. Owner picked gaps 1 to 11; all fixed (done 2026-12-25: `fixes.md`).
 3. Owner picked gaps 18 to 20; all fixed (done 2026-12-25: `fixes.md`).
-4. Fair test done 2026-12-26: 12 of 45 maker-found faults caught (`real-faults.md`). **Regular boards are not ready yet.** Gaps 34 to 45 are fixed since (`fixes.md`), which makes 28 of the 45. Next: a new fair test on faults nobody has looked at. After that the board-purpose questions.
+4. Fair test done 2026-12-26: 12 of 45 maker-found faults caught (`real-faults.md`). **Regular boards are not ready yet.** Gaps 34 to 45 are fixed since (`fixes.md`), which makes 28 of the 45. The third test, also fair, gave 28 of 142 (20 %), so the score on unseen faults has not risen. Next: gaps 46 to 58 (`gaps.md`), then another fair test with new boards. After that the board-purpose questions.
 5. High speed, then RF.
 
 ## "Before" results (kicad-happy 84dd153, v3.0.3)
@@ -86,6 +86,7 @@ Planted mistakes, as proposed to the owner (not yet approved): the skill is froz
 
 - The skill: `skills/kicad`, `skills/emc`, `skills/datasheets`. Tests: `python run_tests.py`; ours are in `tests/`, kicad-happy's in `tools/tests/`.
 - This repo held the old PCB Verify app until 2026-12-25. Its last full version is commit d402166. Gerber Gate was in `gerber-gate/` until then, its notes in `docs/gerber-gate/`.
+- A fair test: write the faults down from the makers' words and commit the list, then `study/fetch_faults.py`, `study/score.py`, `study/judge_faults.py` (each fault next to what the skill said) and `study/netlist_check.py` (our wiring against KiCad's netlist). `real_faults.txt`, `real_faults2.txt` and `real_faults3.txt` are used up: they are learning boards now.
 - `study/score.py <pivot> skills <tag>` runs all 35 board copies in about 7 minutes with KiCad's own check, 70 s without it (`GERBER_GATE_NO_KICAD=1`); `study/cuts.py` compares RT-001 with KiCad on cut tracks.
 - Second test, 27 new boards: `second-set.md`; gaps 18 to 26, all fixed.
 - Scripts used: `docs/study/` (first argument is the pivot folder).

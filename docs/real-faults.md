@@ -70,3 +70,33 @@ False errors on these boards: buchla C106 and C206 "backwards" on a negative sup
 - Real: zereader's ground is in two pieces (KiCad agrees); on c2c64 a crystal pad touches a button track (KiCad's own check); supply capacitors far away on mackerel08 U15 and megadesk U4.
 - False: 2 errors on pmw3610 (a capacitor between two pins of the same chip), "no capacitor on the USB supply" on zereader and lidar though it sits behind the fuse or bead, and missing USB-C resistors on powerbank, whose charger chip handles those pins itself.
 - Mostly true but of little use: distances to the board edge (40 lines) and overlapping part outlines (29). Repeats: 51 lines "value differs" on two boards because the layout holds only the symbol's name, and 14 lines for clocks near connectors.
+
+## Third test, fair as well (2026-12-26)
+
+87 more boards from 85 repositories, with 149 faults written down from the makers' own words before any board was downloaded (`study/real_faults3.txt`, commit 75a1351). Skill frozen at 9ffca46, KiCad's own check off, only errors and warnings count.
+
+**28 of 142 faults caught (20 %).** The two fair tests before gave 4 of 17 and 12 of 45. Together: 44 of 204, or 22 %. The fixes for gaps 34 to 45 did not raise the score on faults nobody has looked at. This test has three times as many faults as the last one, so its figure is the steadiest of the three.
+
+Seven of the 149 do not count, because the fault is not in the files: servo (R1 sits on the buzzer, not on the servo), psvr 2 (the pull-ups are there), comms 2 (the enable has a pull-up), gamepad (the wiring is right before the fix), pickit (only the net names changed), core2 (KiCad finds nothing unconnected either) and trackball (its schematic connects nothing at all, KiCad agrees).
+
+| Kind of fault | Caught | Missed |
+|---|---|---|
+| Missing or unconnected | tcu 1, jfox 1, jfox 2, airhockey 1 (the ground part), ds2, kvm 1, lima, solarpump, keystone, amplid 2, amplid 3, lepd 2, openstomp 1, shield | tcu 2 \*, capdis 3 \*, bread \*, mdb \*, meetinghub \*, hockey 2 \*, dsproj 1, dsproj 2, gridnet, digidash 1, train, pelec, amplid 1, comms 1, hottub, epaper 2, hrvbadge 2, hrvbadge 3, zamek 2, tpcharge 3, poefan 2, nrfkey 2, kvm 3, moray 2, beehive 2, terror, pdnkit 1 |
+| Backwards | timepix 2, adum, ecu 2, accord, zamek 1, spf 2, digidash 2 | capdis 1, spf 1, cupwarm, princeton |
+| Pin numbers or footprint wrong | poefan 1 | timepix 1, lepd2, cluster 1, ecu 1, giris 1, tpcharge 1, tpcharge 2, hockey 1, batbank 3, rheostat, supercart, max3237, treddy, allstar, ereader 1, openstomp 2, sailb1 2, poefan 3 |
+| Signals or connector order swapped | rover 1 | gamma 1, canbms, giris 2, midi2ble 3, cdcbadge 1, alia, tarsus, bothat, riser, badj, lepd 3, nrfkey 1 |
+| Nets joined by mistake | usbhub, sailb1 1 | psvr 1, gamma 2, bfdac 1, bfdac 2, capdis 2, esbadge, mcuboard, vuul, digidash 3 |
+| Chip wired in a way that cannot work | puck 1 (one of the two regulators) | hrvbadge 1, midi2ble 1, midi2ble 2, rover 2, qssc 1, qssc 2, openrx, dosing 1, dosing 2, puck 2, einkbox 1, epaper 1, beehive 1, amplid 4, pdnkit 2, pdnkit 3, ereader 4 |
+| Wrong value or above a limit | kvm 2, picothing | sunsprout, batbank 1, batbank 2, rtdm, einkbox 2, quad, zamek 3, cluster 2, epaper 3, burnwing, bldc, pcbeu, lepd 1, puck 3, giris 3, giris 4, giris 5 |
+| Pins of the processor module that are taken or read at start | | moray 1, airhockey 2, calclock 1, cdcbadge 2, ereader 2, ereader 3, uzetang |
+| Track too thin or too long | | dosing 3, calclock 2, cluster 3 |
+
+\* The skill saw these six, but listed them only as information. Under the rule they are missed.
+
+vuul's crossing tracks are reported in normal use, because KiCad's own check finds them. It was off here.
+
+**Real faults it found that no maker listed**, still there after their fixes: on train two logic chips get their supply backwards (KiCad's netlist agrees); on qssc ten surge diodes sit backwards; on allstar two (D7, D9); on tcu the TXS0108E and on poefan the CH340C have other pin numbers than KiCad's own symbols; on esbadge the I2C bus of the two sensors has no pull-ups; on gridnet two LEDs are backwards; on tcu, epaper and poefan 12 diodes and LEDs have a symbol and a footprint that disagree about pin 1.
+
+**False alarms.** The 87 boards give 5,078 errors and warnings, 31 for the median board. 1,276 of them are nets not yet routed on 19 unfinished boards, 1,054 are holes in solder pads. Of the 120 lines that claim a wiring fault, all were checked by hand: 24 are false (20 %), 2 are not settled (servo: the sensors may be modules with their own pull-ups) and 4 follow from trackball's empty schematic. The false ones are gap 57.
+
+**The wiring itself is read correctly.** On 85 of the 87 boards no pin is connected differently than in KiCad's own netlist (`study/netlist_check.py`; badj lacks two pins). On trackball KiCad finds no connections either, and giris is a file KiCad does not open. So the misses are missing checks, not wrong reading.

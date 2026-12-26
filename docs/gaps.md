@@ -1,6 +1,6 @@
 # Gaps in kicad-happy, ranked
 
-**Status 2026-12-26: gaps 1 to 11 and 18 to 20 are fixed (`fixes.md`). So are 12 to 17 and 21 to 45, as far as files alone allow. The limits that remain are listed in `fixes.md`.** The text below describes the unmodified version.
+**Status 2026-12-26: gaps 1 to 11 and 18 to 20 are fixed (`fixes.md`). So are 12 to 17 and 21 to 45, as far as files alone allow. **Open: 46 to 58, from the third test.** The limits that remain are listed in `fixes.md`.** The text below describes the unmodified version.
 
 Version 84dd153 (v3.0.3), unmodified, scripts only. Its written review with Claude was not tested and may catch some of the misses.
 
@@ -72,6 +72,26 @@ On three finished boards it gave 228 errors and warnings: **5 real, 64 false, 15
 | 45 | One line for each part or net when the cause is one: values that are only the symbol's name, clocks near connectors, plane coverage | noise | mackerel08 45 lines, lidar 11, buchla 60 | Small |
 
 Not possible from the files alone: connector order against another board (bmu, irstrobe), and which socket a jumper is meant to choose (step 3).
+
+## New gaps from the third test (`real-faults.md`), most useful first
+
+| # | Gap | Type | Proof | Size |
+|---|---|---|---|---|
+| 46 | A capacitor, diode, transistor or test point with one pin on nothing is only listed as information | missed | tcu D4, capdis C_byp1, bread C41, mdb Q15 and J9, meetinghub TP1, train U2: 6 faults | Small |
+| 47 | Pins of the processor module that are not free: read at start (ESP32-S3 GPIO0, 3, 45, 46), taken by the memory (GPIO35 to 37, GPIO16 and 17 on the WROVER), driven at start (GPIO39) | missed | moray, airhockey, calclock, ereader twice: 5 faults. One table with its sources | Small |
+| 48 | Transistor pin order against the package: small MOSFETs are 1 gate, 2 source, 3 drain; the tab is the drain; a PNP or P-channel part with its output side on the supply | missed | cluster, ecu, tpcharge, lepd2, timepix: 5 faults. Then three-pin regulators (giris) | Medium |
+| 49 | Nets joined by mistake: gate with drain or source, base with emitter, two different names on one net, an LED with both pins on ground | missed | psvr, gamma, bfdac twice, mcuboard: 5 faults | Medium |
+| 50 | Supply chips wired in a way that cannot work: input on ground, switching regulator without a coil, feedback pin of a fixed one, enable with the wrong polarity, second regulator fed by its own output | missed | hrvbadge, gridnet, digidash, midi2ble twice, rover, puck: 6 faults | Medium |
+| 51 | Send and receive not crossed when the chip sits behind a connector or its pin has a port name | missed | gamma, canbms, giris: 3 faults | Small |
+| 52 | A supply pin with no capacitor anywhere on its net is only listed as information, or not at all | missed | hockey, tpcharge, hrvbadge, zamek: 4 faults | Medium |
+| 53 | Backwards parts under a home-made symbol whose pins are only numbered 1 and 2 | missed | cupwarm Z1, Z3, Z4, spf D5, princeton C12, capdis D1 to D4: 4 faults. The footprint knows which pad is the cathode or plus | Medium |
+| 54 | Exposed pad on no net or on a wrong one; pads of the board that the symbol does not have | missed | terror U19, tpcharge, sailb1, poefan J6: 4 faults | Small |
+| 55 | I2C without pull-ups when only the net names say it is I2C, or on the low side of a level | missed | amplid, comms: 2 faults | Small |
+| 56 | Above a limit: transistor gate, enable pin, supply of a level shifter. Needs the datasheet figure | missed | sunsprout, batbank, rtdm, einkbox, quad: 5 faults | Large |
+| 57 | False wiring faults: LEDs on a negative supply (`N15A`, `VEE15`), the chip's own reference pins (VCOM, VBG, AVDD, DVDD, LDO), a supply through a net tie, "same address" though the address pins differ, USB-C pins that go to a chip, ground of a battery gauge, a net KiCad calls `<NO NET>` | false alarm | bfdac, dsproj, amplid, sunsprout, pdnkit, shield, vuul, picothing, usbhub, batbank, moray: 24 lines | Small |
+| 58 | A schematic that connects nothing: say so once instead of judging it | noise | trackball | Small |
+
+Not possible from the files alone, or only with the documents of a module: connector order (alia, tarsus, bothat, riser, badj, lepd 3), module pinouts (hockey, rheostat, allstar, supercart, max3237), values that depend on use (batbank 2, bldc, burnwing). The skill's written review reads datasheets and may find some of these. That was not tested.
 
 ## Recommended first five
 
