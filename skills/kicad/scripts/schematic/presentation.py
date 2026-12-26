@@ -4,6 +4,7 @@ analyses into the analyzer output dict.
 
 from kicad_core.classify import NON_COMPONENT_TYPES
 from kicad_core.render import normalize_severity
+from open_parts import check_open_parts
 from repeats import join_lists, join_repeats
 from kicad_core.values import component_value
 from kicad_core.project import (
@@ -245,6 +246,8 @@ def assemble_result(ctx, parsed, nets, bom, analyses, *, path, sheets_parsed,
 
     # NT-001 — single-pin nets weighted by pin type
     nt_findings = connectivity_issues.get("single_pin_net_findings", [])
+    # NT-002 / NT-003: parts with an open end, taken out of the NT-001 list
+    findings.extend(check_open_parts(all_components, nets, nt_findings))
     if nt_findings:
         findings.extend(nt_findings)
         join_repeats(findings)

@@ -10,7 +10,7 @@ from signal_detectors import audit_power_pin_dc_paths
 def found(*parts):
     ctx = circuit(*parts)
     top = detect_topologies(ctx)
-    return [(f["rule_id"], f["severity"]) for f in run_gate_checks(ctx, top["power_regulators"], top["crystal_circuits"]) if f["rule_id"].startswith("HP")]
+    return [(f["rule_id"], f["severity"]) for f in run_gate_checks(ctx, top["power_regulators"], top["crystal_circuits"]) if f["rule_id"].startswith("HP") and f["rule_id"] != "HP-008"]      # these small circuits have no capacitors at their supplies
 
 
 def buck(*more, boot="BOOT", value="TPS54821"):

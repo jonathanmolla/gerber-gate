@@ -799,6 +799,11 @@ _CC_STEM_RES = {stem: re.compile(re.escape(stem) + ("" if stem == "cypd317" else
                 for stem in TYPE_C_CC_CONTROLLERS}
 
 
+def needs_external_rd(comp: dict) -> bool:
+    """A CC chip that leaves the 5.1k resistors to the board."""
+    return any(k in ((comp.get("value") or "") + " " + (comp.get("lib_id") or "")).lower() for k in _CC_NEEDS_EXTERNAL_RD)
+
+
 def type_c_cc_controller(comp: dict) -> bool | None:
     """True for a listed USB PD controller, False for a listed CC-only controller, None for any
     other part. Read from the value and the whole lib_id."""

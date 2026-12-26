@@ -666,6 +666,22 @@ All schematic rule findings appear in `findings[]`. The following rule IDs are p
 | SS-003 | `audit_sourcing_gate` | MPN coverage 80–100% | info |
 | NT-001 | `analyze_connectivity` | Single-pin net: signal pin. I/O pins, spare outputs and connector contacts are joined into one line per board (`count`, `places`); a feedback, enable, reset, supply or similar pin keeps its own line | warning |
 | NT-001 | `analyze_connectivity` | Single-pin net: power_out or passive pin | info |
+| NT-002 | `check_open_parts` | A resistor, capacitor, diode, transistor or similar part with an end on no other pin, a test point on nothing, or a connector with one or two named signals that go nowhere else. Its pins are left out of NT-001 | warning |
+| NT-003 | `check_open_parts` | At least 90 % of the pins are alone on their net: the schematic connects nothing. Replaces NT-001 and NT-002 | error |
+| NT-004 | `check_joined_nets` | Both ends of a part on one net, or two terminals of a transistor joined | error, warning |
+| NT-005 | `check_joined_nets` | Two unlike signal names on one net | error, warning |
+| NT-006 | `note_parts_left_out` | Chips, transistors or diodes marked "Exclude from board": most checks skip them. When they belong to a second board, check their circuit by hand | info |
+| PN-003 | `check_transistor_pins` | Pin order of a transistor that is unusual for its package | warning |
+| PN-004 | `check_missing_pads` | The symbol lacks pins that the part or footprint has: the pad under the chip, half of a USB-C socket | warning |
+| PN-005 | `check_missing_pads` | Pins called D, G and S on a footprint with numbered pads: nothing gets connected | error |
+| PN-006 | `check_missing_pads` | Diode symbol with two pins on a footprint with three pads | error, warning |
+| PO-007 | `check_transistor_pins` | Transistor turned round: PNP collector on the supply, reversed P-channel load sharing | error, warning |
+| EP-001 to EP-004 | `check_esp_pins` | ESP32 pins that belong to the memory, can only read, or are held wrong at start-up. EP-004 (info) lists the start-up pins in use | error, warning, info |
+| HP-008 | `check_bare_supply_nets` | Supply pin with no capacitor anywhere on its net | warning |
+| PW-003 to PW-006 | `check_supply_wiring` | Power input on ground, switching pin without coil or with the coil on the wrong side, charger kept off by its enable pin | error |
+| PW-007 to PW-011 | `check_part_limits` | Level shifter sides exchanged, MOSFET that its gate voltage cannot turn on, more than 20 V gate to source, reverse protection that a charger defeats, enable pin on a supply it does not stand | error, warning |
+| XP-006 | `check_serial_lines` | Send and receive exchanged | error |
+| XP-007 | `check_missing_pads` | Pin order of a Qwiic or STEMMA QT connector | error |
 | RS-001 | `audit_rail_sources` | Rail has no declared source (no power_out pin, no PWR_FLAG, no bridged-jumper or regulator output; a power mux's output counts only through a sourced input) | warning |
 | RS-001 | `join_capacitor_only_supplies` | Supply pins of one chip that reach only their own capacitors: one "Possible" line per chip (`source_path: capacitor_only`). Look in the datasheet whether the chip makes these supplies itself | warning |
 | RS-002 | `audit_rail_sources` | Rail depends on user closing an open jumper | error |
@@ -701,6 +717,22 @@ For each IC in the design:
    finding needs an evidence block: at least one design anchor
    (component/net/pin) and at least one source (datasheet quote
    and/or computation).
+
+**Five things to do for every board, because reviews tend to skip them:**
+
+- **The maker's circuit, part by part.** For the processor and each supply chip, open the reference circuit and compare the value at every
+  pin. Watch for neighbouring pins that need different capacitors (DEC, VCAP, REG pins): they are easily exchanged.
+- **Pins that are not used.** Look up what the datasheet wants there: open, ground, supply or a resistor.
+- **The moment of start-up.** For each processor pin that switches something: what does it do during reset, in the bootloader and in USB
+  download mode, and does the chip have a pull resistor inside? A weak external resistor (100k) loses against one of about 45k inside. Then ask
+  what a heater, motor, panel or relay does in that moment.
+- **The way of the supply.** Follow it from the plug to each regulator: the narrowest track against the current, and the capacitors at the
+  entry against the largest load step.
+- **Situations outside normal use.** Battery reversed, battery nearly empty, charger connected without a battery, one of two supplies off,
+  cable plugged in under power.
+
+A danger that needs a condition is still a finding: write the condition into it. "Small points" is only for things that cannot stop the
+board from working and cannot damage anything.
 
 Then check interacting pairs: shared rails (sequencing, combined load), bus partners (voltage levels, pull-up ownership), thermal neighbors. Freestyle digging is encouraged — follow what looks wrong.
 

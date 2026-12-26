@@ -32,7 +32,7 @@ class PullUps(unittest.TestCase):
 
     def test_i2c_unknown_device(self):
         u = sensor(value="XYZ123")
-        self.assertEqual(found(u, chip("U2", MCU, PB7="SDA", PB6="SCL")), [("PU-001", "warning", "SDA"), ("PU-001", "warning", "SCL")])
+        self.assertEqual(found(u, chip("U2", MCU, PB7="SDA", PB6="SCL")), [("PR-001", "warning", "SDA"), ("PR-001", "warning", "SCL")])       # said once
         self.assertEqual(found(u, chip("U2", MCU, PB7="SDA", PB6="SCL"), R("R1", "4.7k", "+3V3", "SDA"), R("R2", "4.7k", "+3V3", "SCL")), [])
 
     def test_fault_pin_names(self):

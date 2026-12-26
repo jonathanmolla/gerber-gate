@@ -106,7 +106,8 @@ def for_footprint(symbols: "list[dict]", footprint: str) -> "dict | None":
     return next((s for s in symbols if name and any(fnmatch.fnmatch((full if ":" in p else name).upper(), p.upper()) for p in s["footprints"])), None)
 
 
-_ALIAS = {"GATE": "G", "DRAIN": "D", "SOURCE": "S", "BASE": "B", "COLLECTOR": "C", "EMITTER": "E", "VSS": "GND", "NRST": "RESET", "RST": "RESET", "NRESET": "RESET"}
+_ALIAS = {"GATE": "G", "DRAIN": "D", "SOURCE": "S", "BASE": "B", "COLLECTOR": "C", "EMITTER": "E", "VSS": "GND", "NRST": "RESET", "RST": "RESET", "NRESET": "RESET",
+          "VO": "VOUT", "OUT": "VOUT", "OUTPUT": "VOUT", "VI": "VIN", "IN": "VIN", "INPUT": "VIN"}
 
 
 def _words(name: str) -> "set[str]":

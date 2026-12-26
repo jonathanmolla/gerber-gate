@@ -7,9 +7,16 @@ PO-006  chip supplied backwards                XP-002  USB-C contacts on the wro
 XP-005  surge part that protects nothing
 XP-003  antenna connector without a ground     XP-004  data and clock swapped at a processor's pins
 PW-001  enable fed by the output it switches   PW-002  chip whose supply inputs reach nothing
+XP-006  send and receive exchanged (serial_lines.py)   PN-004 to PN-006, XP-007  pins against pads, Qwiic pin order (missing_pads.py)
+PW-007 to PW-011  well-known parts outside their limits (part_limits.py)
+PW-003 to PW-006  supply chips wired so that they cannot work (supply_wiring.py)
 HP-004  bootstrap capacitor far too small      HP-005  gate resistor far too large
 PN-001  pin numbers differ from KiCad's symbol
+NT-004, NT-005  wires joined by mistake (joined_nets.py)   NT-006  parts that most checks skip
+PN-003, PO-007  transistors with two pins exchanged (transistor_pins.py)
 HP-007  gate that a divider keeps too low
+EP-001 to EP-004  pins of an ESP32 that are not free (esp_pins.py)
+HP-008  a supply without any capacitor
 HP-006  transistor gate nothing holds off      RV-001  a regulator set to another voltage than its output net is named after
 
 Each check needs evidence on both sides of the part. Where the schematic does not show which way current
@@ -21,6 +28,13 @@ from __future__ import annotations
 import re
 
 import kicad_symbols
+from esp_pins import check_esp_pins
+from joined_nets import check_joined_nets
+from missing_pads import check_missing_pads
+from part_limits import check_part_limits
+from serial_lines import check_serial_lines
+from supply_wiring import check_supply_wiring
+from transistor_pins import check_transistor_pins
 from detector_helpers import is_esd_array_ic, is_fitted, is_tvs_diode, symbol_name
 from finding_schema import make_finding, make_provenance
 from kicad_core.netnames import net_leaf, negative_split_rails, parse_voltage_from_net_name
@@ -31,11 +45,15 @@ from signal_detectors import _bootstrap_capacitor, _is_bootstrap_pin_name, _name
 
 GND, POS, NEG = "ground", "positive", "negative"
 _RETURN_NET = re.compile(r"(?:\+?\d+V\d*|V[A-Z]+|PWR|POWER|SUPPLY)[_-]?(?:RTN|RET|RETURN)")       # 5V_RTN is the way back, not a supply
+_CELL_MINUS = re.compile(r"(?:V?BATT?|CELLS?|PACK)_?(?:N|NEG|MINUS)")         # the minus of a battery, on which its gauge and protection sit
 _THROUGH = ("fuse", "ferrite_bead", "switch", "inductor", "jumper", "net_tie")
 
 
 # PWR_BTN_TRIGGER, PWR_LATCH_G: signals of a power button circuit, though their names start like a supply's
 _POWER_BUTTON_NET = re.compile(r"(?:\w+_)?(?:PWR|POWER)_?(?:BTN|BUTTON|KEY|LATCH|GATE|HOLD|TRIG|TRIGGER|KILL|WAKE|REQ)(?:_\w+)?")
+
+
+_PLUS_NET = re.compile(r"(?:HV|HT|DC|PV|SOLAR|CELLS?|PWR|SUPPLY|BATT?(?:ERY)?|V?BATT?|VIN|V)[_ ]?\+")
 
 
 class _Wiring:
@@ -78,16 +96,24 @@ class _Wiring:
             return None
         if self.ctx.is_ground(net) or _RETURN_NET.fullmatch(net_leaf(net).upper()):
             return GND
-        if not self.ctx.is_power_net(net):
-            return None
         leaf = net_leaf(net).upper()
+        if _PLUS_NET.fullmatch(leaf):
+            return POS
+        if not self.ctx.is_power_net(net):
+            return NEG if self._minus_supply(net, leaf) else None
         if _POWER_BUTTON_NET.fullmatch(leaf):
             return None
         v = self.volts(net)
         if (v is not None and v < 0 or net in self.negative or leaf in self.vn or leaf.startswith(("-", "VEE", "VNEG", "NEG"))
-                or leaf.endswith(("-", "NEG")) or leaf in ("V-", "VN", "VSS", "VSSA")):
+                or leaf.endswith(("-", "NEG")) or leaf in ("V-", "VN", "VSS", "VSSA") or _CELL_MINUS.fullmatch(leaf)
+                or v is None and self._minus_supply(net, leaf)):
             return NEG
         return POS
+
+    def _minus_supply(self, net, leaf):
+        """A supply whose name nobody knows (N15A_L): called VEE, or on the V- supply pin of a chip and on no V+ pin."""
+        names = {(p.get("pin_name") or "").strip().upper() for p in (self.ctx.nets.get(net) or {}).get("pins", []) if str(p.get("pin_type") or "").startswith("power_in")}
+        return bool(re.fullmatch(r"VEE\d*(?:_\w+)?", leaf)) or bool(names & {"V-", "VS-", "-VS", "VEE"}) and not names & {"V+", "VS+", "+VS", "VCC"}
 
     def volts(self, net):
         """The voltage the net's own name or the user's configuration states. Estimates are left out."""
@@ -283,6 +309,8 @@ def _only_takes(w, net, ref):
                 return []
         elif c["type"] == "ic" and (kind == "power_in" or kind == "input" and re.match(r"^(EN|~?\{?SHDN|RUN|ON|CE|VIN|IN\b)", pin.upper())):
             users += [c] if kind == "power_in" and c not in users else []
+        elif c["type"] == "ic" and kind in ("passive", "unspecified", "") and re.fullmatch(r"P?V?IN|VI|EN|V(?:CC|DD)", pin.strip().upper()):
+            users += [c] if pin.strip().upper() != "EN" and c not in users else []              # a home-made symbol without pin types
         else:
             return []
     return users
@@ -301,7 +329,7 @@ def check_diode_polarity(ctx, w):
         out += _check_led(ctx, w, comp, a, k) if comp["type"] == "led" else []
         if comp["type"] == "led" or _TWO_WAY.search(text):
             continue
-        tvs = is_tvs_diode(comp)
+        tvs = is_tvs_diode(comp) and not re.search(r"SCHOTTKY|RECTIFIER", str(comp.get("value") or ""), re.I)       # the value beats a borrowed symbol
         clamp = tvs or bool(_ZENER.search(text))
         kind = "TVS" if tvs else "zener" if clamp else "diode"
         hit = None                                                              # (what happens, is it certain, consequence)
@@ -312,6 +340,9 @@ def check_diode_polarity(ctx, w):
                 hit = f"it holds {_name(a)} at about 0.7 V instead of clamping it only when the voltage is too high", False, "The signal cannot rise and the clamp does not protect it"
             elif la == POS and lk is None and not _diode_pins(w, k, ref, _CATHODE):
                 hit = f"it always conducts from {_name(a)} instead of clamping", False, f"{_name(k).capitalize()} is held near {_name(a)}, and the clamp does not protect it"
+        elif la == POS and lk is None and (second := next((c for c in _diode_pins(w, k, ref, _ANODE) if not is_tvs_diode(c) and not _ZENER.search(_text(c)) and c["type"] == "diode"
+                                                          and w.level((_anode_cathode(w, c) or (None, None))[1]) == GND), None)):
+            hit = f"together with {second['reference']} it conducts from {_name(a)} straight to {_name((_anode_cathode(w, second))[1])}, as in a bridge that is turned round", True, "Shorts the supply, or gives it the wrong sign"
         elif lk == GND and la is None:
             coil, driver = _switching_node(w, a, ref)
             if coil and driver:
@@ -962,7 +993,7 @@ def check_charge_pump(ctx, w, _regulators, _crystals):
 
 # --- PW-001 and PW-002: enables and supply inputs ------------------------------------------------------------
 
-_ENABLE_PIN = re.compile(r"(?:EN|ENABLE|RUN|CE|SHDN|ON|ON/OFF|EN/UVLO)\d?")
+_ENABLE_PIN = re.compile(r"(?:EN|ENABLE|RUN|CE|SHDN|ON|ON/OFF|ON/~OFF|EN/UVLO)\d?")
 
 
 def check_enable_source(ctx, w, regulators, _crystals):
@@ -1029,6 +1060,53 @@ def check_unsupplied_chip(ctx, w, _regulators, _crystals):
                                 f"No other part is on the net of {listed}, and {ref} has no other supply pin.", f"Connect the supply input of {ref}.",
                                 [pins[num][1] for num in alone], True, "The chip does not work"))
     return out
+
+
+# --- HP-008: a supply without any capacitor --------------------------------------------------------------------
+
+_MODULE = re.compile(r"DEV-?KIT|XIAO|FEATHER|NODEMCU|SUPER ?MINI|\bPICO\b|NANO|TEENSY|ARDUINO|BLUE ?PILL|WEMOS|\bD1 ?MINI|MODULE|BREAKOUT|BOARD|GY-\d+|\bCM[45]\b|SOCKET", re.I)
+
+
+def check_bare_supply_nets(ctx, w, _regulators, _crystals):
+    """A supply that feeds chips and has no capacitor anywhere, not even behind a bead, coil, fuse, switch or jumper."""
+    out = []
+    for net, info in ctx.nets.items():
+        if info.get("no_connect") or w.level(net) in (GND, NEG) or w.level(net) is None and net.startswith("__unnamed") or _SWITCHED_NODE.search(net_leaf(net).upper()):
+            continue
+        fed = {}
+        for c, pin, kind in w.on(net):
+            name = re.sub(r"[{}~\s]", "", pin or "").upper()
+            if (c["type"] == "ic" and _SUPPLY_PIN.fullmatch(name) and kind in ("power_in", "passive", "unspecified", "bidirectional", "")
+                    and not (name == "VS" and any(_HIGH_SIDE.fullmatch((n or "").strip().upper()) for n, _ in w.pins(c["reference"]).values()))
+                    and not is_esd_array_ic(c) and not _MODULE.search(_text(c)) and len({n for _, n in w.pins(c["reference"]).values()}) > 2):
+                fed.setdefault(c["reference"], []).append(pin)
+        if any(c["type"] == "battery" for c, _, _ in w.on(net)):        # a backup cell at a clock chip is steady by itself; a charger needs its capacitor
+            fed = {r: p for r, p in fed.items() if any(re.search(r"VBUS|VSYS|CHG|ISET|PROG", n or "", re.I) for n, _ in w.pins(r).values())}
+        if not fed or w.level(net) is None and len({c["reference"] for c, _, _ in w.on(net)}) < 2 or _has_capacitor(w, net):
+            continue
+        chips = sorted(fed)
+        listed = ", ".join(f"{r} ({fed[r][0]})" for r in chips[:5]) + (f" and {len(chips) - 5} more" if len(chips) > 5 else "")
+        out.append(_finding(ctx, "HP-008", ctx.comp_lookup[chips[0]], f"No capacitor anywhere on {_name(net)}, which supplies {listed}",
+                            f"No capacitor is on this net or behind a bead, coil, fuse, switch or jumper on it. Nearly every chip needs one at each supply pin, usually 100 nF, and a regulator or charger more.",
+                            f"Look up in the datasheet of {chips[0]} which capacitors {fed[chips[0]][0]} needs, and place them next to the pin.", [net], True,
+                            "The chip resets or misbehaves when its current changes, and a regulator may oscillate", chips[1:], severity="warning"))
+    return out
+
+
+_HIGH_SIDE = re.compile(r"VB\d?|HB\d?|V?BST|V?BOOT")                 # a chip with such a pin drives an upper transistor, and its VS is that one's source
+_SWITCHED_NODE = re.compile(r"(?:^|_)(?:SW|LX|PH|PHASE)(?:_|\d|$)|_EN(?:_|$)|DETECT|SENSE")
+
+
+def _has_capacitor(w, net, seen=(), depth=2):
+    for c, _, _ in w.on(net):
+        if c["type"] == "capacitor" or c["type"] == "other" and re.fullmatch(r"[a-z]?C\d+\w?", c["reference"]):
+            return True
+        ohms = w.ctx.parsed_values.get(c["reference"])
+        if depth and (c["type"] in _THROUGH or c["type"] == "resistor" and ohms is not None and ohms <= 10):
+            other = w.far(c["reference"], net)
+            if other and other not in seen and w.level(other) != GND and _has_capacitor(w, other, (*seen, net), depth - 1):
+                return True
+    return False
 
 
 # --- HP-005 and HP-006: transistor gates ---------------------------------------------------------------------
@@ -1256,10 +1334,27 @@ def check_processor_pins(ctx, w, _regulators, _crystals):
     return out
 
 
+def note_parts_left_out(ctx, w):
+    """NT-006: most checks skip a part marked "Exclude from board"; said once, so that nobody takes its circuit for checked."""
+    parts = {c["reference"]: c for c in ctx.components if c.get("on_board") is False and not c.get("dnp") and len(w.pins(c["reference"])) > 1}
+    if not any(c["type"] in ("ic", "transistor", "diode", "led") for c in parts.values()):
+        return []
+    refs = list(parts)
+    few = ", ".join(refs[:10]) + (f" and {len(refs) - 10} more" if len(refs) > 10 else "")
+    return [_finding(ctx, "NT-006", parts[refs[0]], f"{len(refs)} part{'s' * (len(refs) > 1)} marked \"Exclude from board\", so most checks skip {'them' if len(refs) > 1 else 'it'}: {few}",
+                     f"The marked parts are {', '.join(refs)}. If they belong to a second board, their circuit has not been checked here.",
+                     "Nothing to do if they are meant to be left out. To check them, take the mark off in a copy of the schematic and run the check on that.", [], True,
+                     "A fault in the circuit of these parts is not found", refs[1:], "info")]
+
+
 def run_gate_checks(ctx: AnalysisContext, regulators: list[dict] = (), crystals: list[dict] = ()) -> list[dict]:
     w = _Wiring(ctx)
-    helpers = [f for check in (check_bootstrap, check_crystal_capacitors, check_charge_pump, check_enable_source, check_unsupplied_chip,
-                                 check_gate_resistors, check_antenna_ground, check_symbol_pins, check_idle_protection, check_processor_pins) for f in check(ctx, w, regulators, crystals)]
-    return check_output_voltage(ctx, w, regulators) + helpers + [f for check in (check_capacitor_polarity, check_diode_polarity, check_diode_footprints, check_transistor_polarity,
-                                                                check_chip_supply, check_usb_c_contacts, check_swapped_signals)
-            for f in check(ctx, w)]
+    out = check_output_voltage(ctx, w, regulators)
+    for check in (check_bootstrap, check_crystal_capacitors, check_charge_pump, check_enable_source, check_unsupplied_chip, check_gate_resistors, check_antenna_ground, check_symbol_pins,
+                  check_idle_protection, check_processor_pins, check_bare_supply_nets):
+        out += check(ctx, w, regulators, crystals)
+    for check in (check_capacitor_polarity, check_diode_polarity, check_diode_footprints, check_transistor_polarity, check_chip_supply, check_usb_c_contacts, check_swapped_signals, check_esp_pins,
+                  note_parts_left_out, check_transistor_pins, check_joined_nets, check_supply_wiring, check_serial_lines, check_missing_pads, check_part_limits):
+        out += check(ctx, w)
+    renumbered = {f["components"][0] for f in out if f["rule_id"] == "PN-001"}      # a pin table that is wrong as a whole is said once
+    return [f for f in out if f["rule_id"] != "PN-004" or f["components"][0] not in renumbered]

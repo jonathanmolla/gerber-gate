@@ -186,6 +186,33 @@ One Sonnet tester found 10 mistakes in the new checks and, in the one recheck, 8
 - XP-004 says nothing about an RP2040 whose SPI goes only to a plain pin header or to another processor: it may be the slave there.
 - HP-006 needs four pins with usual port names (PA1, RB2, GPIO3, IO4, D5) to take a chip for a processor.
 
+## Gaps 46 to 65: what the third test and the written review missed
+
+**62 of the 142 faults of the third test are caught now, 28 before.** The checks were written with these faults in view, so 62 is not a fair score. The next fair test needs new boards.
+
+| Gap | What is new | Faults it now finds |
+|---|---|---|
+| 46, 58 | NT-002: a part with an end on nothing is a warning, joined into one line when there are many. NT-003: a schematic that connects nothing is said once | tcu 2, capdis 3, bread, mdb, meetinghub |
+| 47 | EP-001 to EP-004: ESP32 pins that belong to the memory, can only read, or are held wrong at start-up. EP-004 lists the start-up pins in use, as information | ereader 2 |
+| 48 | PN-003: pin order that a transistor's package does not have. PO-007: PNP or P-channel part turned round | timepix 1, cluster 1, ecu 1, lepd2, tpcharge 1. PN-001 also finds giris 1 |
+| 49 | NT-004: both ends of a part, or two terminals of a transistor, on one net. NT-005: two unlike signal names on one net | psvr 1, mcuboard, bfdac 1, bfdac 2 |
+| 50 | PW-003 to PW-006: power input on ground, switching pin without its coil, coil on the wrong side, charger kept off. PW-001 knows more enable pins | hrvbadge 1, gridnet, digidash 1, midi2ble 1, rover 2, and the second half of puck 1 |
+| 51 | XP-006: send and receive not crossed, transceivers included | gamma 1, canbms |
+| 52 | HP-008: a supply without any capacitor | hockey 2 |
+| 53 | PO-002 understands home-made symbols, surge parts called Z1, and a bridge turned round | cupwarm, spf 1, capdis 1 |
+| 54 | PN-004: pads that the symbol lacks, such as the pad under a chip | terror 1, poefan 3 |
+| 55 | PR-001: I2C without pull-ups also for chips that are not on the list, by their pin names; "Possible" | amplid 1 |
+| 56 | PW-007 to PW-011: known parts outside the limits of their datasheets | rtdm, quad, batbank 1, einkbox 1 |
+| 57 | The false wiring faults of the third test | 20 false lines gone, 2 more now say "Possible". No real one was lost |
+| 59, 60 | PN-005: lettered pins on numbered pads. PN-006: diode with two pins on three pads | teacup Q1 and Q2; fuel Q4, Q5 and D1; bfdac, 8 diodes. No maker listed them; on fuel the board file confirms that Q4 gets no net |
+| 61 | XP-007: order of a Qwiic or STEMMA QT connector | shield U1, U14, U17 |
+| 62 to 65 | SKILL.md: five things that reviews skip (the maker's circuit part by part, unused pins, the moment of start-up, the way of the supply, situations outside normal use), and a danger with a condition is a finding | not measured yet |
+| - | NT-006, information: names the parts marked "Exclude from board", because most checks skip them (4 of 139 boards) | |
+
+Gaps 62 to 64 have no check of their own: only one board proves each, and a rule made from one board would guess. They are instructions for the review instead.
+
+Still missed: princeton C12 (a capacitor under a home-made symbol between two unnamed nets), the second half of tpcharge (pad under the TP4056, capacitors at the charger), start-up pins that EP-004 only lists as information (moray, airhockey, calclock, ereader 3), and values that need the datasheet of a part we have no limit for (sunsprout, einkbox 2).
+
 ## Limits we chose
 
 - HP-004's 4.7 nF for drivers with separate transistors, 1.5 nF for chips with their own, HP-005's 470 ohm and HP-007's 0.8 V are our choices, far from usual values, so the findings say "Possible".

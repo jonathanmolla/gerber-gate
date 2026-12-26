@@ -34,7 +34,9 @@ _TOUCH_MARKERS = ("touch", "capacitive", "captouch", "cap_touch")
 #           high level, floating reads low.
 #   BQ25628, BQ25629  TI SLUSEG4C, Table 6-1 (p. 6): CE "Active Low Charge Enable Pin".
 #   BQ25628E          TI SLUSFA4C (rev. Feb 2025), Table 6-1 (p. 6): CE "Active Low Charge Enable Pin".
-_ACTIVE_LOW_EN_PARTS = re.compile(r"^(?:XL1509|XL7015|BQ2562[89])", re.IGNORECASE)
+#   BQ24072 to BQ24079, BQ24230, BQ24232  TI SLUS810 (rev. N) and SLUS821 (rev. J), pin functions: CE is an active-low
+#           input, "Connect CE to a high logic level to disable battery charging".
+_ACTIVE_LOW_EN_PARTS = re.compile(r"^(?:XL1509|XL7015|BQ2562[89]|BQ2407[2-9]|BQ2423[02])", re.IGNORECASE)
 
 # Active-low enable pin names spelled without an overbar, upper-cased.
 ACTIVE_LOW_ENABLE_NAMES = ("CE#", "CE_N", "/CE", "NCE", "EN#", "EN_N", "/EN", "NEN")
@@ -318,6 +320,10 @@ def _not_a_chip(lib_id: str, value: str, footprint: str, pins: list | None) -> s
 _SHEET_LETTER = re.compile(r"[a-z]{1,2}(?=(?:R|C|L|D|Q|U|J|Y|X|F|K|P|S|T|M|H|FB|IC|SW|TP|JP|RN|RV|LED|BT|CN|BZ)\d)")
 
 
+# A word in front, where the part's own letters and number follow: BAT_Q1, PWR_LED1. In R_LED1 the letter in front is the part's.
+_GROUP_IN_FRONT = re.compile(r"([A-Z]{2,}_)(?=(R|C|L|D|Q|U|J|Y|X|F|FB|IC|SW|TP|JP|RN|RV|LED)\d+$)(?<!^RS_)(?<!^RN_)(?<!^SW_)(?<!^LED_)(?<!^IC_)(?<!^FB_)(?<!^JP_)(?<!^TP_)(?<!^RV_)(?<!^CN_)(?<!^BT_)")
+
+
 def bare_reference(ref: str) -> str:
     """The reference without a small sheet or channel letter in front: dU1 is U1, bC10 is C10."""
     m = _SHEET_LETTER.match(ref or "")
@@ -349,6 +355,10 @@ def classify_component(ref: str, lib_id: str, value: str, is_power: bool = False
     # KiCad uses #PWR for all power symbols including GND, VCC, +3V3, etc.
     if ref.startswith("#PWR"):
         return "power_symbol"
+
+    if m := _GROUP_IN_FRONT.match(ref):                 # BAT_Q1 is a transistor; BAT_TP1 with eight pins is a TP4056, no test point
+        return "ic" if m[2] == "TP" and pins is not None and len(pins) > 4 else classify_component(
+            ref[m.end(1):], lib_id, value, is_power, footprint, in_bom, description, pins)
 
     prefix = ""
     for c in ref:
@@ -749,6 +759,8 @@ def classify_component(ref: str, lib_id: str, value: str, is_power: bool = False
                     return "transformer"
             return result
 
+    if prefix == "Z" and re.match(r"(?:Diode_|.*:D_)", footprint or ""):               # a zener or surge diode under a home-made symbol
+        return "diode"
     # dU1, aJ2, bC10: a small letter for the sheet or channel in front of the usual ones
     bare = bare_reference(ref)
     if bare != ref:

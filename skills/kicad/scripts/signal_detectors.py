@@ -6152,6 +6152,11 @@ def is_charge_pump_pin(pin_name: str) -> bool:
     return bool(_CHARGE_PUMP_PIN.fullmatch((pin_name or "").upper().replace("_", "")))
 
 
+# A chip's own reference or bias, which takes a capacitor and nothing else: VCOM (TI PCM1690 SBAS448, pin 26 "Voltage common
+# decoupling"), VBG (TI TPA3255, "internal reference"), VCM, VMID
+_OWN_REFERENCE_PIN = re.compile(r"A?V_?(?:COM|CM|MID|BG)\d?|BG|VBG_?CAP|(?:VREF|REF)_?(?:CAP|BYP|DECAP|FILT)")
+
+
 def _is_internal_regulator_pin(pin_name: str, part: str = "") -> bool:
     """True for an IC pin named as its internal regulator's output; *part* is the part's
     value, lib_id and MPN text, for the names that count only on a named part."""
@@ -6569,6 +6574,11 @@ def audit_power_pin_dc_paths(ctx: AnalysisContext,
             if not saw_capacitor_on_path:
                 continue
 
+            # nothing but this chip and capacitors on the net, while another supply pin of the chip is fed
+            _fed = {n for _pn, n, _pt in ref_pins.get(ref, []) if n and n != net_name and _pt == "power_in" and _is_dc_rail(n)}
+            _only_caps = bool(_fed) and all(q.get("component") == ref or _is_capacitor(q.get("component") or "") for q in net_info.get("pins", []))
+            if _only_caps and _OWN_REFERENCE_PIN.fullmatch(pin_name.strip().upper()):
+                continue
             pin_label = f"{ref}.{pin_num}"
             if pin_name:
                 pin_label += f" ({pin_name})"
@@ -6588,7 +6598,8 @@ def audit_power_pin_dc_paths(ctx: AnalysisContext,
                                  or _is_internal_regulator_pin(
                                      pin_name, " ".join(str(_part.get(k) or "")
                                                         for k in ("value", "lib_id", "mpn"))))
-            _maybe = _other_name and not _is_internal_rail
+            # a chip fed with more than 5.5 V (a power amplifier, a gate driver) mostly makes its low supplies itself
+            _maybe = (_other_name or _only_caps and any((ctx.rail_voltage(n) or _parse_voltage_from_net_name(n) or 0) > 5.5 for n in _fed)) and not _is_internal_rail
             _severity = 'info' if _is_internal_rail else 'warning' if _maybe else 'error'
             _summary_prefix = (
                 f"IC power pin {pin_label} on internal-LDO rail "

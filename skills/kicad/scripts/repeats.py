@@ -23,6 +23,7 @@ _KEEP = {
 }
 # rule: (how many it takes, what is said of them, "{n}" being the number, advice or None for that of the first)
 _LISTS = {
+    "NT-002": (4, "{n} parts have an end that connects to nothing", "Look for missing wires and misspelt labels at these parts, and mark the ends that are meant to stay open with KiCad's no-connect flag."),
     "RT-001": (12, "{n} nets are not fully connected", "Route these nets. With this many the board looks unfinished; check it again when it is routed."),
     "PM-002": (4, "{n} parts are {kind}", None),
     "PM-001": (6, "{n} pairs of parts overlap", "Move these parts apart, or correct their courtyards if the parts themselves fit."),

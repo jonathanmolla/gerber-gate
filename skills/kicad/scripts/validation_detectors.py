@@ -310,7 +310,8 @@ def _next_to_rail(ctx: AnalysisContext, net: str) -> bool:
 # Outputs that can only pull down. INT, DRDY, BUSY and the like are often push-pull, so they are not here.
 _OPEN_DRAIN_OUTPUTS = frozenset(('FAULT', 'FLT', 'FLAG', 'ALERT', 'PG', 'PGOOD', 'POWERGOOD', 'STAT', 'STAT1', 'STAT2', 'CHG', 'OPENDRAIN', 'SDA', 'SCL',
                                  'INTSQW', 'SQWINT'))      # clock chips: DS3231, DS1307
-_PULLED_UP_INSIDE = re.compile(r'TXS0?1|LSF010', re.I)
+# u-blox receivers: the MAX-M10S integration manual (UBX-20053088) says that the pull-ups inside are sufficient for most applications
+_PULLED_UP_INSIDE = re.compile(r'TXS0?1|LSF010|\b(?:MAX|NEO|SAM|ZED|MIA|CAM|ZOE|LEA)-?[MF]\d', re.I)
 
 
 # Parts whose interrupt, alert or data pin can only pull down
@@ -592,7 +593,7 @@ def validate_pullups(ctx: AnalysisContext, voltage_dividers: list[dict] | None =
                     if not pulls_down_only and any(
                             _find_pulldowns_on_net(ctx, n, resistor_nets, net_to_resistors) for n in line):
                         continue  # an input held at a level by its pull-down
-                    if plain in ('SDA', 'SCL') and match_ic_keywords(ic, _I2C_IC_KEYWORDS):
+                    if plain in ('SDA', 'SCL') and (match_ic_keywords(ic, _I2C_IC_KEYWORDS) or net in (_bus_pins_by_name(ctx, ic) or ())):
                         continue  # PR-001 reports this bus
                     unread = pulls_down_only and plain not in ('SDA', 'SCL') and all(
                         (ctx.comp_lookup.get(p['component']) or {}).get('type') in (None, 'test_point') or p['component'] == ref
@@ -1659,6 +1660,55 @@ _USB_DP_NAMES = ('D+', 'DP', 'USB_DP', 'USB_D+', 'USBDP', 'D_P')
 _USB_DM_NAMES = ('D-', 'DM', 'USB_DM', 'USB_D-', 'USBDM', 'D_N')
 
 
+_ADDRESS_PIN = re.compile(r"(?:I2C_?)?(?:A|AD|ADD|ADR|ADDR|SA)_?[0-6]?(?:_?SEL)?|(?:SDO|MISO|SD0)/(?:SA|AD|A)0|(?:SA|AD|A)0/(?:SDO|MISO|SD0)")
+
+
+def _role_of_bus_pin(pin: dict) -> bool:
+    return bool(re.search(r"(?:^|[^A-Z])(?:SDA|SCL)\d*(?:$|[^A-Z])", str(pin.get('pin_name') or '').upper()))
+
+
+def _address_straps(ctx: AnalysisContext, ref: str) -> tuple:
+    """What each address pin of the chip is on, a pull resistor counting as its other end. () when it has none."""
+    out = []
+    for num, (net, _) in (ctx.ref_pins.get(ref) or {}).items():
+        pins = (ctx.nets.get(net) or {}).get('pins', [])
+        name = next((str(p.get('pin_name') or '') for p in pins if p['component'] == ref and p['pin_number'] == num), '')
+        if not _ADDRESS_PIN.fullmatch(name.strip().upper()):
+            continue
+        ends = {net}
+        on_bus = any(_role_of_bus_pin(p) for p in pins)                 # strapped to SDA or SCL: its pull-up is the bus's, not the strap's
+        for p in pins:
+            if not on_bus and (ctx.comp_lookup.get(p['component']) or {}).get('type') == 'resistor' and is_fitted(ctx.comp_lookup[p['component']]):
+                ends |= {n for n in ctx.get_two_pin_nets(p['component']) if n}
+        ends = {'ground' if ctx.is_ground(n) else n for n in ends}
+        fixed = {n for n in ends if n == 'ground' or ctx.is_power_net(n)}
+        out.append((name.strip().upper(), '|'.join(sorted(fixed or ends))))
+    return tuple(sorted(out))
+
+
+def _bus_pins_by_name(ctx: AnalysisContext, ic: dict) -> tuple | None:
+    """(SDA net, SCL net) of a chip that the keyword list does not know, by its own pin names (SDA, I2C_SCL, MOSI/SDA).
+
+    Only when each line reaches a second chip too: a lone SDA pin on a net of its own says nothing about a bus.
+    """
+    lines = {'SDA': set(), 'SCL': set()}
+    for net, _ in (ctx.ref_pins.get(ic['reference']) or {}).values():
+        for p in (ctx.nets.get(net) or {}).get('pins', []):
+            m = re.fullmatch(r"(?:I2C\d?_?|TWI_?|.*/)?(SDA|SCL)\d?(?:/.*)?", re.sub(r"[{}~\s]", "", str(p.get('pin_name') or '')).upper())
+            if p['component'] != ic['reference'] or not m:
+                continue
+            if '/' in str(p['pin_name']) and m[1] not in net.upper():
+                continue                                                   # MOSI/SDA on a net called MOSI: used as SPI
+            lines[m[1]].add(net)
+    if any(len(v) != 1 for v in lines.values()):
+        return None
+    pair = tuple(next(iter(lines[k])) for k in ('SDA', 'SCL'))
+    if pair[0] == pair[1] or any(ctx.is_power_net(n) or ctx.is_ground(n) for n in pair):
+        return None
+    chips = [{p['component'] for p in ctx.nets[n]['pins'] if (c := ctx.comp_lookup.get(p['component'])) and c['type'] == 'ic' and is_fitted(c)} for n in pair]
+    return pair if len(chips[0] & chips[1]) > 1 else None
+
+
 def validate_i2c_bus(ctx: AnalysisContext) -> list[dict]:
     """PR-001: Validate I2C bus integrity — pull-ups, values, address conflicts."""
     findings: list[dict] = []
@@ -1666,9 +1716,14 @@ def validate_i2c_bus(ctx: AnalysisContext) -> list[dict]:
     resistor_nets, net_to_resistors = index_two_pin_components(ctx, resistors)
 
     i2c_buses: dict[str, dict] = {}
+    unlisted: list[tuple] = []
     for ic in get_unique_ics(ctx):
         ref = ic['reference']
-        if not is_fitted(ic) or not match_ic_keywords(ic, _I2C_IC_KEYWORDS):
+        if not is_fitted(ic):
+            continue
+        if not match_ic_keywords(ic, _I2C_IC_KEYWORDS):
+            if pair := _bus_pins_by_name(ctx, ic):
+                unlisted.append((ref, *pair))
             continue
         sda_net = get_pin_net(ctx, ref, _I2C_SDA_NAMES)
         scl_net = get_pin_net(ctx, ref, _I2C_SCL_NAMES)
@@ -1684,6 +1739,11 @@ def validate_i2c_bus(ctx: AnalysisContext) -> list[dict]:
         bus_key = f'{sda_net}:{scl_net}'
         bus = i2c_buses.setdefault(bus_key, {'sda_net': sda_net, 'scl_net': scl_net, 'devices': []})
         bus['devices'].append(ref)
+
+    for ref, sda_net, scl_net in unlisted:
+        bus = i2c_buses.setdefault(f'{sda_net}:{scl_net}', {'sda_net': sda_net, 'scl_net': scl_net, 'devices': [], 'by_name': True})
+        if bus.get('by_name') or _address_straps(ctx, ref):                # a chip nobody knows and without address pins proves no conflict
+            bus['devices'].append(ref)
 
     for bus_key, bus in i2c_buses.items():
         sda, scl = bus['sda_net'], bus['scl_net']
@@ -1701,13 +1761,15 @@ def validate_i2c_bus(ctx: AnalysisContext) -> list[dict]:
             if found or 'array' in others or shared_pull or _on_line(ctx, line_nets(ctx, net), _PULLED_UP_INSIDE):
                 continue
             away = others.get('connector')
+            unsure = away or bus.get('by_name')                            # a chip that is not on the list may have pull-ups inside
             findings.append(make_finding(
                 detector='validate_i2c_bus', rule_id='PR-001', category='protocol_integrity',
                 summary=(f'Possible: I2C bus {sda}/{scl} has no {line} pull-up on this board' if away
+                         else f'Possible: I2C bus {sda}/{scl}: {line} missing pull-up' if unsure
                          else f'I2C bus {sda}/{scl}: {line} missing pull-up'),
                 description=f'I2C bus with {len(refs)} device(s) ({", ".join(refs)}) has no pull-up on {line} net {net}.'
                             + (f' The bus leaves the board at {away}, so the pull-ups may be on the other side.' if away else ''),
-                severity='warning' if away else 'error', confidence='heuristic' if away else 'deterministic', evidence_source='topology',
+                severity='warning' if unsure else 'error', confidence='heuristic' if unsure else 'deterministic', evidence_source='topology',
                 components=refs, nets=[sda, scl],
                 recommendation=f'Add a 4.7k pull-up resistor from {line} to VDD' + (', unless the other board has one.' if away else '.'),
                 fix_params={'type': 'add_component', 'components': [{'type': 'resistor', 'value': '4.7k', 'net_from': net, 'net_to': '<VDD>'}], 'basis': f'I2C spec requires pull-ups on {line}'},
@@ -1742,6 +1804,11 @@ def validate_i2c_bus(ctx: AnalysisContext) -> list[dict]:
                     val = comp.get('value', '').lower()
                     value_counts.setdefault(val, []).append(ref)
             for val, refs_with_val in value_counts.items():
+                # the same part with its address pins on different nets has different addresses
+                straps = {r: _address_straps(ctx, r) for r in refs_with_val}
+                if bus.get('by_name'):
+                    refs_with_val = [r for r in refs_with_val if val and straps[r]]
+                refs_with_val = [r for r in refs_with_val if not straps[r] or sum(not s or s == straps[r] for s in straps.values()) > 1]
                 if len(refs_with_val) > 1:
                     findings.append(make_finding(
                         detector='validate_i2c_bus', rule_id='PR-001', category='protocol_integrity',

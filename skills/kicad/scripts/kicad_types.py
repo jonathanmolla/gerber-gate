@@ -92,7 +92,8 @@ def _is_ground_symbol_pin(pin: dict, comp: dict) -> bool:
     if comp.get("type") != "power_symbol" or len(comp.get("pins") or ()) > 1:
         return False
     pin_name = str(pin.get("pin_name") or "")
-    names = (str(comp.get("value") or ""), str(comp.get("lib_id") or "").rsplit(":", 1)[-1])
+    library = str(comp.get("lib_id") or "").rsplit(":", 1)[-1]
+    names = (str(comp.get("value") or "") or library, library)          # an emptied value: KiCad still joins them, as "<NO NET>"
     return ((pin_name in ("", "~", "0") or is_ground_name(pin_name))
             and all(n == "0" or is_ground_name(n) and not is_earth_name(n) for n in names))
 

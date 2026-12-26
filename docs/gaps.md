@@ -1,6 +1,6 @@
 # Gaps in kicad-happy, ranked
 
-**Status 2026-12-26: gaps 1 to 11 and 18 to 20 are fixed (`fixes.md`). So are 12 to 17 and 21 to 45, as far as files alone allow. **Open: 46 to 58, from the third test.** The limits that remain are listed in `fixes.md`.** The text below describes the unmodified version.
+**Status 2026-12-26: gaps 1 to 11 and 18 to 20 are fixed (`fixes.md`). So are 12 to 17 and 21 to 61, as far as files alone allow; 62 to 65 are instructions for the written review. The limits that remain are listed in `fixes.md`.** The text below describes the unmodified version.
 
 Version 84dd153 (v3.0.3), unmodified, scripts only. Its written review with Claude was not tested and may catch some of the misses.
 
@@ -73,7 +73,7 @@ On three finished boards it gave 228 errors and warnings: **5 real, 64 false, 15
 
 Not possible from the files alone: connector order against another board (bmu, irstrobe), and which socket a jumper is meant to choose (step 3).
 
-## New gaps from the third test (`real-faults.md`), most useful first
+## New gaps from the third test (`real-faults.md`), most useful first. Fixed 2026-12-26
 
 | # | Gap | Type | Proof | Size |
 |---|---|---|---|---|
@@ -93,11 +93,11 @@ Not possible from the files alone: connector order against another board (bmu, i
 
 Not possible from the files alone, or only with the documents of a module: connector order (alia, tarsus, bothat, riser, badj, lepd 3), module pinouts (hockey, rheostat, allstar, supercart, max3237), values that depend on use (batbank 2, bldc, burnwing). The skill's written review reads datasheets and may find some of these. That was not tested.
 
-## New gaps from the test of the written review (`study/review_test.md`)
+## New gaps from the test of the written review (`study/review_test.md`). Fixed 2026-12-26, 62 to 65 as instructions
 
 | # | Gap | Type | Proof | Size |
 |---|---|---|---|---|
-| 59 | Symbol pins with letters (D, G, S or TXP) and a footprint with numbered pads: nothing is connected. Only noticed when there is a board | missed | bfdac Q920 to Q957, 13 transistors, schematic only | Small |
+| 59 | Symbol pins with letters (D, G, S or TXP) and a footprint with numbered pads: nothing is connected. Only noticed when there is a board | missed | teacup Q1 and Q2, fuel Q4 and Q5. bfdac Q920 to Q957, where the review saw it, belong to a second board and are marked "Exclude from board" (NT-006 names such parts now) | Small |
 | 60 | A diode symbol with two pins on a footprint with three (BAT54 in SOT-23) | missed | bfdac D516 and seven more | Small |
 | 61 | Pin order of a Qwiic or STEMMA QT connector: 1 ground, 2 supply, 3 SDA, 4 SCL | missed | shield U1, U14, U17 | Small |
 | 62 | Pull-down resistor too weak against the pull-up inside the processor | missed, also by the review | pcbeu R702 | Small |

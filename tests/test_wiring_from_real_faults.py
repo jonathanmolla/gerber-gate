@@ -252,6 +252,13 @@ class KiCadSymbols(unittest.TestCase):
         self.assertIn("pin 8 is GND here and VCC", got[0]["summary"])
         self.assertFalse(rules(self.esp(PINS), symbols=library(PINS), rule="PN-001"))
 
+    def test_a_wrong_pin_table_that_also_lacks_a_pin_is_said_once(self):
+        lacking = {n: name for n, name in PINS.items() if n != "9"}
+        self.assertEqual(len(rules(self.esp(lacking), symbols=library(PINS), rule="PN-004")), 1)
+        swapped = {**lacking, "8": "GND", "11": "IO0", "12": "IO2"}
+        self.assertEqual(len(rules(self.esp(swapped), symbols=library(PINS), rule="PN-001")), 1)
+        self.assertFalse(rules(self.esp(swapped), symbols=library(PINS), rule="PN-004"))
+
     def test_another_package_says_nothing(self):
         swapped = {**PINS, "8": "GND", "9": "VCC"}
         self.assertFalse(rules(self.esp(swapped, footprint="mine:SO-12"), symbols=library(PINS), rule="PN-001"))

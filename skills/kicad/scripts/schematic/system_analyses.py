@@ -8,7 +8,7 @@ from kicad_core.diagnostics import record
 from detector_helpers import (
     can_line, can_pin_pair, is_addressable_led, is_esd_array_ic, is_fitted, is_tvs_diode, is_type_c_rd,
     led_forward_voltage, part_label,
-    type_c_cc_controller, type_c_rp,
+    needs_external_rd, type_c_cc_controller, type_c_rp,
 )
 from kicad_core.classify import ACTIVE_LOW_ENABLE_NAMES, gpio_port_pins, is_active_low_enable, is_touch_pad
 from kicad_types import (
@@ -2648,6 +2648,26 @@ _USB_DATA_PIN = re.compile(r"(?:USB_?)?D(?:[PMN]|\d?[+-]|_[PMN])_?\d?")
 _USB_DEVICE_VBUS_MAX_UF = 10.0
 
 
+def _cc_handled_by_chip(ctx: AnalysisContext, ic: dict, pin: dict) -> bool:
+    """The chip on a CC line looks after it: a controller this skill does not know by name (a distributor's number as its
+    value), with CC1 and CC2 pins and a VBUS pin of its own, or an analog switch that puts 5.1k to ground on the line."""
+    if is_esd_array_ic(ic) or needs_external_rd(ic):
+        return False
+    own = {}
+    for num, (net, _) in (ctx.ref_pins.get(pin["component"]) or {}).items():
+        own.update({num: ((q.get("pin_name") or "").upper(), net) for q in ctx.nets.get(net, {}).get("pins", [])
+                    if q["component"] == pin["component"] and q["pin_number"] == num})
+    names = {n for n, _ in own.values()}
+    if {"CC1", "CC2"} <= names and any("VBUS" in n for n in names):
+        return True
+    rd = 0
+    for net in {n for _, n in own.values()}:
+        for q in ctx.nets.get(net, {}).get("pins", []):
+            if (ctx.comp_lookup.get(q["component"]) or {}).get("type") == "resistor" and is_type_c_rd(ctx.parsed_values.get(q["component"]) or 0):
+                rd += any(ctx.is_ground(n) for n in ctx.get_two_pin_nets(q["component"]) if n and n != net)
+    return rd >= 2 and not ctx.is_ground(own[pin["pin_number"]][1])
+
+
 def _connector_pin_names(ctx: AnalysisContext, ref: str) -> set[str]:
     """Pin names on the symbol (every unit) plus those seen on nets."""
     names = set()
@@ -2800,7 +2820,7 @@ def analyze_usb_compliance(ctx: AnalysisContext,
                         pd_controller = _cc_controller_behind_protector(ctx, ic, p)
                         if pd_controller:
                             break
-                        if _dead_battery_rd(ic, p, nets[net_name]["pins"]):
+                        if _dead_battery_rd(ic, p, nets[net_name]["pins"]) or _cc_handled_by_chip(ctx, ic, p):
                             pd_controller = p["component"]
                             break
                         # a charger or power-bank chip with CC pins of its own (IP5328 CC1, CC2) handles the port

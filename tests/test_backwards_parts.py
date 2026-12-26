@@ -6,7 +6,7 @@ from gate_checks import run_gate_checks
 
 
 def found(*parts):
-    return [(f["rule_id"], f["components"][0], f["severity"]) for f in run_gate_checks(circuit(*parts)) if f["rule_id"] not in ("HP-006", "PN-002")]
+    return [(f["rule_id"], f["components"][0], f["severity"]) for f in run_gate_checks(circuit(*parts)) if f["rule_id"] not in ("HP-006", "HP-008", "PN-002")]
 
 
 POLAR = dict(lib="Device:C_Polarized", footprint="Capacitor_SMD:CP_Elec_5x5.3")
