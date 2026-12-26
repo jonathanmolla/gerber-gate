@@ -1,0 +1,95 @@
+# Third set of faults that makers found and fixed in their own boards, for the fair test of 2026-12-26 (second one).
+# Skill frozen at 9ffca46. Written from the makers' words alone, before any of these boards was downloaded and before any check ran on them.
+# How they were chosen: 60 GitHub commit searches (29 were refused by the rate limit), 313 commits that change a KiCad board or schematic, none from a repository seen in an earlier search.
+# Every commit whose words name a concrete electrical fault with its part or net is in. Left out: faults that the maker found with kicad-happy, boards whose schematic was never wired,
+# designs without a KiCad schematic, faults that only the firmware decides, changes of taste or value without a fault, and a third repository of the same owner.
+# A fault counts as caught only when an error or warning in the "before" version names the right part or net for the right reason.
+# Boards without a licence are for private testing only: never copy their files into this repository.
+# name | repository | commit of the fix | project folder/* (/** with its subfolders) or project | the faults, numbered
+burnwing | CubeSource/Burnwing | cf06cd683a | * | 1 LED resistors R1, R2, R16 (150 R) clamp BURN_CTRL near 2 V, too low for the inputs of U2
+tarsus | EnejiOhieku/Tarsus | 492d990dac | electronics/tarsus_main_board/* | 1 battery connector XT30 with plus and minus exchanged
+moray | GarethCooke/MorayGlow | fa201d40e7 | docs/KiCad/* | 1 blue channel on GPIO3, a strapping pin of the ESP32-S3; 2 C3 on the input of the MP1584 module, none on its 5 V output
+timepix | Grim-Raid/Timepix_RSS_Schematic | 0bc585c493 | * | 1 Q1 (SiA453EDJ) pin numbers wrong; 2 both LEDs backwards
+tcu | Immanueldavidckp/Phase4 | 7b6cc05b79 | hardware/TCU_RevB/* | 1 U1 VDD2, VDD3 and VDD4 unconnected; 2 anode of the gate zener D4 unconnected
+jfox | Jettanakorn/JFOX-FCU | 0ad9a2ff4d | hardware/jfox-fmu-v1/* | 1 fourteen VDD pins of the STM32H753 (U10) unconnected; 2 NRST and BOOT0 with nothing on them
+sunsprout | JohnNeville/SunSprout | a80a571c9c | hardware/hub/** | 1 gate of Q2 sees the full 24 V input, its limit is 20 V
+airhockey | Lew-Alex/AirHockeyRobot | c5ab631d49 | test_pcb/out/kicad/* | 1 GND, V3, V5 and ENCVCC reach only their test points on the board; 2 LIM1 and LIM2 on GPIO16 and GPIO17, taken by the PSRAM
+batbank | MidwestMotorBoy/Battery-Bank | 6a640a0f62 | DevBoard/* | 1 enable of U203 (TPS70950) on the pack voltage, above its limit; 2 charge current set to 9.8 A, cells take 5.6 A; 3 U101 footprint with a thermal pad of 2.8 mm instead of 1.4 mm
+gamma | Motokichirou/gamma-spectrometer | 2cfe95e2b4 | pcb/gamma_spectrometer/* | 1 UART to the FTDI chip not crossed; 2 divider transistors with base and emitter on one net
+openrx | OpenDrone-hw/OpenRX-Mono | feeb0b0a32 | hardware/* | 1 pin 1 of OSC1 on ground, the datasheet wants it open
+ds2 | RileyMcCarthy/MaD | 2e2760fc92 | Hardware/DS2Addon/KICAD/* | 1 reset of the ADS122U04 (U1) floating
+servo | Serra-Rocketry/flight-computer | 1805f3d4d9 | hardware/electronics/electronics/* | 1 R1 on the servo signal 1 k instead of 220 R
+psvr | Swyter/psdaptwor | 3eed20b296 | psvr2-pc/* | 1 pins 1 and 2 of Q1 shorted; 2 FUSB302 I2C without pull-ups
+rheostat | TheTinkeringSquid/RheostatPWM | ff2e81d1cf | hardware/kicad/* | 1 footprint of the buck module U2 has 4 pads, the module has 6
+bothat | ThriftyPiano/pystem-mini-bot | c255feb9b5 | hardware/sticks3-bot-hat/* | 1 the two rows of J1 exchanged
+qssc | VABISMO/QSSC | e2309a8043 | hardware/pcb/qssc | 1 ADF4351 pin 23 (VCOM) on ground; 2 FT232RL pin 23 (CBUS0) on ground and pin 24 (NC) on 3.3 V
+vuul | Vuulgaris/vuulgaris-v1 | 4e97921b29 | hardware/kicad/vuulgaris | 1 tracks of LPG_LED and LPG_LEDK cross on both channels
+puck | Zektopic/esp32-blue-audio-puck | c5ed8947ae | hardware/* | 1 both regulators enabled from their own output; 2 auto-reset transistors without base resistors; 3 C8, C9 and C11 too small for the regulators
+quad | abourdim/quadruped-robot | e9feeae479 | quadruped_controller/* | 1 Q1 (AO4407A) is specified down to 6 V of gate drive, one cell gives 4.2 V at most
+alia | aliahumanoid/alia-humanoid-core | ed019803fa | hardware/electronics/joint_controller_board/rev_d_power/* | 1 XT60 connectors J2 and J4 with plus and minus exchanged
+pdnkit | alleycatassetacquisitions/pdn-kit-research | 3fe7e30973 | * | 1 minus of the pack not on ground; 2 thermistor and R9 in series instead of parallel; 3 LED_OFF pulled up instead of down
+adum | alxgmpr/adum4165-isolator | e6da7714d5 | v1/* | 1 surge diode D5 backwards
+trackball | ash-dgx-ai/trackball-cs-2-akdk | 85e5e68921 | controller-kicad/* | 1 D1, D2 and LED1 the other way round in the schematic than on the board
+dsproj | bergamifer/DS-Project | 2477bca5e4 | DS | 1 AK5538 VREFL1 (pin 61) floating; 2 AK5538 SDA and SCL not connected to the processor
+bread | bread-modular/bread-modular | 65e1d7202f | modules/32bit-5v/* | 1 C41 not connected to +3V3 in the schematic
+bfdac | ccroswhite/BFDAC | 745cb896e7 | hw/kicad/* | 1 XMOS_USB_DP joined to USB_MUX_SEL; 2 LO_N joined to HVN
+gridnet | denorath-sys/gridnet | 615f5d2ea9 | hardware/pcb/main-board/* | 1 SW pin of the IP5306 without its inductor
+dosing | dephekt/dosing-pump-hardware | 9690c05a4c | electrical/* | 1 R5 holds the TCA9548A in reset from power-on; 2 I2C pull-ups R6 and R7 on another supply than the chip; 3 BUCK_SW 0.2 mm wide for 2 A, PROTECTED_VIN through one small via
+giris | dubnubdubnub/Giris | 074875ef40 | hw/TMR2615F_osu_pad/* | 1 XC6206 (U8) pin numbers wrong; 2 I2C1 data and clock swapped at the processor; 3 U6 (SRV05-4) too much capacitance for USB high speed; 4 47 nF on the sensor outputs, 10 nF allowed; 5 BOOT0 pull-down R26 10 k, 3.3 k asked
+esbadge | endsummercamp/badge | 4a982f33e1 | hardware/* | 1 pin 37 of the display joined to the backlight cathodes instead of ground
+epaper | ericman2001/devin-epaper-display | cfb535dfe7 | hardware/* | 1 charge LED (R6) returns to 3.3 V instead of VBUS, feeds the charger backwards; 2 GPIO3 strap floating, R15 not fitted; 3 charge-pump capacitors rated 25 V at about 20 V
+meetinghub | facarvalho/MeetingHub-4 | 7f49989758 | hardware/KiCad/MeetingHub-4/* | 1 test points TP1 and TP2 connect to nothing
+hockey | fcspiteri/hockey_sensor | ac3fbe01fb | hardware/kicad/* | 1 pins 7 and 9 of U6 (LPS22DF) swapped; 2 U2 without capacitors on VSYS, VBAT and VBUSOUT
+lepd | feastorg/Slice_LEPD | 6e2b0e8cc1 | hardware/* | 1 four LED channels (0.65 A) on the 150 mA regulator U7; 2 no op-amp or comparator has a supply capacitor; 3 photodiode connectors backwards
+lepd2 | feastorg/Slice_LEPD | 91e1ce9556 | hardware/* | 1 emitter and collector of Q1, Q3, Q5 and Q7 swapped
+rtdm | feastorg/Slice_RTDM | 407f1cb611 | hardware/* | 1 TXB0108 (U2) with 5 V on VCCA, 3.6 V allowed
+canbms | gabrielfbdiniz/BMS-Master-STM32-Nucleo-G474RE | 28dde13c39 | hardware/carrier_shield/* | 1 RXD and TXD of the ISO1044 swapped
+einkbox | howardbot/E-Ink-gallery-box | 5d540d3d94 | pcb/* | 1 reverse protection Q1 turned on by the charger although the cell is reversed; 2 DONE input of the TPL5110 above its limit at low battery
+terror | jdg511/567Terror | 9883497667 | hardware/kicad/glitchwave567/* | 1 exposed pad of the MP1584 (U19) on no net
+allstar | jeepnjonny/esp32-allstar | a32043c7f1 | hardware/kicad/allstar_node | 1 tip and ring pads of the 3.5 mm jack exchanged
+cluster | jessiepullaro414/Cluster | f23e0d0229 | display/* | 1 source and drain of Q1 to Q3 (PMV55ENEA) swapped; 2 resettable fuse rated 16 V on a car supply; 3 switch nodes of the converters 55 to 75 mm long
+ecu | jessiepullaro414/ECU | bde79e8897 | ecu-pcb/* | 1 source and drain of the power transistors Q1, Q20 and Q21 swapped; 2 flyback diodes D2 to D7 backwards
+accord | jgazeley/accord | c66fba6390 | logger/hardware/kicad/* | 1 surge diode D111 backwards
+beehive | johnf/esphome-beehive | b3a4126508 | kicad/main/* | 1 I2C pull-ups feed the switched sensor supply; 2 no surge protection on the cable lines
+calclock | jrwagz/cal-clock-v2-schematic | 4302ca200a | * | 1 panel enable on GPIO39, which the ESP32-S3 drives low in download mode; 2 the 5 V feed of the 3.3 V regulator is 0.2 mm wide
+max3237 | kd4cbm/MAX3237-RS232-Full-Breakout-DCE | 0a0792facc | hardware/kicad/* | 1 footprint of the DE-9 connector J2 mirrored
+kvm | knewter/kvm-board | 315dfce89d | hardware/* | 1 signals between the sheets not connected (HDMI, I2C, UART, USB); 2 AMS1117-1.5 where 1.2 V is needed; 3 no large capacitor on the +5 V input
+bldc | kobertkirk/bldc | a829576abf | hardware/kicad/* | 1 current amplifiers INA240A2 have so much gain that the 80 A trip is never reached
+rover | little-red-rover/little-red-rover | 58993b3fd4 | HARDWARE/little_red_rover/* | 1 USB data lines swapped; 2 enable of the charger with the wrong polarity
+hrvbadge | livitup/hrv-sstv-badge | d96f35a946 | hardware/main_badge/defcon-sstv-badge | 1 IN and OUT of the charger MCP73871 miswired; 2 no series resistors in USB; 3 missing capacitors on DVDD, load switch, charger input and DAC supply
+zamek | lukaszjesko/Smart-Access-Control | ffbce8ab85 | Zamek_RFID_Hardware/Zamek_RFID_Hardware/* | 1 LEDs D1 and D2 backwards; 2 no capacitors at the relay and RC522 connectors; 3 5 V SPI signals into the 3.3 V MFRC522
+amplid | maceintu/Ampli-D | 39d45cca92 | Kicad Workspace/* | 1 I2C without pull-ups; 2 STM32 and TPA3255 without supply capacitors; 3 VREF+ unconnected; 4 potentiometers not on 3.3 V
+cupwarm | mash/cupwarmer | f08b65e919 | hardware/kicad/cupwarmer-hw/cupwarmer-hw | 1 surge diodes Z1, Z3 and Z4 backwards
+usbhub | misko/prompt2device | aed0ee6340 | projects/usb-hub-3s-v2/03_tscircuit/kicad/* | 1 BOOT_A joined to VCC_A, which shorts the boot diode D3
+spf | misko/spf | bacf71db4d | data_collection/rover/rover_v3.1/power_board_v1/kicad/* | 1 Schottky diode D5 backwards; 2 LED D4 backwards
+pickit | mjlt42/PicKit2-DIY | 303c074175 | * | 1 USB data nets and USB-C contacts assigned wrongly
+openstomp | mtyas/openstomp | d258547922 | hardware/kicad/* | 1 I2C without pull-ups; 2 footprint of the expression jack without its switch pads
+badj | muni-works/rook | 1196535995 | electronics/badj/* | 1 display connector: pins 4, 5 and 22 on the wrong nets
+riser | nandfarm/PowerRiser | 83312f6771 | PowerRiser_v2.2/* | 1 PERST# and CLKREQ# one contact too early on the M.2 socket U1
+poefan | nielsverhoeven/PoE-FanController | c4c30e0349 | hardware/kicad/* | 1 pin names of U3 and U5 do not match the pads; 2 LAN8720A (U5) without its RBIAS resistor; 3 J6 (USB-C) symbol lacks half of the contacts
+midi2ble | nikhilsudhir/midi2BLE | e2c1cf7fef | hardware/ecad/* | 1 boost converter TLV61047 wired in the wrong topology; 2 feedback of the TPS62162 not on ground; 3 D1 and D2 of the TS3USB30E swapped
+pcbeu | nikolajevs/ai | 771df645c8 | hardware/PCB_EU/* | 1 pull-down R702 (100 k) too weak against the pull-up inside the ESP32, the heater can switch on
+hottub | nmbarr/hottub_remote_controller | 32a484fe5c | hardware/v1/* | 1 direction pin of the RS485 chip floats while the processor starts
+mdb | nodestark/mdb-esp32-cashless | 23b2d49844 | kicad/mdb-bridge-esp32s3/* | 1 collector of Q15 on a misspelt net, J9 pin 5 reaches nothing
+train | pann/traincontrol | 05437498ff | hw/traincontrol-shield/* | 1 emitter of U2 (H11AA1) open and its base on ground
+lima | pb-aero/lima | 7935bd5eb0 | kicad/aeronode/* | 1 ground contacts and shell of the USB-C connector J2 not on ground
+pelec | ranmanlabs/power-electronics-pipeline | f0381eee7b | hardware/kicad/power-stage/* | 1 filtered neutral N_C connected to nothing
+core2 | rh1tech/frank-lab | feb9931ad4 | frank_core2/* | 1 GPIO43 of the master does not reach the RUN pin of the slave (U6) on the board
+cdcbadge | riatlabs/cdc-badge | 09e82dbdfe | cdc-badge/* | 1 SPI MOSI and MISO swapped; 2 GPCLK on a pin that cannot give out a clock
+supercart | ristola/C64 | 679c0c2aa0 | hardware/supercart/* | 1 footprint of U2 (AM29F080B) mirrored
+solarpump | rivimey/solarpump | c3a7ce74c5 | * | 1 I2C of the FeatherWing not connected
+ereader | robertengineerr/ereader | d6fad7776f | hardware/e_reader_v0.1/* | 1 full-size SD symbol on a microSD footprint; 2 joystick on GPIO36 and GPIO37, taken by the PSRAM; 3 display data on strapping pin GPIO46; 4 power switch only cuts the charger
+digidash | roblesterjr04/el-camino-dash | e5eb267655 | DigiDash/* | 1 LM2576 with OUT straight on FB and no coil, +5V not connected to it; 2 D1 backwards across +5V; 3 two 3.3 V outputs tied together
+sailb1 | sailframes/core | a31cb5843c | edge-b/hardware/* | 1 pull-ups drawn in a chain join 3.3 V with the I2C and SD lines; 2 TP4056 footprint without the thermal pad
+treddy | scottmsilver/treddy | 80e10fd1d0 | hardware/Esp32Tap/kicad/* | 1 buttons SW1 and SW2 numbered by column, EN and IO0 shorted to ground
+comms | sequoia-hope/robot-link | c9b55fa6f4 | hardware/comms/* | 1 four I2C lines without pull-ups on the 1.8 V side; 2 enable of the 1.8 V regulator floats at start
+tpcharge | shiqi-614/ErgoCai.modules | 083d5fc5c4 | battery/TP4056_charger/* | 1 source and drain of Q1 swapped; 2 exposed pad of the TP4056 not on ground; 3 no capacitors on VCC and BAT
+keystone | shiqi-614/ErgoCai.modules | 083d5fc5c4 | battery/14500_keystone_590/* | 1 battery clips connected to nothing, pin numbers of the symbol wrong
+nrfkey | siliconwitch/keyboard | 241f097450 | hardware/* | 1 capacitors of DECD and DECA/DECRF exchanged; 2 unused load switch pins of the nPM1300 floating
+mcuboard | sksat/kicadiff | 09155e35d3 | examples/mcu-board/* | 1 the wire to the anode of D1 runs through its cathode and shorts it to ground
+uzetang | danboid/UzeTang | 981b0acf5f | PCB/* | 1 R3 pulls pin 75 of the Tang Nano high, the boot strap of its second chip
+shield | tdittr/conformity-shield | 00f2079e6a | shield | 1 both I2C buses without pull-ups
+princeton | tristancollins/PrincetonReverbUpdate | 1afb6c902c | * | 1 capacitor C12 backwards
+picothing | markrvmurray/pico-thing | c82c1188c9 | pico-thing | 1 U601 (74LVC2G3157) at 5 V needs 3.5 V on its select, a 3.3 V output drives it
+gamepad | vemcg/ErgonomicGamepad | 6f19cb7ff2 | * | 1 reset pin of U1 floating, RESET and MOSI exchanged on the programming header
+capdis | CatalinSerafimescu/CapacitorDischarger | 67d67f5e18 | KiCAD/* | 1 bridge diodes D1 to D4 and LED1 backwards; 2 VCC_DVM shorted to node_sig; 3 C_byp1 unconnected
