@@ -1,6 +1,6 @@
-# PCB Verify
+# Gerber Gate
 
-Checks any finished KiCad or Altium board, not only the owner's. Every limit needs an entry in `references/rules.md`.
+A free Claude skill that checks any finished KiCad board, not only the owner's. Read `docs/notes.md` first: it has the agreed workflow, the owner's rules and the order of work.
 
 ## A missing figure is never a reason to stop
 
@@ -21,23 +21,14 @@ Commit the session's work and push it to `origin` (private repo `jonathanmolla/p
 
 ## Run the tests
 
-Use KiCad's Python, because the desktop shortcut runs the app with it.
-
 ```powershell
-& "$env:USERPROFILE\AppData\Local\Programs\KiCad\10.0\bin\python.exe" tests\run.py
+python run_tests.py
 ```
 
-It runs every test file, three at a time, with a 180 s limit each. Name files to run only those: `tests\run.py test_gates test_thermal`. `tests/run.py` sets the thread limit.
-
-## Training runs
-
-```powershell
-& "$env:USERPROFILE\AppData\Local\Programs\KiCad\10.0\bin\python.exe" -m bench.run score --board pigarage
-```
-
-`plant` comes first, once per board; `table` shows the score. A run checks two boards at once when memory allows. Its first line must say "Solver: direct (SciPy)". If it says "step by step", install SciPy as described in `docs/superpowers/plans/2026-12-25-speed.md`: the results are the same, but it takes about three times as long.
+It runs every test file, three processes at a time. Give parts of file names to run only those: `python run_tests.py kicad_drc repeats`.
 
 ## Where things are
 
-- This folder is the source. `~/.claude/pcb-tools` is the installed copy that the shortcut and the skills use.
-- The current plan is in `docs/superpowers/specs/`.
+- The skill: `skills/`. Our tests: `tests/`. The tests that came with kicad-happy: `tools/tests/`.
+- Notes, gaps, fixes and results: `docs/`.
+- The old PCB Verify app is dropped. Its last full version is commit d402166.

@@ -78,11 +78,12 @@ GitHub issues at aklofas/kicad-happy: #87 bus entries join crossing wires; #85 p
 
 ## Where things are
 
-- The skill: `gerber-gate/` (README there). Tests: `python gerber-gate/run_tests.py`.
-- `study/score.py <pivot> gerber-gate/skills <tag>` runs all 35 board copies in about 7 minutes with KiCad's own check, 70 s without it (`GERBER_GATE_NO_KICAD=1`); `study/cuts.py` compares RT-001 with KiCad on cut tracks.
+- The skill: `skills/kicad`, `skills/emc`, `skills/datasheets`. Tests: `python run_tests.py`; ours are in `tests/`, kicad-happy's in `tools/tests/`.
+- This repo held the old PCB Verify app until 2026-12-25. Its last full version is commit d402166. Gerber Gate was in `gerber-gate/` until then, its notes in `docs/gerber-gate/`.
+- `study/score.py <pivot> skills <tag>` runs all 35 board copies in about 7 minutes with KiCad's own check, 70 s without it (`GERBER_GATE_NO_KICAD=1`); `study/cuts.py` compares RT-001 with KiCad on cut tracks.
 - Second test, 27 new boards: `second-set.md`; new gaps 18 to 25 in `gaps.md`, of which 18 to 20 are fixed.
-- Scripts used: `docs/gerber-gate/study/` (first argument is the pivot folder).
+- Scripts used: `docs/study/` (first argument is the pivot folder).
 - `study/mini.py` builds small test schematics and `study/boards.py` edits board copies; both run kicad-happy on them. `net.py`, `pads.py` and `cover.py` check a finding against KiCad's data.
 - Pivot folder (temporary): `C:/Users/Jonathan/AppData/Local/Temp/claude/s/842751786645/scratchpad/pivot`. It holds `dl/kicad-happy` (the clone), `orig/` (board copies), `before/` (results), `planted/`, and `study/open.md` (issue texts).
 - Do not open or measure the hidden boards: lqrx-buck, luxdmx-carrier, sbuck-5v3a.
-- The old app is dropped (owner, 2026-12-25): only this skill is made. Do not delete its files without asking.
+- The old app is dropped (owner, 2026-12-25) and its files are out of the repo (owner's OK the same day). The installed copy in `~/.claude/pcb-tools` stays unless the owner says otherwise.

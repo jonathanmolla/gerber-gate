@@ -1,6 +1,6 @@
 # Fixes to kicad-happy
 
-What Gerber Gate changed after importing kicad-happy 84dd153, in the order of `gaps.md`. The code is in `gerber-gate/skills`, our tests in `gerber-gate/tests`.
+What Gerber Gate changed after importing kicad-happy 84dd153, in the order of `gaps.md`. The code is in `skills/`, our tests in `tests/`.
 
 ## Result
 

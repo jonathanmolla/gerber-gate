@@ -1,4 +1,4 @@
-"""Runs the tests, several files to a process.  python gerber-gate/run_tests.py [part of a file name ...]
+"""Runs the tests, several files to a process.  python run_tests.py [part of a file name ...]
 
 A group that fails is run again one file at a time, so the report names the file."""
 import os
