@@ -1,6 +1,6 @@
 # Gaps in kicad-happy, ranked
 
-**Status 2026-12-26: gaps 1 to 11 and 18 to 20 are fixed (`fixes.md`). So are 12 to 17 and 21 to 33. No known gap is open; the limits that remain are listed in `fixes.md`.** The text below describes the unmodified version.
+**Status 2026-12-26: gaps 1 to 11 and 18 to 20 are fixed (`fixes.md`). So are 12 to 17 and 21 to 33. Gaps 34 to 45 are open, found by the fair test. The limits that remain are listed in `fixes.md`.** The text below describes the unmodified version.
 
 Version 84dd153 (v3.0.3), unmodified, scripts only. Its written review with Claude was not tested and may catch some of the misses.
 
@@ -53,6 +53,25 @@ On three finished boards it gave 228 errors and warnings: **5 real, 64 false, 15
 | 31 | Supplies made inside a chip | false alarm | bitaxe, processor U14: 2 errors "no path to a supply" and 6 warnings "no source" on pins with only their own capacitor. The pattern points to supplies made in the chip; its datasheet is still to be checked | Medium |
 | 32 | Surge protection compared with the wrong connector | false alarm | ES-001 on airsensor: D1 protects the 24 V input at J1, but its distance is measured to J3 | Small |
 | 33 | "No filter near a connector" as an error | noise | IO-001: 21 of the 398 lines, on audio jacks, terminals and power plugs. It is advice on radio noise; the board works without it | Small |
+
+## New gaps from the fair test (`real-faults.md`), most useful first
+
+| # | Gap | Type | Proof | Size |
+|---|---|---|---|---|
+| 34 | A chip's own supply pins the wrong way round: VDD on ground, VSS on the supply | missed | swarm, later version: dU1 and dU2, nothing said | Small |
+| 35 | Pin numbers that belong to another package or part | missed | 6 of the 33 misses. KiCad's own symbol library can serve as the reference for parts it has (ESP-12F, HEF4066); others need the datasheet | Large |
+| 36 | Data and clock, or send and receive, swapped at the processor | missed | stripctl, condor, picofusion. The pin's own list of functions decides | Medium |
+| 37 | One-way surge diode backwards under a two-way symbol | missed | devhub D1, SMAJ20A: the part number says one-way | Small |
+| 38 | Enable fed by the output it switches on; supply input of a chip that reaches nothing | missed | teacup U7 and U12 | Small |
+| 39 | Helper parts with a value that cannot work: 1 nF bootstrap capacitor, 1 k gate resistor, fixed-voltage regulator with a divider, too little current into a voltage reference | missed | gdhb, forge, buchla | Medium |
+| 40 | Transistor gate without a resistor to hold it off | missed | fuel Q1 to Q3 | Small |
+| 41 | Two separate nets of the schematic joined on the board; antenna shield left open | missed | s3power, rc6m | Small |
+| 42 | Negative supplies not recognised by name (`VN`, `VN_L`) | false alarm | buchla C106, C206: errors | Small |
+| 43 | "No path to a supply" through two diodes, or on a pin with only a capacitor to another pin of the same chip | false alarm | picofusion U3, pmw3610 U1: 3 errors | Small |
+| 44 | USB supply capacitor behind a fuse or bead; USB-C resistors inside a power chip | false alarm | zereader, lidar, powerbank | Small |
+| 45 | One line for each part or net when the cause is one: values that are only the symbol's name, clocks near connectors, plane coverage | noise | mackerel08 45 lines, lidar 11, buchla 60 | Small |
+
+Not possible from the files alone: connector order against another board (bmu, irstrobe), and which socket a jumper is meant to choose (step 3).
 
 ## Recommended first five
 

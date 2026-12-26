@@ -29,3 +29,4 @@ forge | eshelton328/forge | b9bd503080 | boards/esp32s3-devkit/* | 1 fixed 5 V r
 rc6m | ne9n/RC_6m | b6a93cf8f0 | KiCad_Projects/RX_50MHz_SDR/* | 1 I2C without pull-ups; 2 shield of the antenna connector floating
 tmcgw | tridentsx/tmc-gateway | 813ab2e399 | hardware/* | 1 LED1 backwards
 fuel | linuxianer99/ga_fuelstation_terminal_hw | 326756e846 | * | 1 USB-C CC pins without pull-downs; 2 CP2102N without supply; 3 MOSFETs Q1 to Q3 without gate pull-downs
+# After the run: swarm 1, vco 1 and stripctl 1 are present in the later version, not in the earlier one; stripctl 2, stripctl 3 and pami 1 are in neither. See docs/real-faults.md.

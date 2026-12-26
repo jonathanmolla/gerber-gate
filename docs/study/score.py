@@ -29,9 +29,11 @@ def run(name, S, tag):
         r = subprocess.run([sys.executable, "-B", *a, "--output", f"{out}/{f}.json"], capture_output=True, text=True, encoding="utf-8", errors="replace")
         return "" if os.path.exists(f"{out}/{f}.json") else f"{f}: {r.stderr[-300:]}"
     sch, pcb = find(BOARDS[name], ".kicad_sch"), find(BOARDS[name], ".kicad_pcb")
-    bad = [go("sch", K + "analyze_schematic.py", sch)]
+    bad = [go("sch", K + "analyze_schematic.py", sch) if sch else "no schematic"]
     if pcb and not SCH and not name.startswith(BIG):
         bad.append(go("pcb", K + "analyze_pcb.py", pcb, "--full"))
+        if not sch:
+            return name, bad
         both = ["--schematic", out + "/sch.json", "--pcb", out + "/pcb.json"]
         bad += [go("cross", K + "cross_analysis.py", *both), go("thermal", K + "analyze_thermal.py", *both), go("emc", S + "/emc/scripts/analyze_emc.py", *both)]
     return name, [b for b in bad if b]

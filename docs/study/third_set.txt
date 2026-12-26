@@ -17,7 +17,7 @@ printerio  aslak3/MAXI030 22ecace2ac17e8802fb8fa876d4e2d54cbd8b771 ExpansionCard
 rectifier  mzuelch/CATs-Eurosynth ee70506817f1fb5fa16a87c3e2a54a6ded8ee441 Modules/Slim Line/Rectifier/Electronics/Main/Rectifier Main # MIT
 skysweep   bobberdolle1/SkySweep32 59a1b28d3c8178f3d86d0cc99987a1a656a1b72d hardware/rev_c/skysweep32_rev_c # GPL-3.0
 speakon    RainbowLabsDE/USB2Speakon 69c398a24398514b7fbed54ed7135db6eff4d0b0 USB2Speakon_PCB/USB2Speakon_PCB # CERN-OHL-W-2.0
-# --- sealed (10)
+# --- sealed until 2026-12-26 (10): opened for the fair test, now learning boards too
 c2c64      jsanpe/c2c-64 a22c28a1d0cbe6d09777bfaa18ec926540366fab hardware/1R/1R3/composite2rgb # MIT
 doncon     ravinrabbid/DonCon2040 f6edcc2edcf1ff30bb5ebe515b26a70f7afb1d83 pcb/DonConIOmini/DonConIOmini # MIT
 lidar      RemiFM/USB-LiDAR-VL53L9 ba859fc2532783c2bff23a17267c933cf14fe245 pcb/USB-LiDAR-VL53L9 # MIT

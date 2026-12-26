@@ -31,7 +31,7 @@ Better than kicad-happy means: at least as many real problems found, clearly few
 1. Study kicad-happy and list its gaps (done 2026-12-25: `gaps.md`, `judged.md`).
 2. Owner picked gaps 1 to 11; all fixed (done 2026-12-25: `fixes.md`).
 3. Owner picked gaps 18 to 20; all fixed (done 2026-12-25: `fixes.md`).
-4. Board-purpose questions, then a fair test on faults nobody has looked at and on the 10 sealed boards. All known gaps (1 to 33) are fixed.
+4. Fair test done 2026-12-26: 12 of 45 maker-found faults caught (`real-faults.md`). **Regular boards are not ready yet.** Next: gaps 34 to 45, then a new fair test on faults nobody has looked at. After that the board-purpose questions.
 5. High speed, then RF.
 
 ## "Before" results (kicad-happy 84dd153, v3.0.3)
@@ -78,7 +78,7 @@ GitHub issues at aklofas/kicad-happy: #87 bus entries join crossing wires; #85 p
 
 ## Third set: 25 new boards (2026-12-26)
 
-`study/third_set.txt`: 15 boards to learn from and 10 sealed ones, split by a hash of the name. Do not read the findings of a sealed board while changing the skill; once read, it moves to the learning group. Download with `study/fetch.py <folder> third_set.txt`.
+`study/third_set.txt`: 15 boards to learn from and 10 that were sealed until the fair test of 2026-12-26. All 25 are learning boards now, so the next fair test needs new ones. Download with `study/fetch.py <folder> third_set.txt`.
 
 Planted mistakes, as proposed to the owner (not yet approved): the skill is frozen first, and the mistakes come from outside sources. A separate agent that plants them and keeps the answers needs the owner's yes. Faults that makers fixed in their own boards are better still (the version before the fix is the test), but most of those projects have no licence, which our rule for test boards asks for.
 

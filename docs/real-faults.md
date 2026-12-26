@@ -31,3 +31,38 @@ Not counted: welld, whose schematic has no wires yet; its maker says the AP63205
 The skill's written review reads datasheets, so it may find the three pinout faults. That was not tested here: these are the scripts alone.
 
 Also found: airj4 is an earlier version of airq1's board, and the skill flags the same protection transistor there. The USB-C check also finds the swapped contacts in the amplifier board of the same maker (ambamp), before and after its own fix.
+
+## Second test, the fair one (2026-12-26)
+
+26 more boards with 49 faults, written down from the makers' own words before any check ran (`study/real_faults2.txt`, commit 136207e, whose message says 50 by mistake). Skill frozen at 00b517d, KiCad's own check off, only errors and warnings count.
+
+**12 of 45 faults caught (27 %).** The first frozen test gave 4 of 17 (24 %). So on faults it was not written for, the skill finds about one in four, whatever the higher score on known faults says.
+
+Four of the 49 do not count: two on stripctl and one on pami are not in the files (KiCad's own netlist and check agree with the skill), and c3dev's schematic is in an old format KiCad 5 used.
+
+| Kind of fault | Caught | Missed |
+|---|---|---|
+| Missing or unconnected | snips 1 (enable), teacup 3 (I2C), load 1 (enable), rc6m 1 (I2C), fuel 1 (USB-C), fuel 2 (supply), vco 3 (supply capacitors), load 3 (parts not on the board), cm5drone 1 (reference pin) | teacup 2 (supply inputs), teacup 4, pami 2 (partly: names a chip on that supply), step 2, fuel 3 (gates), rc6m 2 (antenna shield), cm5drone 3 (partly: names the misspelt net) |
+| Wrong value | condor 1 (crystal), load 2 (output voltage) | snips 2, step 1, gdhb 1, gdhb 2, buchla 2, forge 1 |
+| Backwards | tmcgw 1 (LED) | swarm 1 (two chips), devhub 1 (surge diode), buchla 1 (capacitors) |
+| Pin numbers of the wrong part or package | | j48 1, disco 1, disco 2, drone 1, solar 1, vco 1 |
+| Signals or connector order swapped | | stripctl 1, condor 2, bmu 1, irstrobe 1, picofusion 1, cm5drone 2, vco 2 |
+| Other connections | | teacup 1 (enable fed by its own output), step 3, step 4, s3power 1 (two nets joined) |
+
+**Three "fixes" made things worse**, so for these the faulty version is the later one:
+
+- swarm: chips dU1 and dU2 were right. The fix put ground on VDD and 12 V on VSS, confirmed with KiCad's netlist. The skill said nothing.
+- vco: the AD633JRZ is an SOIC part and had the right pins. The fix gave it the PDIP pin order. Source: Analog Devices AD633 datasheet, page 5, tables 4 and 5.
+- stripctl: the fix moved SDA to the pin its symbol calls GPIO43 and SCL to GPIO42. On this chip family I2C data is on even pins and clock on odd ones. It also tied the clock chip's reset to SCL.
+
+Real faults it found that were not on the list: LEDs D1 and D3 backwards on forge (the maker turned them in the same fix), and D1 and D2 on drone, where symbol and footprint disagree.
+
+False errors on these boards: buchla C106 and C206 "backwards" on a negative supply called `VN_L`, and picofusion U3 "no path to a supply" though two diodes feed it.
+
+## The 10 sealed boards, opened 2026-12-26
+
+66 errors and 195 warnings, none of them looked at while the skill was changed. No planted or known faults here, so this measures noise.
+
+- Real: zereader's ground is in two pieces (KiCad agrees); on c2c64 a crystal pad touches a button track (KiCad's own check); supply capacitors far away on mackerel08 U15 and megadesk U4.
+- False: 2 errors on pmw3610 (a capacitor between two pins of the same chip), "no capacitor on the USB supply" on zereader and lidar though it sits behind the fuse or bead, and missing USB-C resistors on powerbank, whose charger chip handles those pins itself.
+- Mostly true but of little use: distances to the board edge (43 lines) and overlapping part outlines (26). Repeats: 52 lines "value differs" on two boards because the layout holds only the symbol's name, and 14 lines for clocks near connectors.
