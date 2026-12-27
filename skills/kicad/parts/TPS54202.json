@@ -10,6 +10,6 @@
   {"number": "3", "name": "VIN", "page": 4, "volts": {"min": 4.5, "max": 28, "absolute": 30}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the input capacitor"},
   {"number": "4", "name": "FB", "page": 4, "on": ["signal", "supply"], "volts": {"max": 5.5, "absolute": 7}, "why": "needs the voltage divider that sets the output"},
   {"number": "5", "name": "EN", "page": 4, "volts": {"max": 5.5, "absolute": 7}, "why": "this pin takes at most 7 V, so it cannot be tied to a higher input voltage; open turns the converter on"},
-  {"number": "6", "name": "BOOT", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n", "max": "100n"}], "why": "0.1 µF between BOOT and SW feeds the high-side switch"}
+  {"number": "6", "name": "BOOT", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n"}], "why": "0.1 µF between BOOT and SW feeds the high-side switch"}
  ]
 }

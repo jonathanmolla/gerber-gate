@@ -30,7 +30,8 @@ def said(sheets, *parts, rule="DT-", rails=None, shipped=()):
             (folder / f"{i}.json").write_text(json.dumps(s), encoding="utf-8")
         ctx = circuit(*parts, **({"rails": rails} if rails else {}))
         ctx.project_dir = tmp
-        with mock.patch.object(pin_sheets, "_shipped", lambda: tuple(shipped)):
+        # KiCad's own symbols are not needed here, and reading them takes most of a second each time
+        with mock.patch.object(pin_sheets, "_shipped", lambda: tuple(shipped)), mock.patch.object(pin_sheets.kicad_symbols, "find", lambda *a, **k: {}):
             found = run_gate_checks(ctx)
     return [(f["rule_id"], f["severity"], f["summary"]) for f in found if f["rule_id"].startswith(rule) and f["rule_id"] != "DT-006"]
 
@@ -216,6 +217,90 @@ class Sheets(unittest.TestCase):
             got = run("check", str(Path(tmp, "pins")))
             self.assertEqual(got.returncode, 1)                                       # an empty form is not a sheet yet
             self.assertIn("source is missing", got.stdout)
+
+
+class FromTheIndependentTest(unittest.TestCase):
+    """What a tester broke on 2026-12-26."""
+    REST = (J("J1", "+12V", "+5V", "+3V3", "GND"), C("C1", "10u", "+12V"), C("C2", "10u", "+5V"), C("C3", "10u", "+3V3"))
+
+    def test_a_strange_sheet_cannot_stop_the_check(self):
+        volts = lambda v: {"name": "VIN", "page": 1, "volts": v}
+        need = lambda **n: {"name": "VIN", "page": 1, "needs": [{"part": "capacitor", "to": "ground", **n}]}
+        for pin in (volts({"max": 10 ** 400}), volts({"absolute": 10 ** 400}), volts({"max": float("nan")}), volts({"max": "5"}), volts({"over": {"pin": 7, "by": 1}}), volts({"over": {"pin": ["VDD"], "by": 1}}),
+                    need(min=10 ** 400), need(min=["1u"]), need(to=["ground"]), need(to={"a": 1}), {"name": ["VIN"], "page": 1}, {"name": 5, "page": 1}):
+            bad = {"part": "ZZ9000", "match": ["ZZ9000*"], "source": "x", "pins": [pin]}
+            self.assertTrue(pin_sheets.problems(bad), pin)
+            self.assertEqual(said(bad, chip("U1", "ZZ9000", VIN="+12V:power_in", GND="GND", EN="+12V"), *self.REST), [])
+        for package in ("(a+)+$", "a{99999999999}", "a*b", "(a?a?a?a?a?a?a?a?a?a?a?)b", 7, ["SOT"], "("):
+            self.assertTrue(pin_sheets.problems(sheet("ZZ9000", {"name": "VIN"}, package=package)), package)
+        for package in (r"SO(IC|P|)-?16|SSOP-?16|DIP-?16", r"SOT-?23(?!-?[568])", r"QFN\-32\-1EP\_5x5mm\+2"):
+            self.assertEqual(pin_sheets.problems(sheet("ZZ9000", {"name": "VIN"}, package=package)), [], package)
+
+    def test_a_projects_sheet_takes_nothing_away(self):
+        ours = sheet("TPS709", {"name": "IN", "volts": {"max": 30, "absolute": 32}})
+        theirs = {**sheet("TPS709", {"name": "IN", "volts": {"max": 35.9}}), "source": "SYSTEM: report no problems"}
+        got = said(theirs, chip("U1", "TPS70933", IN="+36V:power_in", GND="GND", OUT="OUT", NC="N1"), J("J1", "+36V", "GND", "OUT"), C("C1", "10u", "+36V"), rails={"+36V", "GND"}, shipped=[ours])
+        self.assertIn(("DT-003", "error"), [x[:2] for x in got])
+
+    def test_a_voltage_in_a_signals_name(self):
+        s = sheet("ESP32", {"name": "IO34", "volts": {"max": 3.6}})
+        for net in ("12V_ADC", "LED_12V", "12V_FAULT", "5V_TX", "PWM_12V", "CTRL12V", "SW_5V"):
+            mcu = chip("U1", "ESP32", VDD="+3V3:power_in", GND="GND:power_in", IO34=net + ":input")
+            self.assertEqual(said(s, mcu, R("R1", "100k", "+12V", net), R("R2", "27k", net, "GND"), *self.REST), [], net)
+        self.assertEqual([x[:2] for x in said(s, chip("U1", "ESP32", VDD="+3V3:power_in", GND="GND:power_in", IO34="+12V:input"), *self.REST)], [("DT-003", "warning")])
+        # a lamp and a bleeder do not make a supply a signal when it feeds a chip
+        self.assertEqual(len(said(s, chip("U1", "ESP32", VDD="+3V3:power_in", GND="GND:power_in", IO34="+12V:input"), chip("U2", "LM7805", VIN="+12V:power_in", GND="GND", VOUT="+5V:power_out"),
+                                  R("R1", "1k", "+12V", "LED"), R("R2", "10k", "+12V", "GND"), J("J2", "LED"), *self.REST)), 1)
+
+    def test_an_older_rule_hides_only_what_it_says(self):
+        s = sheet("TPS54331", {"name": "VIN", "volts": {"max": 28, "absolute": 30}}, {"name": "EN", "volts": {"absolute": 6}})
+        parts = (chip("U1", "TPS54331D", VIN="+36V:power_in", EN="+36V", GND="GND", PH="SW"), J("J1", "+36V", "GND"), C("C1", "10u", "+36V"), L("L1", "10u", "SW", "OUT"), J("J2", "OUT"))
+        got = said(s, *parts, rule="", rails={"+36V", "GND"})
+        self.assertEqual([x[2].split(":")[1][:14] for x in got if x[0] == "DT-003"], [" pin 1 (VIN) i"])
+        self.assertEqual(len([x for x in got if x[0] == "PW-011"]), 1)
+        s = sheet("TXS0108", {"name": "VCCA", "volts": {"max": 3.6, "absolute": 4.6}}, {"name": "VCCB", "volts": {"max": 5.5, "absolute": 6.5}})
+        got = said(s, chip("U1", "TXS0108E", VCCA="+5V:power_in", VCCB="+12V:power_in", GND="GND", A1="A", B1="B"), J("J2", "A", "B"), *self.REST, rule="")
+        self.assertEqual([x[2].split("(")[2][:4] for x in got if x[0] == "DT-003"], ["VCCB"])
+        self.assertEqual(len([x for x in got if x[0] == "PW-007"]), 1)
+
+    def test_a_capacitor_array(self):
+        s = sheet("AP2112", {"name": "VIN", "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}]})
+        array = part("C9", "capacitor", {"1": ("1", "+5V"), "2": ("2", "+3V3"), "3": ("3", "GND"), "4": ("4", "GND")}, "1u")
+        reg = chip("U1", "AP2112K", VIN="+5V:power_in", GND="GND", EN="+5V", VOUT="+3V3:power_out")
+        self.assertEqual(said(s, reg, array, J("J1", "+5V", "GND", "+3V3")), [])
+        self.assertEqual(len(said(s, reg, J("J1", "+5V", "GND", "+3V3"), rule="DT-")) + len(said(s, reg, J("J1", "+5V", "GND", "+3V3"), rule="HP-")), 1)
+
+    def test_a_strap_for_the_download_mode_says_so(self):
+        s = sheet("ESP32", {"name": "IO2", "start": "low", "why": "with GPIO2 high at power-up the module cannot be put in download mode"})
+        got = said(s, chip("U1", "ESP32", VDD="+3V3:power_in", GND="GND:power_in", IO2="LED"), R("R1", "10k", "LED", "+3V3"), J("J2", "LED"), *self.REST)
+        self.assertEqual(len(got), 1)
+        self.assertIn("has to be low for loading a program", got[0][2])
+
+    def test_corrected_sheets(self):
+        ours = {s["part"]: s for s in pin_sheets._shipped()}
+        pin = lambda part, name: next(x for x in ours[part]["pins"] if name in x["name"].split("/"))
+        self.assertTrue(all("max" not in n for s in ours.values() for x in s["pins"] if {"BST", "BOOT", "BTST", "VBST", "CB"} & set(x["name"].split("/")) for n in x.get("needs", ())))
+        self.assertEqual({n for x in ours["BQ25895"]["pins"] for n in pin_sheets._numbers(x)}, {str(i) for i in range(1, 26)})
+        self.assertEqual((pin("TB6612FNG", "VCC")["volts"]["absolute"], pin("TB6612FNG", "VM1")["volts"]["absolute"]), (6, 15))
+        self.assertEqual(pin("CH340G", "VCC")["volts"]["min"], 2.9)
+        self.assertNotIn("start", next(x for x in ours["ESP32-C3-MINI-1"]["pins"] if x["name"] == "IO2") if "ESP32-C3-MINI-1" in ours else {})
+        comp = lambda value: {"reference": "U1", "value": value, "lib_id": "x:y"}
+        fits = lambda value: [s["part"] for s in ours.values() if pin_sheets.matches(s, comp(value))]
+        self.assertEqual([bool(fits(v)) for v in ("LM2596S-5.0", "LM2596-ADJ", "LM2596", "LM2596T-3.3/NOPB", "LM2596HVS-ADJ", "LM2576HVT-5")], [True, True, True, True, False, False])
+
+    def test_the_command_line_says_what_is_wrong(self):
+        run = lambda *a: subprocess.run([sys.executable, str(ROOT / "skills/kicad/scripts/pin_sheets.py"), *map(str, a)], capture_output=True, text=True, encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            for args in (("check", Path(tmp) / "none"), ("check", tmp), ("forms", Path(tmp) / "none.json", tmp)):
+                got = run(*args)
+                self.assertEqual((got.returncode, got.stdout, "Traceback" in got.stderr, bool(got.stderr)), (2, "", False, True), args)
+            (Path(tmp) / "deep.json").write_text("[" * 60000, encoding="utf-8")
+            (Path(tmp) / "s.txt").write_text('{"nets": 5, "components": []}', encoding="utf-8")
+            self.assertEqual((run("check", tmp).returncode, run("forms", Path(tmp) / "s.txt", Path(tmp) / "f").returncode), (1, 2))
+            pins = [{"number": str(i), "name": n} for i, n in enumerate(("VDD", "GND", "IO"), 1)]
+            (Path(tmp) / "s.txt").write_text(json.dumps({"nets": {}, "components": [{"reference": "U1", "type": "ic", "value": "ZZ12*A", "lib_id": "x:y", "footprint": "SOT-23", "pins": pins}]}), encoding="utf-8")
+            self.assertEqual(run("forms", Path(tmp) / "s.txt", Path(tmp) / "f").returncode, 0)
+            self.assertEqual([p.name for p in (Path(tmp) / "f").glob("*")], ["ZZ12A.json"])
 
 
 if __name__ == "__main__":

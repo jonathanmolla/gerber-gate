@@ -10,7 +10,7 @@
   {"number": "8", "name": "EN", "page": 11, "on": ["supply", "signal"], "volts": {"over": {"pin": "3V3", "by": 0.3}}, "why": "the maker says: do not leave the EN pin floating"},
   {"number": "23", "name": "IO9", "page": 13, "start": "high", "why": "with GPIO9 low at power-up the module waits for a download instead of starting its program"},
   {"number": "22", "name": "IO8", "page": 13, "start": "high", "why": "with GPIO8 low at power-up the module cannot be put in download mode"},
-  {"number": "5", "name": "IO2", "page": 13, "start": "high", "why": "the maker's table wants GPIO2 high at power-up, and recommends a pull-up"},
+  {"number": "5", "name": "IO2", "page": 13, "why": "the maker recommends a pull-up on GPIO2"},
   {"number": ["1", "2", "11", "14"], "name": "GND", "page": 10, "on": ["ground"]}
  ]
 }

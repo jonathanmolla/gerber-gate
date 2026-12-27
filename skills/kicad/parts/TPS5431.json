@@ -5,7 +5,7 @@
  "source": "Texas Instruments TPS5430/TPS5431, SLVS632L",
  "url": "https://www.ti.com/lit/ds/symlink/tps5430.pdf",
  "pins": [
-  {"number": "1", "name": "BOOT", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "PH/SW", "min": "10n", "max": "10n"}], "why": "0.01 µF between BOOT and PH feeds the high-side switch"},
+  {"number": "1", "name": "BOOT", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "PH/SW", "min": "10n"}], "why": "0.01 µF between BOOT and PH feeds the high-side switch"},
   {"number": ["2", "3"], "name": "NC", "page": 3},
   {"number": "4", "name": "VSENSE", "page": 4, "on": ["signal", "supply"], "volts": {"absolute": 3}, "why": "needs the voltage divider that sets the output"},
   {"number": "5", "name": "ENA/EN", "page": 4, "volts": {"absolute": 7}, "why": "this pin takes at most 7 V, so it cannot be tied to a higher input voltage; open turns the converter on"},

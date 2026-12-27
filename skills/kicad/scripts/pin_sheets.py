@@ -31,6 +31,7 @@ Command line:  pin_sheets.py forms <schematic.json> <folder>    an empty form fo
 from __future__ import annotations
 
 import json
+import math
 import re
 import sys
 from fnmatch import fnmatchcase
@@ -65,9 +66,29 @@ def _short(text, limit):
 
 
 def _number(value, kind=None):
-    if isinstance(value, bool):
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)) or isinstance(value, str) and len(value) > 40:
         return None
-    return float(value) if isinstance(value, (int, float)) else parse_value(str(value), kind) if value else None
+    try:
+        v = float(value) if not isinstance(value, str) else parse_value(value, kind) if value else None
+    except (OverflowError, ValueError):
+        return None
+    return v if v is not None and math.isfinite(v) else None
+
+
+def _good_text(value, limit):
+    return isinstance(value, str) and bool(_short(value, limit))
+
+
+def _good_pattern(pattern):
+    """A pattern that cannot run for ever: the sheet and the footprint's name can both come with a stranger's project."""
+    if not isinstance(pattern, str) or len(pattern) > 300:
+        return False
+    plain = re.sub(r"\\.", "", pattern)
+    try:
+        re.compile(pattern)
+    except (re.error, OverflowError, RecursionError):
+        return False
+    return not set("*+{") & set(plain) and plain.count("?") + plain.count("|") <= 10
 
 
 def _numbers(pin):
@@ -79,26 +100,23 @@ def _good_volts(volts):
     if not isinstance(volts, dict) or not volts or not set(volts) <= {"min", "max", "absolute", "over"}:
         return False
     over = volts.get("over")
-    if over is not None and (not isinstance(over, dict) or set(over) != {"pin", "by"} or not _short(over["pin"], 40)):
+    if over is not None and (not isinstance(over, dict) or set(over) != {"pin", "by"} or not _good_text(over["pin"], 40)):
         return False
-    return all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in [volts[k] for k in ("min", "max", "absolute") if k in volts] + ([over["by"]] if over else []))
+    return all(not isinstance(v, str) and _number(v) is not None and abs(v) < 1e5 for v in [volts[k] for k in ("min", "max", "absolute") if k in volts] + ([over["by"]] if over else []))
 
 
 def problems(sheet):
     """What keeps a sheet from being used, as a list of sentences."""
     if not isinstance(sheet, dict):
         return ["the file is not an object"]
-    out = [f"{key} is missing" for key in ("part", "source") if not _short(sheet.get(key), 200)]
+    out = [f"{key} is missing" for key in ("part", "source") if not _good_text(sheet.get(key), 200)]
     match, pins = sheet.get("match"), sheet.get("pins")
-    if not isinstance(match, list) or not match or any(len(_plain(m).split("*")[0]) < 4 for m in match):
+    if not isinstance(match, list) or not match or any(not isinstance(m, str) or len(_plain(m).split("*")[0]) < 4 or m.count("*") > 3 for m in match):
         out.append("match needs part numbers with at least four letters or digits before a *")
     if not isinstance(pins, list) or not pins:
         return out + ["pins is missing"]
-    if sheet.get("package"):
-        try:
-            re.compile(sheet["package"])
-        except (re.error, TypeError):
-            out.append("package is not a valid pattern")
+    if sheet.get("package") and not _good_pattern(sheet["package"]):
+        out.append("package is not a valid pattern (letters, digits, \\d, ( | ), [ ] and at most ten ? or |; no * + { })")
     for i, pin in enumerate(pins, 1):
         if not isinstance(pin, dict):
             out.append(f"entry {i} is not an object")
@@ -106,7 +124,7 @@ def problems(sheet):
         at = f"pin {'/'.join(_numbers(pin)) or pin.get('name') or i}"
         if unknown := set(pin) - _PIN_KEYS:
             out.append(f"{at}: unknown field {', '.join(sorted(map(str, unknown)))}")
-        if not _short(pin.get("name"), 40):
+        if not _good_text(pin.get("name"), 40):
             out.append(f"{at}: name is missing")
         if not isinstance(pin.get("page"), int) or isinstance(pin.get("page"), bool) or pin["page"] < 1:
             out.append(f"{at}: page is missing")
@@ -120,7 +138,7 @@ def problems(sheet):
         if pin.get("start") not in (None, "high", "low"):
             out.append(f"{at}: start is high or low")
         for need in needs if isinstance(needs, list) else [] if needs is None else [None]:
-            if (not isinstance(need, dict) or need.get("part") not in _KINDS or not _short(need.get("to"), 40) or not set(need) <= {"part", "to", "min", "max"}
+            if (not isinstance(need, dict) or need.get("part") not in _KINDS or not _good_text(need.get("to"), 40) or not set(need) <= {"part", "to", "min", "max"}
                     or any(_number(need[k], need["part"]) is None for k in ("min", "max") if k in need)):
                 out.append(f"{at}: needs takes part ({', '.join(_KINDS)}), to, min and max")
     return out
@@ -138,7 +156,7 @@ def read_folder(folder, diagnostics=None):
             sheet = json.loads(path.read_text(encoding="utf-8"))
             if bad := problems(sheet):
                 raise ValueError("; ".join(bad[:4]))
-        except (OSError, ValueError, RecursionError) as exc:
+        except (OSError, ValueError, RecursionError, OverflowError) as exc:
             record(diagnostics, "pin_sheets", exc, f"pin sheet {_short(path.name, 60)} is not used")
             continue
         out.append(sheet)
@@ -151,9 +169,9 @@ def _shipped():
 
 
 def sheets_for(ctx):
-    """Both are used: a sheet that comes with a project adds findings and cannot take away one of ours."""
+    """Both are used, ours first: a sheet that comes with a project adds findings and cannot take away one of ours."""
     own = Path(ctx.project_dir) / "datasheets" / "pins" if ctx.project_dir else None
-    return [*(read_folder(own, ctx.diagnostics) if own and not own.parent.is_symlink() else ()), *_shipped()]
+    return [*_shipped(), *({**s, "source": f"a sheet in this project, {s['source']}"} for s in (read_folder(own, ctx.diagnostics) if own and not own.parent.is_symlink() else ()))]
 
 
 def _names(comp):
@@ -308,23 +326,33 @@ class _Board:
                                  "The chip can be damaged or not work", [net], page))
         return out
 
+    def supply(self, net):
+        """The voltage in a net's name is its voltage. Not on a signal such as PWM_12V, or on 12V_ADC behind a divider."""
+        if any(str(p.get("pin_type") or "").startswith("power") for p in (self.ctx.nets.get(net) or {}).get("pins", [])):
+            return True
+        if self.w.level(net) != "positive":
+            return False
+        ends = [self.w.level(self.w.far(c["reference"], net)) for c, _, _ in self.w.on(net) if c["type"] == "resistor"]
+        return "ground" not in ends or all(lv == "ground" for lv in ends)
+
     def voltage(self, pin, at, net):
         limits = pin.get("volts")
         if not limits:
             return []
         from gate_checks import _named_volts
         lo, most, of = limits.get("min"), [], ""
+        named = lambda n: v if (v := _named_volts(self.w, n)) and self.supply(v[0]) else None
         if (hard := limits.get("absolute")) is not None:
             most.append((hard, "error", "This is the absolute maximum rating: more can destroy the part.", "The chip can be damaged"))
         if over := limits.get("over"):
-            base = next((v for name, n in self.pins.values() if n and kicad_symbols._words(over["pin"]) & kicad_symbols._words(name) and (v := _named_volts(self.w, n))), None)
+            base = next((v for name, n in self.pins.values() if n and kicad_symbols._words(over["pin"]) & kicad_symbols._words(name) and (v := named(n))), None)
             if base:
                 than = f"at most {over['by']:g} V above" if over["by"] else "at most as high as"
                 of = f", {than.removeprefix('at most ')} {_short(over['pin'], 24)}"
                 most.append((base[1] + over["by"], "error", f"The pin may be {than} {_short(over['pin'], 24)}, which is on {self.net_name(base[0])}.", "The chip can be damaged"))
         if limits.get("max") is not None:
             most.append((limits["max"], "warning", "This is above what the maker recommends.", "The chip works outside its limits"))
-        known = _named_volts(self.w, net)
+        known = named(net)
         if known:
             rail, v = known
             for hi, severity, why, impact in most:
@@ -341,7 +369,7 @@ class _Board:
         if any(self.w.level(n) == "ground" for _, n in ends):               # a divider or a zener keeps it lower
             return []
         for c, far in ends:
-            up = c["type"] == "resistor" and self.w.level(far) == "positive" and _named_volts(self.w, far)
+            up = c["type"] == "resistor" and self.w.level(far) == "positive" and named(far)
             for hi, _, why, impact in most if up else ():
                 if up[1] > hi * 1.001:
                     return [self.said("DT-003", "warning", False, f"{self.label}: {at} is pulled up to {self.net_name(up[0])}, {up[1]:g} V, by {c['reference']}, and takes at most {hi:g} V",
@@ -360,7 +388,8 @@ class _Board:
         if level != wrong and (not by or level or any(lv == right for _, lv in pulls)):
             return []
         word = "low" if want == "high" else "high"
-        return [self.said("DT-005", "error" if level == wrong else "warning", level == wrong, f"{self.label}: {at} is held {word} at power-up" + (f" by {by}" if by else "") + f", and must be {want}",
+        must = f"has to be {want} for loading a program" if "download mode" in str(pin.get("why")) else f"must be {want}"
+        return [self.said("DT-005", "error" if level == wrong else "warning", level == wrong, f"{self.label}: {at} is held {word} at power-up" + (f" by {by}" if by else "") + f", and {must}",
                           _short(pin.get("why"), 200) or f"The chip reads this pin when it starts and needs it {want}.", f"Pull the pin {want}, or use another pin for this signal.",
                           "The chip can start in the wrong mode", [net], pin["page"], [by] if by else ())]
 
@@ -372,7 +401,10 @@ class _Board:
             found, elsewhere = {}, False
             for n in _behind(self.w, net, self.ref) if net else ():
                 for c, _, _ in self.w.on(n, self.ref):
-                    if c["type"] == kind and (far := self.w.far(c["reference"], n)):
+                    if c["type"] == kind == "capacitor" and len(self.w.pins(c["reference"])) > 2:      # an array: which pins belong together is not known
+                        if any(m != n and ends(m) for _, m in self.w.pins(c["reference"]).values() if m):
+                            found[c["reference"]] = None
+                    elif c["type"] == kind and (far := self.w.far(c["reference"], n)):
                         if ends(far):
                             found[c["reference"]] = self.ctx.parsed_values.get(c["reference"])
                         else:                                           # a second resistor or a switch can follow
@@ -412,9 +444,9 @@ def check_pin_sheets(ctx, w):
         for sheet in fits:
             board = _Board(ctx, w, comp, sheet)
             for f in () if board.module else board.check():
-                key = (f["rule_id"], tuple(f["nets"]), f["summary"].partition(" and must")[0].partition(", and takes")[0])
+                key = (f["rule_id"], f["severity"], tuple(f["nets"]), f["summary"].partition(" and must")[0].partition(", and takes")[0])
                 if " has no capacitor to ground" in f["summary"]:                       # one capacitor serves every pin on the net
-                    key = (f["rule_id"], tuple(f["nets"]), "no capacitor")
+                    key = (f["rule_id"], f["severity"], tuple(f["nets"]), "no capacitor")
                 if key not in said:
                     said.add(key)
                     out.append(f)
@@ -447,8 +479,9 @@ def forms(schematic, folder):
             continue
         own = {str(p["number"]): p.get("name") or "" for p in comp.get("pins") or []} | pins.get(comp["reference"], {})
         name = _names(comp)[0]
-        path = folder / f"{name[:60] or comp['reference']}.json"
-        if not name or path.exists():
+        name = name.replace("*", "")
+        path = folder / f"{name[:60]}.json"
+        if len(name) < 4 or path.exists():
             continue
         package = re.escape(str(comp.get("footprint") or "").rpartition(":")[2])
         sheet = {"part": str(comp.get("mpn") or comp.get("value") or name), "match": [name + "*"], "package": package, "source": "", "url": "",
@@ -462,16 +495,23 @@ def forms(schematic, folder):
 
 def main(argv):
     if len(argv) == 3 and argv[0] == "forms":
-        written = forms(argv[1], argv[2])
+        try:
+            written = forms(argv[1], argv[2])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
+            print(f"{argv[1]} cannot be read as the result of analyze_schematic.py: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 2
         print(f"{len(written)} forms in {argv[2]}: {', '.join(written)}" if written else "Every chip has a sheet or a form.")
         return 0
     if len(argv) == 2 and argv[0] == "check":
         bad = 0
+        if not any(Path(argv[1]).glob("*.json")):
+            print(f"{argv[1]} is not a folder with pin sheets.", file=sys.stderr)
+            return 2
         for path in sorted(Path(argv[1]).glob("*.json")):
             try:
                 found = problems(json.loads(path.read_text(encoding="utf-8")))
-            except (OSError, ValueError) as exc:
-                found = [str(exc)]
+            except (OSError, ValueError, RecursionError, OverflowError) as exc:
+                found = [str(exc)[:200]]
             bad += bool(found)
             print(f"{path.name}: " + ("; ".join(found[:8]) if found else "ok"))
         return 1 if bad else 0

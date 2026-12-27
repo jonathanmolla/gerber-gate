@@ -11,7 +11,7 @@
   {"number": "4", "name": "RON", "page": 3, "on": ["signal"], "volts": {"absolute": 5.5}, "needs": [{"part": "resistor", "to": "ground"}], "why": "the resistor to ground sets the on-time"},
   {"number": "5", "name": "FB", "page": 4, "on": ["signal"], "volts": {"absolute": 5.5}, "why": "needs the voltage divider that sets the output"},
   {"number": "6", "name": "PGOOD", "page": 4, "volts": {"absolute": 14}},
-  {"number": "7", "name": "BST", "page": 4, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "2.2n", "max": "2.2n"}], "why": "the maker allows 1.5 to 2.5 nF between BST and SW"},
+  {"number": "7", "name": "BST", "page": 4, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "2.2n"}], "why": "the maker allows 1.5 to 2.5 nF between BST and SW"},
   {"number": "8", "name": "SW", "page": 3, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil is connected here"},
   {"number": "9", "name": "EP/PAD", "page": 3, "on": ["ground"], "why": "the maker says: connect the pad to the GND pin"}
  ]

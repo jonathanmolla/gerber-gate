@@ -5,9 +5,9 @@
  "source": "Texas Instruments TLV743P, SBVS310C",
  "url": "https://www.ti.com/lit/ds/symlink/tlv743p.pdf",
  "pins": [
-  {"number": "1", "name": "IN/VIN", "page": 4},
+  {"number": "1", "name": "IN/VIN", "page": 5, "volts": {"min": 1.4, "max": 5.5, "absolute": 6}},
   {"number": "2", "name": "GND", "page": 4, "on": ["ground"]},
-  {"number": "3", "name": "EN", "page": 4, "on": ["supply", "signal"], "why": "low or open switches the regulator off"},
+  {"number": "3", "name": "EN", "page": 4, "on": ["supply", "signal"], "why": "low or open switches the regulator off", "volts": {"over": {"pin": "IN/VIN", "by": 0.3}}},
   {"number": "4", "name": "NC", "page": 4},
   {"number": "5", "name": "OUT/VOUT", "page": 4}
  ]

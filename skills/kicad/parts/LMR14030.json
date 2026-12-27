@@ -5,7 +5,7 @@
  "source": "Texas Instruments LMR14030, SNVSA81B",
  "url": "https://www.ti.com/lit/ds/symlink/lmr14030.pdf",
  "pins": [
-  {"number": "1", "name": "BOOT", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n", "max": "100n"}], "why": "0.1 µF between BOOT and SW feeds the high-side switch"},
+  {"number": "1", "name": "BOOT", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n"}], "why": "0.1 µF between BOOT and SW feeds the high-side switch"},
   {"number": "2", "name": "VIN", "page": 4, "volts": {"min": 4, "max": 40, "absolute": 44}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the input capacitor"},
   {"number": "3", "name": "EN", "page": 4, "volts": {"max": 40, "absolute": 44}},
   {"number": "4", "name": "RT/SYNC", "page": 4, "on": ["signal", "ground"], "volts": {"absolute": 3.6}, "why": "a resistor to ground sets the switching frequency"},

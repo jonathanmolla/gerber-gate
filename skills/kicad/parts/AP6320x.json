@@ -10,6 +10,6 @@
   {"number": "3", "name": "VIN", "page": 4, "on": ["supply"], "volts": {"min": 3.8, "max": 32, "absolute": 35}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "a capacitor here takes up the switching noise"},
   {"number": "4", "name": "GND", "page": 2, "on": ["ground"]},
   {"number": "5", "name": "SW", "page": 2, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil of the output filter is connected here"},
-  {"number": "6", "name": "BST/BOOT", "page": 2, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n", "max": "100n"}], "why": "the capacitor from SW to BST powers the high-side switch; the maker recommends 100 nF"}
+  {"number": "6", "name": "BST/BOOT", "page": 2, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n"}], "why": "the capacitor from SW to BST powers the high-side switch; the maker recommends 100 nF"}
  ]
 }

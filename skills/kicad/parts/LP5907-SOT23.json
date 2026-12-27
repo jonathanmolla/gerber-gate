@@ -5,9 +5,9 @@
  "source": "Texas Instruments LP5907, SNVS798Q",
  "url": "https://www.ti.com/lit/ds/symlink/lp5907.pdf",
  "pins": [
-  {"number": "1", "name": "IN/VIN", "page": 5, "volts": {"min": 2.2, "max": 5.5}, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker asks for 1 µF at the input"},
+  {"number": "1", "name": "IN/VIN", "page": 5, "volts": {"min": 2.2, "max": 5.5, "absolute": 6}, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker asks for 1 µF at the input"},
   {"number": "2", "name": "GND", "page": 3, "on": ["ground"]},
-  {"number": "3", "name": "EN", "page": 3, "on": ["supply", "signal"], "why": "low or open switches the regulator off"},
+  {"number": "3", "name": "EN", "page": 3, "on": ["supply", "signal"], "why": "low or open switches the regulator off", "volts": {"max": 5.5, "absolute": 6}},
   {"number": "5", "name": "OUT/VOUT", "page": 3, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker asks for at least 1 µF at the output"}
  ]
 }

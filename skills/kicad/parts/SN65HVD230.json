@@ -12,6 +12,6 @@
   {"number": "5", "name": "VREF", "page": 5},
   {"number": "6", "name": "CANL", "page": 5, "on": ["signal"], "why": "the bus line"},
   {"number": "7", "name": "CANH", "page": 5, "on": ["signal"], "why": "the bus line"},
-  {"number": "8", "name": "RS", "page": 5, "on": ["ground", "signal", "supply"], "volts": {"over": {"pin": "VCC", "by": 0}}, "why": "ground or a resistor of 10 to 100 kΩ to ground lets the transceiver send, a supply puts it to sleep"}
+  {"number": "8", "name": "RS", "page": 5, "on": ["ground", "signal", "supply"], "why": "ground or a resistor of 10 to 100 kΩ to ground lets the transceiver send, a supply puts it to sleep"}
  ]
 }

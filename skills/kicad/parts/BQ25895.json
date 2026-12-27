@@ -5,7 +5,7 @@
  "source": "Texas Instruments BQ25895, SLUSC88C",
  "url": "https://www.ti.com/lit/ds/symlink/bq25895.pdf",
  "pins": [
-  {"number": "1", "name": "VBUS", "page": 4, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker asks for 1 µF at the input"},
+  {"number": "1", "name": "VBUS", "page": 4, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker asks for 1 µF at the input", "volts": {"min": 3.9, "max": 14, "absolute": 22}},
   {"number": "2", "name": "D+", "page": 4},
   {"number": "3", "name": "D-", "page": 4},
   {"number": "4", "name": "STAT", "page": 4},
@@ -14,6 +14,17 @@
   {"number": "7", "name": "INT", "page": 4},
   {"number": "8", "name": "OTG", "page": 4},
   {"number": "9", "name": "CE", "page": 4, "on": ["ground", "supply", "signal"], "why": "the maker says: must be pulled high or low; low lets the charger work"},
-  {"number": "10", "name": "ILIM", "page": 4, "on": ["signal", "ground"], "why": "the resistor to ground sets the largest input current"}
+  {"number": "10", "name": "ILIM", "page": 4, "on": ["signal", "ground"], "why": "the resistor to ground sets the largest input current"},
+  {"number": "11", "name": "TS", "page": 5, "on": ["signal"], "why": "charging stops when this pin is outside its range; it needs a divider from REGN and a thermistor"},
+  {"number": "12", "name": "QON", "page": 5},
+  {"number": ["13", "14"], "name": "BAT", "page": 5, "on": ["supply", "signal"], "volts": {"absolute": 6}, "needs": [{"part": "capacitor", "to": "ground", "min": "10u"}], "why": "the maker asks for 10 µF at the battery"},
+  {"number": ["15", "16"], "name": "SYS", "page": 5, "on": ["supply", "signal"], "volts": {"absolute": 6}, "needs": [{"part": "capacitor", "to": "ground", "min": "20u"}], "why": "the maker asks for 20 µF at the output for the system"},
+  {"number": ["17", "18"], "name": "PGND", "page": 5, "on": ["ground"]},
+  {"number": ["19", "20"], "name": "SW", "page": 5, "on": ["signal"], "needs": [{"part": "inductor", "to": "any"}], "why": "the coil is connected here"},
+  {"number": "21", "name": "BTST", "page": 5, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "47n"}], "why": "47 nF between BTST and SW feeds the high-side switch"},
+  {"number": "22", "name": "REGN", "page": 5, "on": ["signal", "supply"], "needs": [{"part": "capacitor", "to": "ground", "min": "4.7u"}], "why": "the supply for the switches needs 4.7 µF"},
+  {"number": "23", "name": "PMID", "page": 5, "on": ["signal", "supply"], "needs": [{"part": "capacitor", "to": "ground", "min": "8.2u"}], "why": "the maker asks for at least 8.2 µF, and for 40 µF when the boost mode is used"},
+  {"number": "24", "name": "DSEL", "page": 5},
+  {"number": "25", "name": "EP/PAD/PGND/GND", "page": 5, "on": ["ground"], "why": "the pad under the chip carries the heat away"}
  ]
 }

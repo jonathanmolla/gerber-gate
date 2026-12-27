@@ -13,6 +13,6 @@
   {"number": "6", "name": "UD-/D-/DM/USB_DM", "page": 3, "on": ["signal"], "why": "a USB data line"},
   {"number": "7", "name": "XI", "page": 3, "on": ["signal"], "why": "needs a 12 MHz crystal"},
   {"number": "8", "name": "XO", "page": 3, "on": ["signal"], "why": "needs a 12 MHz crystal"},
-  {"number": "16", "name": "VCC", "page": 8, "volts": {"min": 3.1, "max": 5.3, "absolute": 6}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker asks for 0.1 µF at the supply"}
+  {"number": "16", "name": "VCC", "page": 9, "volts": {"min": 2.9, "max": 5.3, "absolute": 6}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker asks for 0.1 µF at the supply"}
  ]
 }

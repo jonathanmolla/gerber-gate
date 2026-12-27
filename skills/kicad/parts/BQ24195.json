@@ -20,7 +20,7 @@
   {"number": ["15", "16"], "name": "SYS", "page": 4, "volts": {"absolute": 6}},
   {"number": ["17", "18"], "name": "PGND", "page": 5, "on": ["ground"]},
   {"number": ["19", "20"], "name": "SW", "page": 5, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil is connected here"},
-  {"number": "21", "name": "BTST", "page": 5, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "47n", "max": "47n"}], "why": "0.047 µF between BTST and SW feeds the high-side switch"},
+  {"number": "21", "name": "BTST", "page": 5, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "47n"}], "why": "0.047 µF between BTST and SW feeds the high-side switch"},
   {"number": "22", "name": "REGN", "page": 5, "needs": [{"part": "capacitor", "to": "ground", "min": "4.7u"}], "why": "the maker asks for 4.7 µF to ground"},
   {"number": "23", "name": "PMID", "page": 5, "needs": [{"part": "capacitor", "to": "ground", "min": "20u"}], "why": "the maker asks for at least 20 µF"},
   {"number": "25", "name": "EP/PAD", "page": 5, "on": ["ground"], "why": "carries the heat away"}

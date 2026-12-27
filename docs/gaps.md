@@ -105,6 +105,15 @@ Not possible from the files alone, or only with the documents of a module: conne
 | 64 | No large capacitor where the supply enters the board | missed, also by the review | kvm 3 | Small |
 | 65 | The review's instructions: compare with the maker's circuit part by part, look up what unused pins need, what each pin does in download mode, and put a danger under faults even when it needs a condition | missed | nrfkey 1 and 2, calclock 1, einkbox 1 | Small |
 
+## New gaps: the owner's question whether the scripts read datasheets, and the noise in the reports. Fixed 2026-12-26
+
+| # | Gap | Type | Proof | Size |
+|---|---|---|---|---|
+| 66 | The scripts know only the limits built in for a few parts. A needed capacitor, a voltage above a pin's limit or a pin that may not float was left to Claude's reading | missed | tpcharge, digidash, puck, hockey, gridnet, midi2ble, ereader | Large |
+| 67 | A signal named like a supply is said to have no source | false alarm | jfox (+3V3_IMU1_FLG and three more), hrvbadge, bldc, cluster, dosing, psvr, treddy | Small |
+| 68 | "Voltage crossing" on pins that have no logic level | false alarm | qssc (64 lines), bldc (3), solarpump | Small |
+| 69 | One remark about many parts takes many lines | noise | devhub 15, condor 5, echoguard 8, vco 8 | Small |
+
 ## Recommended first five
 
 1. **Backwards parts (1)**, starting with polarity. Chip pin swaps come later, because they need datasheet data.

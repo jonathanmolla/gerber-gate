@@ -11,7 +11,7 @@
   {"number": "4", "name": "PG", "page": 5},
   {"number": "5", "name": "FB", "page": 5, "on": ["signal", "supply"], "volts": {"absolute": 5.5}, "why": "the maker says: do not float, do not ground"},
   {"number": "6", "name": "VCC", "page": 5, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the internal 5 V supply needs 1 µF to ground"},
-  {"number": "7", "name": "BOOT", "page": 5, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n", "max": "100n"}], "why": "100 nF between BOOT and SW feeds the high-side switch"},
+  {"number": "7", "name": "BOOT", "page": 5, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n"}], "why": "100 nF between BOOT and SW feeds the high-side switch"},
   {"number": "8", "name": "SW", "page": 5, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil of the output filter is connected here"},
   {"number": "9", "name": "AGND/EP", "page": 5, "on": ["ground"], "why": "the pad is the chip's analog ground"}
  ]

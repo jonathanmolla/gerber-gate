@@ -32,6 +32,13 @@ _LISTS = {
     "XV-004": (4, "{n} parts have another part number on the board than in the schematic", None),
     "RP-002": (4, "{n} nets have little copper of a plane under them", "Give these nets a plane without gaps below them, the fastest ones first."),
     "CK-003": (3, "{n} times a clock track passes near a connector", "Move these clock tracks away from the connectors, or put ground between them."),
+    "VM-001": (4, "{n} signals join {kind} parts without a level shifter", "Check in the datasheets which of these pins take the higher voltage, and put level shifters on the others."),
+    "DC-002": (3, "{n} chips have no supply capacitor near them", "Place a 100 nF capacitor next to the supply pins of each of these chips."),
+    "CG-AUD": (3, "{n} connectors have {kind}", None),
+    "BE-001": (3, "{n} signals run close to the board edge", None),
+    "SJ-DET": (3, "{n} solder jumpers are open as the board is made", None),
+    "PU-001": (4, "{kind}", None),
+    "TV-001": (3, "{n} parts have few vias under their heat pad", None),
     "DC-003": (4, "{n} supply capacitors are far from a via", "Place a via next to the pads of these capacitors, with short wide tracks."),
 }
 _OPEN_PINS = 4                      # NT-001: that many pins of one part that connect to nothing
@@ -103,6 +110,12 @@ def _kind(f: dict) -> str:
         board = m[1] if (m := re.search(r'"([^"]*)"$', text)) else ""
         return ("only the name of a symbol or footprint as their value on the board" if "never synchronised" in text or re.fullmatch(r"(?:C|R|L|D|Q|LED)(?:_\w+)?", board)
                 else "another value on the board than in the schematic")
+    if rule == "CG-AUD":
+        return "no ground pin" if "no ground pins" in text else "few ground pins"
+    if rule == "PU-001":
+        return ("Possible: " if text.startswith("Possible") else "") + "{n} pins have no " + ("pull-down" if "pull-down" in text else "pull-up") + " resistor"
+    if rule == "VM-001":
+        return re.sub(r"^.*: ([\d.]+)V / ([\d.]+)V .*$", r"\1 V and \2 V", text)
     return ""
 
 
@@ -114,9 +127,11 @@ def _item(f: dict) -> str:
         return f"{parts[0]} ({said[0]})" if parts and said else text
     if rule == "PM-001":
         return " and ".join(parts[:2])
+    if rule == "PU-001" and (said := re.match(r"(?:Possible: )?(\S+) pin (\S+)", text)):
+        return f"{said[1]} {said[2]}"
     if rule == "CK-003" and nets and parts:
         return f"{nets[0]} near {parts[0]}"
-    return str(nets[0]) if rule in ("RT-001", "RP-002") and nets else str(parts[0]) if parts else text
+    return re.sub(r"^.*/[0-9a-f]{8}-[0-9a-f-]{27}/", "", str(nets[0])) if rule in ("RT-001", "RP-002", "VM-001", "BE-001") and nets else str(parts[0]) if parts else text
 
 
 def _list_line(rule: str, rows: list[dict]) -> dict:
@@ -130,13 +145,13 @@ def _list_line(rule: str, rows: list[dict]) -> dict:
         out["recommendation"] = "Look for missing wires and misspelt labels, and mark the pins that are meant to stay open with KiCad's no-connect flag."
     else:
         _, what, advice = _LISTS[rule]
-        what, items = what.format(n=n, kind=_kind(first)), [_item(r) for r in rows]
+        what, items = what.format(n=n, kind=_kind(first).format(n=n)), [_item(r) for r in rows]
         out["summary"] = f"{what}: {_listed(items)}"
         out["description"] = f"{what}. " + " ".join(dict.fromkeys((r.get("description") or r["summary"]).strip() for r in rows))
         out["recommendation"] = advice or first.get("recommendation") or ""
     out["components"] = list(dict.fromkeys(c for r in rows for c in r.get("components") or []))
     out["nets"] = list(dict.fromkeys(x for r in rows for x in r.get("nets") or []))
-    out["pins"] = list(dict.fromkeys(x for r in rows for x in r.get("pins") or []))
+    out["pins"] = list({str(x): x for r in rows for x in r.get("pins") or []}.values())      # VM-001 keeps a dict for each pin
     out["report_context"] = first.get("report_context") or {}
     if first.get("schema_era"):
         out["schema_era"] = first["schema_era"]

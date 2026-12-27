@@ -7,7 +7,7 @@
  "pins": [
   {"number": "1", "name": "SENSE", "page": 3, "on": ["supply", "signal"], "why": "the pin has to be on the voltage that is watched"},
   {"number": "2", "name": "GND", "page": 3, "on": ["ground"]},
-  {"number": "4", "name": "VDD", "page": 3, "on": ["supply"], "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker asks for 0.1 µF at the supply"},
+  {"number": "4", "name": "VDD", "page": 4, "on": ["supply"], "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker asks for 0.1 µF at the supply", "volts": {"min": 1.5, "max": 5.5, "absolute": 7}},
   {"number": "6", "name": "RESET", "page": 3, "needs": [{"part": "resistor", "to": "any", "min": "10k", "max": "1M"}], "why": "the output is open-drain and needs a pull-up of 10 kΩ to 1 MΩ"}
  ]
 }

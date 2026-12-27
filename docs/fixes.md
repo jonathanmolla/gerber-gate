@@ -221,6 +221,56 @@ In the one recheck the old points were gone, except one LIN transceiver (MCP2021
 
 Sources: TXD is an input on u-blox cellular modules (SARA-R4 data sheet, UBX-16024152); the pad of the TP4056 goes to ground or stays open (Top Power TP4056 data sheet). The others stand at the top of each file (`esp_pins.py`, `transistor_pins.py`, `part_limits.py`, `missing_pads.py`).
 
+## Gap 66: figures from datasheets, checked by the scripts
+
+The scripts could not see a fault that only the datasheet reveals: a capacitor that a pin needs, a voltage above a pin's limit, a pin that may not float. Claude read the datasheet during the review, and compared by eye.
+
+A **pin sheet** now holds what a datasheet says about each pin of one part, with the page for every figure. `pin_sheets.py` compares the sheets with the whole schematic:
+
+| Rule | What it says |
+|---|---|
+| DT-001 | the symbol has other pin numbers than the datasheet |
+| DT-002 | a pin is open, on ground, on a supply or on a signal where the datasheet does not allow it |
+| DT-003 | too much or too little voltage: an error above the absolute maximum, a warning outside the recommended range |
+| DT-004 | a needed capacitor, resistor or coil is missing, or has another value |
+| DT-005 | a pin that is read at power-up is held at the wrong level |
+| DT-006 | information: chips without a sheet |
+
+127 sheets for common parts are in `skills/kicad/parts/`, all read from the makers' documents. For the other chips the reviewer fills in a form and runs the check again (`skills/kicad/SKILL.md`, "Fill in the pin sheets").
+
+**What it found.** 21 lines on 11 of the 139 stored boards, none of them said by an older rule.
+
+- From the makers' own fault lists: puck 3 (three capacitors of 1 µF where the datasheets ask for 2.2 and 4.7 µF), and the missing halves of hockey 2 (VSYS, VBUSOUT) and tpcharge 3 (BAT). HP-008 had found only one supply of each.
+- Not on any list: poefan's LM2596 and CH340C have no ground (KiCad's netlist agrees), gridnet's three regulators and chargers, the chargers of midi2ble, ereader and esbadge have no capacitor where the datasheet asks for one, doorbell's amplifier has 300 nF instead of 10 µF, two pins of rover's motion sensor are open.
+- Remarks rather than faults: allstar (IO46 high only blocks the download mode), sf-redboard (2.2 instead of 4.7 µF).
+- These are learning boards, and the sheets were written while looking at them. So this is no score. Only a fair test on new boards can say how much closer it comes to the target.
+
+**How false alarms are kept down**
+
+- A sheet without source or page is not used, and a sheet never takes away another finding.
+- Pin numbers count only when the footprint is the sheet's package. A small board that carries the chip is left out: it has parts of its own.
+- What an older rule already says about the same pin is not said again.
+- "Possible" stands before everything that depends on a reading of the circuit.
+
+**Known limits.** The sheets cover 17 % of the chips on these boards: 487 of 564 kinds of chip are on one board only. So most of the gain has to come from the sheets that Claude fills in during a review, and that has not been measured yet.
+
+**The independent test (a new Sonnet session).** It compared about 70 sheets with their datasheets and tried to break the script. 13 errors, all fixed, each with a test (`FromTheIndependentTest` in `tests/test_pin_sheets.py`):
+
+- Script: a strange number or list in a project's sheet stopped the whole check, a pattern could run for ever, a project's sheet could replace a finding of ours, a voltage in a signal's name (12V_ADC behind a divider) was read as a supply, an older rule could hide a second fault on the same net, a capacitor array was not seen, and the command line gave raw error texts.
+- Sheets: BQ25895 stopped at pin 10 of 25, limits were missing for LP5907, TLV743P and the logic supply of the TB6612FNG, GPIO2 of the ESP32-C3 and the lowest supply of the CH340G were stricter than the datasheet, and a larger bootstrap capacitor than the usual one was called wrong.
+
+The 139 boards give the same 21 lines after these corrections.
+
+## Gaps 67 to 69: noise
+
+| Gap | What changed | Rule |
+|---|---|---|
+| 67 | A net that is only named like a supply (PWR_HOLD, 3V3_FLG: no capacitor and no supply pin on it) is information. A USB socket called USBC1 counts as a connector | RS-001 |
+| 68 | No "voltage crossing" on pins without a logic level: the switch pin of a half bridge, the sense pins of a current sensor, the sinks of an LED driver | VM-001 |
+| 69 | The same remark about many parts is one line that names them all: chips without a capacitor nearby, connectors without ground, signals near the edge, open solder jumpers, missing pull-ups, heat pads with few vias, voltage crossings. `places` keeps every single finding | DC-002, CG-AUD, BE-001, SJ-DET, PU-001, TV-001, VM-001 |
+
+Measured on 115 stored schematics: RS-001 warnings from 70 to 39, VM-001 from 102 to 34. None of the lines that went away was a fault from the makers' lists. Joining takes 59 full reports from 789 to 680 errors and warnings.
+
 ## Limits we chose
 
 - HP-004's 4.7 nF for drivers with separate transistors, 1.5 nF for chips with their own, HP-005's 470 ohm and HP-007's 0.8 V are our choices, far from usual values, so the findings say "Possible".

@@ -5,7 +5,7 @@
  "source": "Texas Instruments TPS54360",
  "url": "https://www.ti.com/lit/ds/symlink/tps54360.pdf",
  "pins": [
-  {"number": "1", "name": "BOOT", "page": 30, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n", "max": "100n"}], "why": "the maker asks for 0.1 µF between BOOT and SW"},
+  {"number": "1", "name": "BOOT", "page": 30, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n"}], "why": "the maker asks for 0.1 µF between BOOT and SW"},
   {"number": "2", "name": "VIN", "page": 5, "volts": {"min": 4.5, "max": 60, "absolute": 65}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the input capacitor"},
   {"number": "3", "name": "EN", "page": 5, "volts": {"absolute": 8.4}, "why": "this pin takes at most 8.4 V, so it cannot be tied to a higher input voltage; open turns the converter on"},
   {"number": "4", "name": "RT/CLK", "page": 5, "on": ["signal", "ground"], "volts": {"absolute": 3.6}, "why": "a resistor to ground sets the switching frequency"},

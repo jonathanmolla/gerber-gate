@@ -5909,14 +5909,19 @@ def audit_rail_sources(ctx: AnalysisContext,
             # is power_in, so whether it needs a source is a guess.
             rs_confidence = "heuristic"
             rs_load = "is named like a power rail (no power_in pin on it)"
+        # PWR_HOLD, VIN_GATE, +3V3_FLG: a supply has at least a capacitor or a pin that takes power on it.
+        real = [p for p in net_info.get("pins", []) if not (p.get("component") or "").startswith("#")]
+        signal_only = not power_in_pins and not any(
+            (ctx.comp_lookup.get(p.get("component")) or {}).get("type") == "capacitor"
+            or _SUPPLY_LIKE_PIN.fullmatch(re.sub(r"[^A-Z0-9]", "", (p.get("pin_name") or "").upper())) for p in real)
         findings.append({
             "detector": "audit_rail_sources",
             "rule_id": "RS-001",
-            "severity": "warning",
+            "severity": "info" if signal_only else "warning",
             "confidence": rs_confidence,
             "evidence_source": "topology",
             "category": "power",
-            "summary": f"{net_name} has no declared source",
+            "summary": f"{net_name} has no declared source" + (", but nothing on it takes power either" if signal_only else ""),
             "description": (f"Net {net_name} {rs_load} but has "
                             "no power_out pin, no PWR_FLAG, no regulator "
                             "output mapping, and no bridged solder jumper "
@@ -5941,6 +5946,9 @@ def audit_rail_sources(ctx: AnalysisContext,
         })
 
     return findings
+
+
+_SUPPLY_LIKE_PIN = re.compile(r"[ADP]?V(?:CC|DD|IN|BAT|BUS|SYS|S|M|P|PP|REF)[A-Z]?(?:IO|\d*)|\d?\d?V\d?\d?|IN|BAT|VSUP|PWR|POWER|AVCC|IOVDD")
 
 
 # Supplies that chips often make themselves: numbered pairs (VDDIO_18_1, VDD2_0) and voltages below 2 V

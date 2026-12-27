@@ -1,6 +1,6 @@
 {
  "part": "LM2596",
- "match": ["LM2596*"],
+ "match": ["LM2596", "LM2596S*", "LM2596T*", "LM2596D*", "LM2596R*", "LM2596A*", "LM2596X*", "LM25963*", "LM25965*", "LM25961*"],
  "package": "TO-?(263|220)-?5|TO-263",
  "source": "Texas Instruments LM2596, SNVS124G",
  "url": "https://www.ti.com/lit/ds/symlink/lm2596.pdf",

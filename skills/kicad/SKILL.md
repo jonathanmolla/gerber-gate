@@ -695,6 +695,7 @@ All schematic rule findings appear in `findings[]`. The following rule IDs are p
 | XP-006 | `check_serial_lines` | Send and receive exchanged | error |
 | XP-007 | `check_missing_pads` | Pin order of a Qwiic or STEMMA QT connector | error |
 | RS-001 | `audit_rail_sources` | Rail has no declared source (no power_out pin, no PWR_FLAG, no bridged-jumper or regulator output; a power mux's output counts only through a sourced input) | warning |
+| RS-001 | `audit_rail_sources` | The same for a net that is only named like a supply (PWR_HOLD, 3V3_FLG): no capacitor and no supply pin on it | info |
 | RS-001 | `join_capacitor_only_supplies` | Supply pins of one chip that reach only their own capacitors: one "Possible" line per chip (`source_path: capacitor_only`). Look in the datasheet whether the chip makes these supplies itself | warning |
 | RS-002 | `audit_rail_sources` | Rail depends on user closing an open jumper | error |
 | RS-003 | `audit_rail_sources` | Rail sourced indirectly via a bridged-by-default solder jumper or ferrite — functional but consider adding PWR_FLAG | info |

@@ -1371,7 +1371,8 @@ def run_gate_checks(ctx: AnalysisContext, regulators: list[dict] = (), crystals:
 
 
 # What a pin sheet (DT) finds and another rule has already said about the same pin: the other rule knows more about the circuit.
-_ALREADY_SAID = (("DT-002", "", ("PO-006",)), ("DT-003", "", ("PO-006", "PW-007", "PW-008", "PW-009", "PW-010", "PW-011")), ("DT-004", " has no capacitor ", ("HP-",)), ("DT-004", " has no coil", ("PW-004",)))
+_ALREADY_SAID = (("DT-002", "", "PO-006"), ("DT-003", "", "PO-006"), ("DT-003", r"\(V_?CC_?A\) is on", "PW-007"), ("DT-003", r"\((?:EN|ENABLE)\) is on", "PW-011"),
+                 ("DT-004", " has no capacitor ", "HP-"), ("DT-004", " has no coil", "PW-004"))
 
 
 def _once(found):
@@ -1381,6 +1382,6 @@ def _once(found):
     def again(f):
         if f["rule_id"] in ("PN-004", "DT-001"):
             return f["components"][0] in renumbered
-        return any(f["rule_id"] == rule and words in f["summary"] and other.startswith(others) and ref == f["components"][0] and nets & set(f["nets"])
+        return any(f["rule_id"] == rule and other.startswith(others) and re.search(words, f["summary"]) and ref == f["components"][0] and nets & set(f["nets"])
                    for rule, words, others in _ALREADY_SAID for other, ref, nets in said)
     return [f for f in found if not again(f)]

@@ -10,6 +10,6 @@
   {"number": "3", "name": "VIN", "page": 5, "volts": {"min": 3.8, "max": 32, "absolute": 35}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the input capacitor"},
   {"number": "4", "name": "GND", "page": 3, "on": ["ground"]},
   {"number": "5", "name": "SW", "page": 3, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil is connected here"},
-  {"number": "6", "name": "BST", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n", "max": "100n"}], "why": "100 nF between BST and SW feeds the high-side switch"}
+  {"number": "6", "name": "BST", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n"}], "why": "100 nF between BST and SW feeds the high-side switch"}
  ]
 }

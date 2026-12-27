@@ -1113,6 +1113,28 @@ _OPTO_LOGIC_PN = re.compile(
 _OPTO_OUTPUT_PIN = re.compile(r'V?O(?:UT)?[0-9]?')
 
 
+# Drivers whose outputs only sink current: the level comes from what hangs on the other side of the load.
+#   TLC59xx / TLC69xx: TI TLC5947 (SBVS114B), p. 1 "24-channel, constant-current sink". TPIC6x595: TI TPIC6B595 (SLIS032), p. 1 "open-drain DMOS transistor outputs".
+#   ULN200x / ULN280x: TI ULN2003A (SLRS027), p. 1 "open-collector outputs".
+_SINK_DRIVER = re.compile(r'(?<![A-Z0-9])(?:TLC(?:59|69)\d\d|TPIC6[A-Z]?\d{3}|ULN2[08]0\d)', re.IGNORECASE)
+_SINK_OUTPUT = re.compile(r'O(?:UT)?\d+|DRAIN\d*|\d+C')
+# A current-sense amplifier or a Hall sensor takes the bus voltage at its two sense pins, whatever its supply is:
+# TI INA240 (SBOS662), p. 1 "common-mode range -4 V to 80 V"; Allegro ACS758, p. 1 "electrically isolated output from the current path".
+_SENSE_PART = re.compile(r'(?<![A-Z0-9])(?:INA(?:1[3-9]\d|2\d\d|3221|4180)|ACS(?:7\d\d|37\d\d\d)|CC690\d|TMCS\d+|LMP860\d|MAX(?:4080|4081|4372|9938|40056))', re.IGNORECASE)
+_SENSE_PIN = re.compile(r'(?:V?IN|V|IP|RS)?_?\d*[+-]\d*|(?:V?IN|IP|RS)_?[PN]\d*', re.IGNORECASE)
+# The half-bridge's own pins on a gate driver or converter swing with the bridge; -VOUT is a supply.
+_BRIDGE_PIN = re.compile(r'HS\d*|HB\d*|PHASE\d*|SW\d*|LX\d*|[+-]V?(?:OUT|IN)\d*', re.IGNORECASE)
+
+
+def _no_logic_level(ctx: AnalysisContext, ref: str, pin: str) -> bool:
+    """The pin carries a current to measure, a bridge's output or a supply: its chip's supply says nothing about it."""
+    comp = ctx.comp_lookup.get(ref, {})
+    pin = (pin or '').strip()
+    if _BRIDGE_PIN.fullmatch(pin):
+        return True
+    return bool(_SENSE_PIN.fullmatch(pin) and any(_SENSE_PART.search(str(comp.get(k) or '')) for k in ('value', 'mpn', 'lib_id')))
+
+
 def _is_open_drain_endpoint(ctx: AnalysisContext, p: dict, net_name: str | None = None) -> bool:
     """An open-collector / open-drain output: by pin type, a logic optocoupler's output,
     a charger status pin by name, a power-good pin on a regulator or a charger, or a fault
@@ -1121,6 +1143,9 @@ def _is_open_drain_endpoint(ctx: AnalysisContext, p: dict, net_name: str | None 
     if _is_tristate_status(ctx, p['ref'], name):
         return False   # MCP73831 STAT drives high to its supply, whatever the symbol types
     if p.get('pin_type') == 'open_collector':
+        return True
+    if _SINK_OUTPUT.fullmatch(name) and _SINK_DRIVER.search(' '.join(
+            str(ctx.comp_lookup.get(p['ref'], {}).get(k) or '') for k in ('value', 'mpn', 'lib_id'))):
         return True
     if _OPTO_OUTPUT_PIN.fullmatch(name) and _OPTO_LOGIC_PN.search(' '.join(
             str(ctx.comp_lookup.get(p['ref'], {}).get(k) or '') for k in ('value', 'lib_id'))):
@@ -1439,7 +1464,7 @@ def validate_voltage_levels(ctx: AnalysisContext, level_shifters: list[dict] | N
             if ref in ic_domains:
                 # A supply pin on a non-power net is a rail feeding a regulator or a
                 # regulator output (L7809 OUT -> L7805 IN), not a logic level.
-                if p.get('pin_type') in ('power_in', 'power_out'):
+                if p.get('pin_type') in ('power_in', 'power_out') or _no_logic_level(ctx, ref, p.get('pin_name')):
                     continue
                 # A legacy symbol types its VIN or VCC as an input: on a part that types no
                 # power pin, a supply-named pin is a supply, not a logic endpoint. A status pin
