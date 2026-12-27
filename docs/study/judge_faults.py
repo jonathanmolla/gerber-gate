@@ -27,7 +27,7 @@ for l in open(LIST, encoding="utf-8"):
         continue
     b, a = load(n + "-before"), {x[1:3] for x in load(n + "-after")}
     print(f"## {n}: {len(b)} before, {len(a)} after")
-    for f in re.split(r"; (?=\d )", faults):
+    for f in re.split(r"; (?=\d+ )", faults):
         print("  >>", f)
         keys = set(re.findall(r"\b[A-Z]{1,4}\d{1,4}\b|\b[A-Z0-9]+_[A-Z0-9_]+\b", f))
         for m in re.finditer(r"\b([A-Z]+)(\d+) to \1(\d+)\b", f):

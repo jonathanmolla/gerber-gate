@@ -1,0 +1,12 @@
+{
+ "part": "TLV1117",
+ "match": ["TLV1117", "TLV1117-1*", "TLV1117-2*", "TLV1117-3*", "TLV1117-5*", "TLV1117-A*", "TLV1117C*", "TLV1117I*"],
+ "package": "SOT-?223|TO-?220|TO-?252|TO-?263",
+ "source": "Texas Instruments TLV1117, SLVS561",
+ "url": "https://www.ti.com/lit/ds/symlink/tlv1117.pdf",
+ "pins": [
+  {"number": "1", "name": "ADJ/GND", "page": 4, "on": ["ground", "signal"]},
+  {"number": ["2", "4"], "name": "VO/OUTPUT/TAB", "page": 1, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the maker asks for at least 10 µF tantalum at the output for stability"},
+  {"number": "3", "name": "VI/INPUT", "page": 5, "on": ["supply", "signal"], "volts": {"min": 2.7, "max": 15, "absolute": 16}}
+ ]
+}

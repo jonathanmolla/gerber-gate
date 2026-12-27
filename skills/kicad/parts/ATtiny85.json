@@ -1,0 +1,17 @@
+{
+ "part": "ATtiny25/45/85",
+ "match": ["ATTINY25*", "ATTINY45*", "ATTINY85*"],
+ "package": "SO(IC|P)?-?8|DIP-?8|SOIJ-?8",
+ "source": "Microchip ATtiny25/45/85, 2586Q",
+ "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-2586-AVR-8-bit-Microcontroller-ATtiny25-ATtiny45-ATtiny85_Datasheet.pdf",
+ "pins": [
+  {"number": "8", "name": "VCC", "page": 161, "on": ["supply", "signal"], "volts": {"min": 1.8, "max": 5.5, "absolute": 6}},
+  {"number": "4", "name": "GND", "page": 2, "on": ["ground"]},
+  {"number": "1", "name": "PB5/RESET", "page": 2},
+  {"number": "2", "name": "PB3", "page": 2},
+  {"number": "3", "name": "PB4", "page": 2},
+  {"number": "5", "name": "PB0", "page": 2},
+  {"number": "6", "name": "PB1", "page": 2},
+  {"number": "7", "name": "PB2", "page": 2}
+ ]
+}

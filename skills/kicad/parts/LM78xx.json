@@ -1,0 +1,12 @@
+{
+ "part": "LM7805, LM7812, LM7815 and LM340",
+ "match": ["LM7805*", "LM7812*", "LM7815*", "LM340T*", "LM340S*", "LM340MP*", "LM340-5.0*", "LM340-12*", "LM340-15*"],
+ "package": "TO-?220|TO-?263|SOT-?223|D2PAK",
+ "source": "Texas Instruments LM340/LM7805/LM7812/LM7815",
+ "url": "https://www.ti.com/lit/ds/symlink/lm7800.pdf",
+ "pins": [
+  {"number": "1", "name": "VI/INPUT", "page": 4, "on": ["supply", "signal"], "volts": {"absolute": 35}},
+  {"number": ["2", "4"], "name": "GND/TAB", "page": 3, "on": ["ground", "signal"]},
+  {"number": "3", "name": "VO/OUTPUT", "page": 3}
+ ]
+}

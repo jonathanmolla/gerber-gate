@@ -18,7 +18,7 @@ def fetch(line):
         got = 0
         for x in api(f"repos/{repo}/git/trees/{sha}?recursive=1")["tree"]:
             p = x["path"]
-            if (x["type"] == "blob" and (posixpath.dirname(p) == top or project.endswith("**") and (not top or p.startswith(top + "/"))) and x.get("size", 0) < 20e6 and ".." not in p.split("/")
+            if (x["type"] == "blob" and (posixpath.dirname(p) == top or project.endswith("**") and (not top or p.startswith(top + "/"))) and x.get("size", 0) < 90e6 and ".." not in p.split("/")
                     and (p.endswith(".kicad_sch") or p.endswith((".kicad_pcb", ".kicad_pro", ".kicad_dru")) and (project.endswith("*") or posixpath.splitext(p)[0] == project))):
                 got += 1
                 out = os.path.join(P, "demos", f"{name}-{tag}", *posixpath.relpath(p, top or ".").split("/"))

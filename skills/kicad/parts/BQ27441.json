@@ -1,0 +1,16 @@
+{
+ "part": "BQ27441-G1",
+ "match": ["BQ27441*"],
+ "package": "SON-?12",
+ "source": "Texas Instruments bq27441-G1, SLUSBH1C",
+ "url": "https://www.ti.com/lit/ds/symlink/bq27441-g1.pdf",
+ "pins": [
+  {"number": "6", "name": "BAT", "page": 4, "volts": {"absolute": 6}, "needs": [{"part": "capacitor", "to": "ground", "min": "0.1u"}], "why": "the maker asks for at least 0.1 µF between BAT and VSS, and recommends 1 µF"},
+  {"number": "5", "name": "VDD", "page": 4, "makes": 1.8, "on": ["signal"], "needs": [{"part": "capacitor", "to": "ground", "min": "0.47u"}], "why": "the 1.8 V output of the chip's own regulator needs 0.47 µF, and is no supply for other parts"},
+  {"number": "3", "name": "VSS", "page": 4, "on": ["ground"]},
+  {"number": "10", "name": "BIN", "page": 4, "on": ["signal"], "why": "BIN needs a 10 kΩ resistor to VSS, also when it is unused, and must not be shorted to VCC or VSS"},
+  {"number": "12", "name": "GPOUT", "page": 4, "on": ["signal", "supply"], "why": "GPOUT must not float, also when it is unused: the maker recommends a 10 kΩ pull-up"},
+  {"number": ["1", "2"], "name": "SDA/SCL", "page": 5, "volts": {"absolute": 6}},
+  {"number": ["7", "8"], "name": "SRN/SRP", "page": 4, "on": ["supply", "signal"]}
+ ]
+}

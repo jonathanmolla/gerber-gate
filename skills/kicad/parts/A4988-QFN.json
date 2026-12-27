@@ -1,0 +1,20 @@
+{
+ "part": "A4988",
+ "match": ["A4988*"],
+ "package": "QFN-?28",
+ "source": "Allegro A4988",
+ "url": "https://www.pololu.com/file/0J450/a4988_DMOS_microstepping_driver_with_translator.pdf",
+ "pins": [
+  {"number": ["22", "28"], "name": "VBB1/VBB2/VBB", "page": 4, "on": ["supply", "signal"], "volts": {"min": 8, "max": 35, "absolute": 35, "page": 2}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the motor supply"},
+  {"number": "15", "name": "VDD", "page": 4, "on": ["supply", "signal"], "volts": {"min": 3, "max": 5.5, "absolute": 5.5, "page": 2}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the logic supply"},
+  {"number": ["3", "18"], "name": "GND", "page": 18, "on": ["ground"]},
+  {"number": "29", "name": "PAD/EP/GND", "page": 18, "on": ["ground"], "why": "the ground pins must be tied together at the pad"},
+  {"number": "4", "name": "CP1", "page": 9, "on": ["signal"], "needs": [{"part": "capacitor", "to": "CP2", "min": "0.1u"}], "why": "the maker asks for 0.1 µF between CP1 and CP2"},
+  {"number": "5", "name": "CP2", "page": 9, "on": ["signal"]},
+  {"number": "6", "name": "VCP", "page": 9, "on": ["signal"], "needs": [{"part": "capacitor", "to": "VBB1/VBB2/VBB", "min": "0.1u"}], "why": "the maker asks for 0.1 µF between VCP and VBB"},
+  {"number": "8", "name": "VREG", "page": 10, "makes": 7, "on": ["signal"], "needs": [{"part": "capacitor", "to": "ground", "min": "0.22u"}], "why": "the maker asks for 0.22 µF to ground"},
+  {"number": "17", "name": "REF", "page": 18, "on": ["supply", "signal"], "why": "the voltage here sets the current"},
+  {"number": ["23", "27"], "name": "SENSE1/SENSE2", "page": 9, "on": ["signal"], "why": "the chip measures the motor current at a resistor to ground here, and limits it"},
+  {"number": "14", "name": "SLEEP", "page": 10, "on": ["supply", "signal"], "why": "low puts the chip to sleep"}
+ ]
+}

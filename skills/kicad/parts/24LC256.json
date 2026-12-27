@@ -1,0 +1,12 @@
+{
+ "part": "24LC256",
+ "match": ["24LC256*"],
+ "source": "Microchip 24AA256/24LC256/24FC256, DS21203M",
+ "url": "https://ww1.microchip.com/downloads/en/devicedoc/21203m.pdf",
+ "pins": [
+  {"name": "VCC", "page": 1, "on": ["supply", "signal"], "volts": {"min": 2.5, "max": 5.5, "absolute": 6.5, "page": 2}},
+  {"name": "VSS/GND", "page": 5, "on": ["ground"]},
+  {"name": "SDA", "page": 5, "volts": {"over": {"pin": "VCC", "by": 1.0}, "page": 2}},
+  {"name": "SCL", "page": 5, "volts": {"over": {"pin": "VCC", "by": 1.0}, "page": 2}}
+ ]
+}

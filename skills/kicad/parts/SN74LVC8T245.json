@@ -1,0 +1,13 @@
+{
+ "part": "SN74LVC8T245",
+ "match": ["SN74LVC8T245*"],
+ "source": "Texas Instruments SN74LVC8T245",
+ "url": "https://www.ti.com/lit/ds/symlink/sn74lvc8t245.pdf",
+ "pins": [
+  {"name": "VCCA", "page": 7, "on": ["supply", "signal"], "volts": {"min": 1.65, "max": 5.5, "absolute": 6.5, "page": 6}, "why": "the supply of side A"},
+  {"name": "VCCB", "page": 7, "on": ["supply", "signal"], "volts": {"min": 1.65, "max": 5.5, "absolute": 6.5, "page": 6}, "why": "the supply of side B"},
+  {"name": "GND", "page": 3, "on": ["ground"]},
+  {"name": "DIR", "page": 7, "on": ["ground", "supply", "signal"], "why": "unused control inputs must be held at VCCA or ground"},
+  {"name": "OE", "page": 7, "on": ["ground", "supply", "signal"], "why": "unused control inputs must be held at VCCA or ground"}
+ ]
+}

@@ -1120,19 +1120,15 @@ _SINK_DRIVER = re.compile(r'(?<![A-Z0-9])(?:TLC(?:59|69)\d\d|TPIC6[A-Z]?\d{3}|UL
 _SINK_OUTPUT = re.compile(r'O(?:UT)?\d+|DRAIN\d*|\d+C')
 # A current-sense amplifier or a Hall sensor takes the bus voltage at its two sense pins, whatever its supply is:
 # TI INA240 (SBOS662), p. 1 "common-mode range -4 V to 80 V"; Allegro ACS758, p. 1 "electrically isolated output from the current path".
-_SENSE_PART = re.compile(r'(?<![A-Z0-9])(?:INA(?:1[3-9]\d|2\d\d|3221|4180)|ACS(?:7\d\d|37\d\d\d)|CC690\d|TMCS\d+|LMP860\d|MAX(?:4080|4081|4372|9938|40056))', re.IGNORECASE)
+_SENSE_PART = re.compile(r'(?<![A-Z0-9])(?:INA(?:1[3-9]\d|2\d\d|3221|4180)|ACS(?:7\d\d|37\d\d\d)|CC690\d|TMCS\d+|LMP860\d|MAX(?:4080|4081|4372|9938|40056))(?!\d)', re.IGNORECASE)
 _SENSE_PIN = re.compile(r'(?:V?IN|V|IP|RS)?_?\d*[+-]\d*|(?:V?IN|IP|RS)_?[PN]\d*', re.IGNORECASE)
-# The half-bridge's own pins on a gate driver or converter swing with the bridge; -VOUT is a supply.
-_BRIDGE_PIN = re.compile(r'HS\d*|HB\d*|PHASE\d*|SW\d*|LX\d*|[+-]V?(?:OUT|IN)\d*', re.IGNORECASE)
 
 
 def _no_logic_level(ctx: AnalysisContext, ref: str, pin: str) -> bool:
-    """The pin carries a current to measure, a bridge's output or a supply: its chip's supply says nothing about it."""
+    """The pin carries a current to measure: its chip's supply says nothing about it. A bridge's or converter's switch pin stays:
+    alone with such pins it crosses nothing, and wired to a logic pin it is a fault."""
     comp = ctx.comp_lookup.get(ref, {})
-    pin = (pin or '').strip()
-    if _BRIDGE_PIN.fullmatch(pin):
-        return True
-    return bool(_SENSE_PIN.fullmatch(pin) and any(_SENSE_PART.search(str(comp.get(k) or '')) for k in ('value', 'mpn', 'lib_id')))
+    return bool(_SENSE_PIN.fullmatch((pin or '').strip()) and any(_SENSE_PART.search(str(comp.get(k) or '')) for k in ('value', 'mpn', 'lib_id')))
 
 
 def _is_open_drain_endpoint(ctx: AnalysisContext, p: dict, net_name: str | None = None) -> bool:

@@ -12,6 +12,7 @@ from unittest import mock
 from circuit import C, J, L, R, ROOT, chip, circuit, part
 from gate_checks import run_gate_checks
 import pin_sheets
+import repeats
 
 SOURCE = {"source": "Maker, data sheet rev. 1", "url": "https://example.com/x.pdf"}
 
@@ -61,6 +62,14 @@ class WhatAPinMayBeOn(unittest.TestCase):
         self.assertEqual(said(s, reg, R("R1", "0", "PAD", "GND"), *rest), [])
         self.assertEqual(said(s, reg, R("R1", "10k", "PAD", "GND"), *rest), [])       # held low
         self.assertEqual([x[1] for x in said(s, reg, R("R1", "10k", "PAD", "SIG"), J("J2", "SIG"), *rest)], ["error"])
+
+    def test_one_of_several_ground_pins(self):                                       # servo: the antenna socket's shield goes only to pin 1 of the radio module
+        s = sheet("RFM95W", {"name": "GND", "on": ["ground"]})
+        radio = lambda a, b: part("U1", "ic", {"1": ("GND", a, "power_in"), "8": ("GND", b, "power_in"), "13": ("3.3V", "+3V3", "power_in")}, "RFM95W")
+        rest = (part("J1", "connector", {"1": ("In", "ANT"), "2": ("Ext", "SHIELD")}, "SMA"), J("J2", "+3V3", "GND"), C("C1", "10u", "+3V3"))
+        self.assertEqual([x[1] for x in said(s, radio("SHIELD", "GND"), *rest)], ["warning"])
+        self.assertEqual([x[1] for x in said(s, radio("SHIELD", "SHIELD"), *rest)], ["error"])
+        self.assertEqual([x[1] for x in said(s, radio("+3V3", "GND"), *rest)], ["error"])
 
     def test_a_supply_with_a_strange_name_is_no_fault(self):
         s = sheet("MP1584", {"name": "VIN", "on": ["supply"]})
@@ -248,6 +257,11 @@ class FromTheIndependentTest(unittest.TestCase):
             mcu = chip("U1", "ESP32", VDD="+3V3:power_in", GND="GND:power_in", IO34=net + ":input")
             self.assertEqual(said(s, mcu, R("R1", "100k", "+12V", net), R("R2", "27k", net, "GND"), *self.REST), [], net)
         self.assertEqual([x[:2] for x in said(s, chip("U1", "ESP32", VDD="+3V3:power_in", GND="GND:power_in", IO34="+12V:input"), *self.REST)], [("DT-003", "warning")])
+        for net in ("12V_IN", "DC12V", "V_12V", "LED_12V"):
+            self.assertEqual(len(said(s, chip("U1", "ESP32", VDD="+3V3:power_in", GND="GND:power_in", IO34=net), J("J2", net), *self.REST, rails={"GND", "+3V3", "+5V", "+12V", net})), 1, net)
+        # a bleeder with a pull-up, a light or another divider on the same rail (the recheck)
+        for far in ("SDA", "LED", "UVLO"):
+            self.assertEqual(len(said(s, chip("U1", "ESP32", VDD="+3V3:power_in", GND="GND:power_in", IO34="+12V"), R("R1", "10k", "+12V", "GND"), R("R2", "10k", "+12V", far), J("J2", far), J("J1", "+12V", "+3V3", "GND"), C("C3", "10u", "+3V3"))), 1, far)
         # a lamp and a bleeder do not make a supply a signal when it feeds a chip
         self.assertEqual(len(said(s, chip("U1", "ESP32", VDD="+3V3:power_in", GND="GND:power_in", IO34="+12V:input"), chip("U2", "LM7805", VIN="+12V:power_in", GND="GND", VOUT="+5V:power_out"),
                                   R("R1", "1k", "+12V", "LED"), R("R2", "10k", "+12V", "GND"), J("J2", "LED"), *self.REST)), 1)
@@ -270,6 +284,17 @@ class FromTheIndependentTest(unittest.TestCase):
         self.assertEqual(said(s, reg, array, J("J1", "+5V", "GND", "+3V3")), [])
         self.assertEqual(len(said(s, reg, J("J1", "+5V", "GND", "+3V3"), rule="DT-")) + len(said(s, reg, J("J1", "+5V", "GND", "+3V3"), rule="HP-")), 1)
 
+    def test_a_row_of_the_same_part_is_one_line(self):                               # hrvbadge: 26 lights on 3.3 V
+        s = sheet("WS2812B", {"name": "VDD", "volts": {"min": 3.5}})
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pin_sheets, "_shipped", lambda: (s,)):
+            ctx = circuit(*[chip(f"D{i}", "WS2812B", VDD="+3V3:power_in", GND="GND", DIN=f"~{{D}}{i}", DOUT=f"~{{D}}{i + 1}") for i in range(1, 6)], *self.REST)
+            ctx.project_dir = tmp
+            rows = [f for f in run_gate_checks(ctx) if f["rule_id"] == "DT-003"]
+        self.assertEqual(len(rows), 5)
+        repeats.join_lists(rows)
+        self.assertEqual([(r["severity"], r["count"], len(r["places"]), len(r["components"])) for r in rows], [("warning", 5, 5, 5)])
+        self.assertEqual(rows[0]["summary"], "5 parts (WS2812B): pin 1 (VDD) is on +3V3, 3.3 V, and needs at least 3.5 V: D1, D2, D3, D4, D5")
+
     def test_a_strap_for_the_download_mode_says_so(self):
         s = sheet("ESP32", {"name": "IO2", "start": "low", "why": "with GPIO2 high at power-up the module cannot be put in download mode"})
         got = said(s, chip("U1", "ESP32", VDD="+3V3:power_in", GND="GND:power_in", IO2="LED"), R("R1", "10k", "LED", "+3V3"), J("J2", "LED"), *self.REST)
@@ -279,7 +304,8 @@ class FromTheIndependentTest(unittest.TestCase):
     def test_corrected_sheets(self):
         ours = {s["part"]: s for s in pin_sheets._shipped()}
         pin = lambda part, name: next(x for x in ours[part]["pins"] if name in x["name"].split("/"))
-        self.assertTrue(all("max" not in n for s in ours.values() for x in s["pins"] if {"BST", "BOOT", "BTST", "VBST", "CB"} & set(x["name"].split("/")) for n in x.get("needs", ())))
+        self.assertTrue(all("max" not in n for s in ours.values() for x in s["pins"] if {"BST", "BOOT", "BTST", "VBST", "CB"} & set(x["name"].split("/")) for n in x.get("needs", ()) if s["part"] != "LM5164"))
+        self.assertEqual(next(x for x in ours["LM5164"]["pins"] if "BST" in x["name"])["needs"][0]["max"], "2.5n")          # its maker states a range
         self.assertEqual({n for x in ours["BQ25895"]["pins"] for n in pin_sheets._numbers(x)}, {str(i) for i in range(1, 26)})
         self.assertEqual((pin("TB6612FNG", "VCC")["volts"]["absolute"], pin("TB6612FNG", "VM1")["volts"]["absolute"]), (6, 15))
         self.assertEqual(pin("CH340G", "VCC")["volts"]["min"], 2.9)
@@ -287,6 +313,68 @@ class FromTheIndependentTest(unittest.TestCase):
         comp = lambda value: {"reference": "U1", "value": value, "lib_id": "x:y"}
         fits = lambda value: [s["part"] for s in ours.values() if pin_sheets.matches(s, comp(value))]
         self.assertEqual([bool(fits(v)) for v in ("LM2596S-5.0", "LM2596-ADJ", "LM2596", "LM2596T-3.3/NOPB", "LM2596HVS-ADJ", "LM2576HVT-5")], [True, True, True, True, False, False])
+
+    def test_a_supply_that_the_chip_makes_itself(self):                               # second tester: VREG of an A4988, VDD of a BQ27441, VOUT of a MCP4725
+        s = sheet("BQ27441", {"name": "VDD", "on": ["signal"], "makes": 1.8, "needs": [{"part": "capacitor", "to": "ground"}]}, {"name": "BAT"})
+        gauge = lambda net: chip("U1", "BQ27441", BAT="VBAT:power_in", VSS="GND:power_in", VDD=f"{net}:power_out")
+        rest = (J("J1", "VBAT", "GND"), C("C1", "1u", "VBAT"), chip("U2", "STM32F405", VDD="+3V3:power_in", GND="GND:power_in"), J("J2", "+3V3", "GND"), C("C2", "10u", "+3V3"))
+        rails = ["+3V3", "VBAT", "+1V8", "VDD", "BQ_VDD", "GND"]
+        for net in ("+1V8", "VDD", "BQ_VDD"):
+            self.assertEqual(said(s, gauge(net), C("C3", "1u", net), *rest, rule="DT-002", rails=rails), [], net)
+        self.assertEqual([x[1] for x in said(s, gauge("+3V3"), *rest, rule="DT-002", rails=rails)], ["error"])
+        led = (R("R1", "1k", "+5V", "LED"), part("D1", "led", {"1": ("K", "GND"), "2": ("A", "LED")}), C("C4", "1u", "+5V"))
+        for more in (led, (*led, L("L1", "+5V", "IN5"), J("J4", "IN5"))):             # the recheck: a rail from a power symbol, or through a coil
+            self.assertEqual([x[1] for x in said(s, gauge("+5V"), *more, *rest, rule="DT-002", rails=[*rails, "+5V"])], ["error"])
+        self.assertEqual([x[1] for x in said(s, gauge("VDD"), J("J4", "VDD"), *rest, rule="DT-002", rails=rails)], ["error"])                      # fed from outside
+        plain = {**s, "pins": [{k: v for k, v in s["pins"][0].items() if k != "makes"}]}
+        self.assertEqual([x[1] for x in said(plain, gauge("VDD"), C("C3", "1u", "VDD"), *rest, rule="DT-002", rails=rails)], ["error"])             # an input such as FB makes nothing
+        dac = sheet("MCP4725", {"name": "VOUT", "on": ["signal"], "makes": "output"})
+        chips = lambda *more: said(dac, chip("U1", "MCP4725", VDD="+3V3:power_in", VSS="GND:power_in", VOUT="VOUT:output"), J("J3", "VOUT", "GND"), *rest, *more, rule="DT-002", rails=["+3V3", "VBAT", "VOUT", "GND"])
+        self.assertEqual(chips(), [])
+        self.assertEqual([x[1] for x in chips(chip("U3", "AMS1117", VI="+3V3:power_in", GND="GND:power_in", VO="VOUT:power_out"))], ["error"])      # a regulator's output has the same name
+
+    def test_a_sense_resistor_is_not_ground(self):
+        s = sheet("A4988", {"name": "SENSE1", "on": ["signal"]})
+        driver = lambda net: chip("U1", "A4988", SENSE1=net, VDD="+3V3:power_in", GND="GND:power_in")
+        self.assertEqual(said(s, driver("S1"), R("R1", "0.05", "S1", "GND"), *self.REST), [])
+        self.assertEqual([x[1] for x in said(s, driver("GND"), *self.REST)], ["error"])
+        self.assertEqual([x[1] for x in said(s, driver("S1"), R("R1", "0", "S1", "GND"), *self.REST)], ["error"])
+        self.assertEqual([x[1] for x in said(s, driver("S1"), R("R1", "0.05", "S1", "GND"), part("JP1", "net_tie", {"1": ("1", "S1"), "2": ("2", "GND")}), *self.REST)], ["error"])
+        amp = sheet("PAM8403", {"name": "OUT_L", "on": ["signal"]})                      # the recheck: an output is not a sense pin
+        self.assertEqual([x[1] for x in said(amp, chip("U1", "PAM8403", OUT_L="S1", VDD="+3V3:power_in", GND="GND:power_in"), R("R1", "0.1", "S1", "GND"), *self.REST)], ["error"])
+
+    def test_names_that_mean_two_things(self):                                        # Vss is the logic supply of an L298, not ground
+        s = sheet("L298N", {"name": "VSS", "on": ["supply"]}, {"name": "GND", "on": ["ground"]})
+        bridge = lambda vss, gnd: part("U1", "ic", {"8": ("GND", gnd, "power_in"), "9": ("Vss", vss, "power_in"), "4": ("Vs", "+12V", "power_in")}, "L298N")
+        rest = (J("J1", "+5V", "+12V", "GND"), C("C1", "10u", "+5V"), C("C2", "10u", "+12V"))
+        self.assertEqual(said(s, bridge("+5V", "GND"), *rest), [])
+        self.assertEqual(len(said(s, bridge("GND", "GND"), *rest)), 1)
+
+    def test_an_antenna_can_be_a_wire(self):
+        s = sheet("RFM95W", {"name": "ANT", "on": ["signal"]}, {"name": "MISO", "on": ["signal"]})
+        radio = lambda ant, miso: chip("U1", "RFM95W", ANT=ant, MISO=miso, VDD="+3V3:power_in", GND="GND:power_in")
+        pad = lambda net: part("TP1", "test_point", {"1": ("1", net)}, "Wire")
+        self.assertEqual(said(s, radio("RF", "DO"), pad("RF"), J("J2", "DO"), *self.REST), [])
+        self.assertEqual([x[1] for x in said(s, radio("RF", "DO"), pad("DO"), J("J2", "RF"), *self.REST)], ["warning"])
+
+    def test_the_page_of_a_limit(self):
+        s = sheet("X4988", {"name": "VDD", "page": 4, "volts": {"max": 5.5, "absolute": 7, "page": 2}})
+        self.assertEqual(pin_sheets.problems(s), [])
+        for bad in ({"page": 2}, {"absolute": 7, "page": 0}, {"absolute": 7, "page": "2"}):
+            self.assertTrue(pin_sheets.problems(sheet("X4988", {"name": "VDD", "volts": bad})), bad)
+        for makes, good in ((1.8, True), (-3.3, True), (True, True), ("output", True), (False, False), ("3.3", False), ([1], False)):
+            self.assertEqual(pin_sheets.problems(sheet("X4988", {"name": "VREG", "makes": makes})) == [], good, makes)
+        self.assertIn("sign and a *", " ".join(pin_sheets.problems({**s, "match": ["TLV1117-*"]})))
+
+    def test_sheets_that_the_second_tester_corrected(self):
+        ours = {s["part"]: s for s in pin_sheets._shipped()}
+        fits = lambda value: [s["part"] for s in ours.values() if pin_sheets.matches(s, {"reference": "U1", "value": value, "lib_id": "x:y"})]
+        self.assertEqual([bool(fits(v)) for v in ("TLV1117-33", "TLV1117-ADJ", "TLV1117LV33", "LM317T", "LM317L", "LM317HVT", "LM3405AXMK", "LM340T-5.0", "LM340-5.0", "LM317BTG", "WS2812B-2020", "WS2812B-B/T")],
+                         [True, True, False, True, False, False, False, True, True, True, False, True])
+        memory = lambda pull: said(ours["24LC256"], chip("U1", "24LC256", VCC="+3V3:power_in", VSS="GND:power_in", SDA="SDA", SCL="SCL"), R("R1", "4k7", "SDA", pull), R("R2", "4k7", "SCL", pull), J("J2", "SDA", "SCL", "+5V"), *self.REST)
+        self.assertEqual([x[0] for x in memory("+5V")], ["DT-003", "DT-003"])
+        self.assertEqual(memory("+3V3"), [])
+        self.assertEqual([x[0] for x in said(ours["PCF8574"], chip("U1", "PCF8574", VDD="+12V:power_in", VSS="GND:power_in", A0="GND"), J("J2", "+12V"), C("C5", "10u", "+12V"), *self.REST)], ["DT-003"])
 
     def test_the_command_line_says_what_is_wrong(self):
         run = lambda *a: subprocess.run([sys.executable, str(ROOT / "skills/kicad/scripts/pin_sheets.py"), *map(str, a)], capture_output=True, text=True, encoding="utf-8")

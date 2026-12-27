@@ -1,0 +1,15 @@
+{
+ "part": "PAM8302A",
+ "match": ["PAM8302*"],
+ "package": "SO(IC|P)?-?8",
+ "source": "Diodes Incorporated PAM8302A",
+ "url": "https://www.diodes.com/assets/Datasheets/PAM8302A.pdf",
+ "pins": [
+  {"number": "6", "name": "VDD", "page": 3, "on": ["supply", "signal"], "volts": {"min": 2, "max": 5.5, "absolute": 6, "page": 2}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the maker asks for two capacitors at the supply"},
+  {"number": "7", "name": "GND", "page": 2, "on": ["ground"]},
+  {"number": "1", "name": "SD", "page": 8, "on": ["supply", "signal"], "why": "low switches the amplifier off"},
+  {"number": ["5", "8"], "name": "VO+/VO-", "page": 2, "on": ["signal"], "why": "both sides of the speaker are driven, so neither may be grounded"},
+  {"number": "3", "name": "IN+", "page": 2},
+  {"number": "4", "name": "IN-", "page": 2}
+ ]
+}

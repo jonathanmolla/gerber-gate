@@ -1,0 +1,13 @@
+{
+ "part": "PCF8574",
+ "match": ["PCF8574", "PCF8574D*", "PCF8574N*", "PCF8574P*", "PCF8574T*", "PCF8574R*"],
+ "source": "Texas Instruments PCF8574, SCPS068K",
+ "url": "https://www.ti.com/lit/ds/symlink/pcf8574.pdf",
+ "pins": [
+  {"name": "VCC/VDD", "page": 4, "on": ["supply", "signal"], "volts": {"min": 2.5, "max": 6, "absolute": 6.5}},
+  {"name": "GND", "page": 3, "on": ["ground"]},
+  {"name": "A0", "page": 3, "on": ["ground", "supply", "signal"], "why": "the address inputs connect directly to VCC or ground"},
+  {"name": "A1", "page": 3, "on": ["ground", "supply", "signal"], "why": "the address inputs connect directly to VCC or ground"},
+  {"name": "A2", "page": 3, "on": ["ground", "supply", "signal"], "why": "the address inputs connect directly to VCC or ground"}
+ ]
+}

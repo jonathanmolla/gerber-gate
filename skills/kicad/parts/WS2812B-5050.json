@@ -1,0 +1,13 @@
+{
+ "part": "WS2812B (5.0 x 5.0 mm)",
+ "match": ["WS2812B", "WS2812B-B*", "WS2812B-S*", "WS2812B-5050*", "WS2812BS*"],
+ "package": "5\\.0x5\\.0|5050",
+ "source": "Worldsemi WS2812B",
+ "url": "https://cdn-shop.adafruit.com/datasheets/WS2812B.pdf",
+ "pins": [
+  {"number": "1", "name": "VDD", "page": 2, "on": ["supply", "signal"], "volts": {"min": 3.5, "absolute": 5.3}, "why": "the maker gives 3.5 to 5.3 V for the supply"},
+  {"number": "3", "name": "VSS/GND", "page": 2, "on": ["ground", "signal"]},
+  {"number": "2", "name": "DOUT", "page": 2, "on": ["signal", "open"], "why": "this pin is the output for the next light"},
+  {"number": "4", "name": "DIN", "page": 2, "on": ["signal"], "why": "without a signal at this pin the light stays dark"}
+ ]
+}

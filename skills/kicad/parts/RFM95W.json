@@ -1,0 +1,17 @@
+{
+ "part": "RFM95W, RFM96W, RFM97W and RFM98W",
+ "match": ["RFM95*", "RFM96*", "RFM97*", "RFM98*"],
+ "package": "RFM-?9",
+ "source": "HopeRF RFM95/96/97/98(W) V1.0",
+ "url": "https://cdn.sparkfun.com/assets/learn_tutorials/8/0/4/RFM95_96_97_98W.pdf",
+ "pins": [
+  {"number": "13", "name": "VCC/3.3V/VDD", "page": 12, "on": ["supply", "signal"], "volts": {"min": 1.8, "max": 3.7, "absolute": 3.9}},
+  {"number": ["1", "8", "10"], "name": "GND", "page": 11, "on": ["ground"]},
+  {"number": "9", "name": "ANT", "page": 11, "on": ["signal"]},
+  {"number": "2", "name": "MISO", "page": 11},
+  {"number": "3", "name": "MOSI", "page": 11},
+  {"number": "4", "name": "SCK", "page": 11},
+  {"number": "5", "name": "NSS", "page": 11},
+  {"number": "6", "name": "RESET", "page": 11}
+ ]
+}

@@ -1,0 +1,15 @@
+{
+ "part": "DW01",
+ "match": ["DW01*"],
+ "package": "SOT-?23-6",
+ "source": "Fortune Semiconductor DW01-P, DS-10",
+ "url": "https://cdn.sparkfun.com/assets/learn_tutorials/2/5/1/DW01-P_DataSheet_V10.pdf",
+ "pins": [
+  {"number": "5", "name": "VCC", "page": 3, "on": ["supply", "signal"], "volts": {"absolute": 10, "page": 4}, "needs": [{"part": "capacitor", "to": "GND/VSS"}], "why": "the supply goes through a resistor and a capacitor, against ripple from the charger"},
+  {"number": "6", "name": "GND/VSS", "page": 2, "why": "this pin is the minus of the cell, not the board's ground"},
+  {"number": "2", "name": "CS", "page": 2, "on": ["signal", "ground"], "why": "the chip measures the current here, through a resistor"},
+  {"number": "1", "name": "OD", "page": 2, "on": ["signal"], "why": "this pin drives the gate of the discharge transistor"},
+  {"number": "3", "name": "OC", "page": 2, "on": ["signal"], "why": "this pin drives the gate of the charge transistor"},
+  {"number": "4", "name": "TD", "page": 2}
+ ]
+}

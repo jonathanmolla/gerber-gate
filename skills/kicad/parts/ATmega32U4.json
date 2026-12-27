@@ -1,0 +1,14 @@
+{
+ "part": "ATmega16U4/32U4",
+ "match": ["ATMEGA32U4*", "ATMEGA16U4*"],
+ "source": "Microchip ATmega16U4/32U4",
+ "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7766-8-bit-AVR-ATmega16U4-32U4_Datasheet.pdf",
+ "pins": [
+  {"name": "VCC", "page": 383, "on": ["supply", "signal"], "volts": {"min": 2.7, "max": 5.5, "absolute": 6}},
+  {"name": "AVCC", "page": 7, "on": ["supply", "signal"], "why": "this pin supplies the converter; without the converter it still connects to VCC"},
+  {"name": "UVCC", "page": 383, "volts": {"absolute": 6}},
+  {"name": "GND", "page": 3, "on": ["ground"]},
+  {"name": "UGND", "page": 6, "on": ["ground"]},
+  {"name": "UCAP", "page": 259, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the USB regulator works correctly only with 1 µF at this pin"}
+ ]
+}

@@ -9,7 +9,7 @@
   {"number": "3", "name": "AVDD", "page": 2, "volts": {"min": 2.6, "max": 5.5}},
   {"number": "4", "name": "VFB", "page": 2, "on": ["ground", "signal"], "why": "the maker says: connect to AGND when not used"},
   {"number": "5", "name": "AGND", "page": 2, "on": ["ground"]},
-  {"number": "6", "name": "VBG", "page": 1, "on": ["signal"], "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the reference needs its 0.1 µF bypass"},
+  {"number": "6", "name": "VBG", "page": 1, "makes": true, "on": ["signal"], "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the reference needs its 0.1 µF bypass"},
   {"number": "14", "name": "XI", "page": 2, "on": ["ground", "signal"], "why": "ground selects the chip's own clock"},
   {"number": "15", "name": "RATE", "page": 2, "on": ["ground", "supply", "signal"], "why": "selects 10 or 80 measurements a second"},
   {"number": "16", "name": "DVDD", "page": 2, "volts": {"min": 2.6, "max": 5.5}}

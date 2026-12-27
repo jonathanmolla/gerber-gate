@@ -1,0 +1,15 @@
+{
+ "part": "PAM8403",
+ "match": ["PAM8403*"],
+ "package": "SO(IC|P)?-?16",
+ "source": "Diodes Incorporated PAM8403, DS36439 Rev. 2-3",
+ "url": "https://www.diodes.com/assets/Datasheets/PAM8403.pdf",
+ "pins": [
+  {"number": ["4", "13"], "name": "PVDD", "page": 3, "on": ["supply", "signal"], "volts": {"min": 2.5, "max": 5.5, "absolute": 6}},
+  {"number": "6", "name": "VDD", "page": 3, "on": ["supply", "signal"], "volts": {"min": 2.5, "max": 5.5, "absolute": 6}},
+  {"number": ["2", "15"], "name": "PGND", "page": 2, "on": ["ground"]},
+  {"number": "11", "name": "GND", "page": 2, "on": ["ground"]},
+  {"number": "8", "name": "VREF", "page": 2, "makes": true, "on": ["signal"], "needs": [{"part": "capacitor", "to": "ground"}], "why": "the maker asks for a capacitor from VREF to ground"},
+  {"number": ["1", "3", "14", "16"], "name": "OUT_L/OUT_R", "page": 2, "on": ["signal", "open"], "why": "both sides of the speaker are driven, so neither may be grounded"}
+ ]
+}

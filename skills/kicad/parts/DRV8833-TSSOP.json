@@ -6,7 +6,7 @@
  "url": "https://www.ti.com/lit/ds/symlink/drv8833.pdf",
  "pins": [
   {"number": ["13", "17"], "name": "GND", "page": 3, "on": ["ground"]},
-  {"number": "14", "name": "VINT", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "ground", "min": "2.2u", "max": "2.2u"}], "why": "the internal supply needs 2.2 µF to ground"},
+  {"number": "14", "name": "VINT", "page": 3, "makes": true, "on": ["signal"], "needs": [{"part": "capacitor", "to": "ground", "min": "2.2u", "max": "2.2u"}], "why": "the internal supply needs 2.2 µF to ground"},
   {"number": "12", "name": "VM", "page": 5, "volts": {"min": 2.7, "max": 10.8, "absolute": 11.8}, "needs": [{"part": "capacitor", "to": "ground", "min": "10u"}], "why": "the maker recommends at least 10 µF"},
   {"number": "11", "name": "VCP", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "VM", "min": "10n", "max": "10n"}], "why": "the charge pump for the high-side switches needs 10 nF to VM"},
   {"number": "1", "name": "nSLEEP/SLEEP", "page": 3, "on": ["supply", "signal"], "volts": {"max": 5.75, "absolute": 7}, "why": "low or open keeps the driver asleep"},

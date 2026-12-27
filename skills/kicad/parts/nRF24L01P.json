@@ -1,0 +1,15 @@
+{
+ "part": "nRF24L01+",
+ "match": ["NRF24L01*"],
+ "package": "QFN-?20",
+ "source": "Nordic Semiconductor nRF24L01+ v1.0",
+ "url": "https://cdn.sparkfun.com/assets/3/d/8/5/1/nRF24L01P_Product_Specification_1_0.pdf",
+ "pins": [
+  {"number": ["7", "15", "18"], "name": "VDD", "page": 13, "on": ["supply", "signal"], "volts": {"min": 1.9, "max": 3.6, "absolute": 3.6, "page": 12}},
+  {"number": ["8", "14", "17", "20"], "name": "VSS", "page": 11, "on": ["ground"]},
+  {"number": "19", "name": "DVDD", "page": 66, "makes": true, "on": ["signal"], "needs": [{"part": "capacitor", "to": "ground", "min": "33n"}], "why": "the output of the chip's own supply needs 33 nF, and feeds nothing else"},
+  {"number": "16", "name": "IREF", "page": 11, "on": ["signal"], "needs": [{"part": "resistor", "to": "ground", "min": "22k", "max": "22k"}], "why": "the 22 kΩ resistor to ground sets the reference current"},
+  {"number": "11", "name": "VDD_PA", "page": 11, "makes": 1.8, "on": ["signal"], "why": "this pin is an output of 1.8 V for the chip's own amplifier"},
+  {"number": "1", "name": "CE", "page": 11, "on": ["ground", "supply", "signal"], "why": "CE switches the radio on"}
+ ]
+}

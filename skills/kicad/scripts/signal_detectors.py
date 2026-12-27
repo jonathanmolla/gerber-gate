@@ -5909,11 +5909,16 @@ def audit_rail_sources(ctx: AnalysisContext,
             # is power_in, so whether it needs a source is a guess.
             rs_confidence = "heuristic"
             rs_load = "is named like a power rail (no power_in pin on it)"
-        # PWR_HOLD, VIN_GATE, +3V3_FLG: a supply has at least a capacitor or a pin that takes power on it.
+        # PWR_HOLD, VIN_GATE, +3V3_FLG: a signal with a supply in its name. It has a signal's word in it and a logic pin or transistor
+        # on it, and no capacitor and no supply pin. A label 3V3 or +3V3_ADC with only pull-ups on it is a supply and stays a warning.
         real = [p for p in net_info.get("pins", []) if not (p.get("component") or "").startswith("#")]
-        signal_only = not power_in_pins and not any(
-            (ctx.comp_lookup.get(p.get("component")) or {}).get("type") == "capacitor"
-            or _SUPPLY_LIKE_PIN.fullmatch(re.sub(r"[^A-Z0-9]", "", (p.get("pin_name") or "").upper())) for p in real)
+        leaf = net_name.rsplit("/", 1)[-1].upper()
+        signal_only = bool(real) and not power_in_pins and not any(
+            (kind := (ctx.comp_lookup.get(p.get("component")) or {}).get("type")) == "capacitor"
+            or kind not in _TWO_ENDS and _SUPPLY_LIKE_PIN.match(re.sub(r"[^A-Z0-9]", "", (p.get("pin_name") or "").upper())) for p in real) and (
+            bool(_SURE_SIGNAL.search(leaf)) or bool(_SIGNAL_WORD.search(leaf) or leaf.startswith(("PWR", "POWER"))) and any(
+                kind == "transistor" or kind not in _TWO_ENDS and p.get("pin_type") in ("output", "input", "bidirectional", "tri_state", "open_collector", "open_emitter")
+                for p in real for kind in [(ctx.comp_lookup.get(p.get("component")) or {}).get("type")]))
         findings.append({
             "detector": "audit_rail_sources",
             "rule_id": "RS-001",
@@ -5948,7 +5953,11 @@ def audit_rail_sources(ctx: AnalysisContext,
     return findings
 
 
-_SUPPLY_LIKE_PIN = re.compile(r"[ADP]?V(?:CC|DD|IN|BAT|BUS|SYS|S|M|P|PP|REF)[A-Z]?(?:IO|\d*)|\d?\d?V\d?\d?|IN|BAT|VSUP|PWR|POWER|AVCC|IOVDD")
+# VDD_3V3, VIO, VLOGIC, AVCC, IOVDD, 3V3, PWR, BAT: a pin that takes power, whatever type its symbol gives it. VP and VN are signals, and so is VOL.
+_SUPPLY_LIKE_PIN = re.compile(r"[A-Z]{0,3}V(?:CC|DD|EE|SS|IN|IO|BAT|BUS|SYS|REF|LOGIC|DRV|MOT|PWR|SUP|AA|M|S|PP)|V\d*$|\d?\d?V\d?\d?$|IN$|BAT|SUPPLY|PWR|POWER|\d*$")
+_SIGNAL_WORD = re.compile(r"(?<![A-Z])(?:N?(?:PRESENT|HOLD|FLT|FAULT|FLA?G|GATE|KEY|BTN|BUTTON|EN|ENABLE|DET|DETECT|SENSE|SLEEP|WAKE|GOOD|PG|OK|STAT|STATUS|MON|ADC|CTRL|CTL|INT|IRQ|ALERT|SHDN|RESET|RST))N?(?![A-Z])")
+_TWO_ENDS = ("resistor", "inductor", "ferrite_bead", "fuse", "diode", "led", "switch", "jumper", "connector", "test_point", "transistor", "net_tie")
+_SURE_SIGNAL = re.compile(r"(?<![A-Z])N?(?:PRESENT|HOLD|FLT|FAULT|FLA?G|PGOOD|STATUS|ALERT)N?(?![A-Z])")      # no supply is called that
 
 
 # Supplies that chips often make themselves: numbered pairs (VDDIO_18_1, VDD2_0) and voltages below 2 V

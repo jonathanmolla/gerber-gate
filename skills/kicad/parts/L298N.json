@@ -1,0 +1,19 @@
+{
+ "part": "L298N",
+ "match": ["L298N*", "L298"],
+ "package": "Multiwatt|TO-?220-15",
+ "source": "STMicroelectronics L298",
+ "url": "https://www.sparkfun.com/datasheets/Robotics/L298_H_Bridge.pdf",
+ "pins": [
+  {"number": "4", "name": "VS/SUPPLY", "page": 3, "on": ["supply", "signal"], "volts": {"absolute": 50, "page": 2}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the maker says that 100 nF must be connected between this pin and ground"},
+  {"number": "9", "name": "VSS/VCC", "page": 3, "on": ["supply", "signal"], "volts": {"min": 4.5, "max": 7, "absolute": 7, "page": 2}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "VSS is the supply of the logic here, not ground, and needs 100 nF"},
+  {"number": "8", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": ["1", "15"], "name": "SENSEA/SENSEB", "page": 3, "on": ["ground", "signal"], "why": "the current of the bridge leaves here, through a resistor to ground"},
+  {"number": ["6", "11"], "name": "ENA/ENB", "page": 3, "on": ["ground", "supply", "signal"], "why": "low switches the bridge off"},
+  {"number": "5", "name": "IN1", "page": 3},
+  {"number": "7", "name": "IN2", "page": 3},
+  {"number": "10", "name": "IN3", "page": 3},
+  {"number": "12", "name": "IN4", "page": 3},
+  {"number": ["2", "3", "13", "14"], "name": "OUT1/OUT2/OUT3/OUT4", "page": 3, "on": ["signal", "open"]}
+ ]
+}

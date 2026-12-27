@@ -1,0 +1,20 @@
+{
+ "part": "INA3221",
+ "match": ["INA3221*"],
+ "package": "QFN-?16",
+ "source": "Texas Instruments INA3221, SBOS576C",
+ "url": "https://www.ti.com/lit/ds/symlink/ina3221.pdf",
+ "pins": [
+  {"number": "4", "name": "VS", "page": 4, "on": ["supply", "signal"], "volts": {"min": 2.7, "max": 5.5, "absolute": 6}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the maker shows 0.1 µF at the supply"},
+  {"number": "3", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "5", "name": "A0", "page": 3, "on": ["ground", "supply", "signal"], "why": "the address pin connects to GND, SCL, SDA or VS"},
+  {"number": "17", "name": "EP/PAD/GND", "page": 3, "on": ["ground", "open"]},
+  {"number": "12", "name": "IN+1", "page": 4, "volts": {"absolute": 26}},
+  {"number": "11", "name": "IN-1", "page": 4, "volts": {"absolute": 26}},
+  {"number": "15", "name": "IN+2", "page": 4, "volts": {"absolute": 26}},
+  {"number": "14", "name": "IN-2", "page": 4, "volts": {"absolute": 26}},
+  {"number": "2", "name": "IN+3", "page": 4, "volts": {"absolute": 26}},
+  {"number": "1", "name": "IN-3", "page": 4, "volts": {"absolute": 26}},
+  {"number": ["6", "7"], "name": "SCL/SDA", "page": 4, "volts": {"absolute": 6}}
+ ]
+}

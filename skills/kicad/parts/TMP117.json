@@ -1,0 +1,15 @@
+{
+ "part": "TMP117",
+ "match": ["TMP117*"],
+ "package": "SON-?6",
+ "source": "Texas Instruments TMP117, SNOSD82D",
+ "url": "https://www.ti.com/lit/ds/symlink/tmp117.pdf",
+ "pins": [
+  {"number": "5", "name": "V+", "page": 5, "on": ["supply", "signal"], "volts": {"min": 1.7, "max": 5.5, "absolute": 6}},
+  {"number": "2", "name": "GND", "page": 4, "on": ["ground"]},
+  {"number": "4", "name": "ADD0", "page": 4, "on": ["ground", "supply", "signal"], "why": "the address pin connects to GND, V+, SDA or SCL"},
+  {"number": "1", "name": "SCL", "page": 4},
+  {"number": "6", "name": "SDA", "page": 4},
+  {"number": "3", "name": "ALERT", "page": 4}
+ ]
+}

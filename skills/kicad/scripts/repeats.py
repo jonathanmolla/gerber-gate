@@ -38,7 +38,7 @@ _LISTS = {
     "BE-001": (3, "{n} signals run close to the board edge", None),
     "SJ-DET": (3, "{n} solder jumpers are open as the board is made", None),
     "PU-001": (4, "{kind}", None),
-    "TV-001": (3, "{n} parts have few vias under their heat pad", None),
+    **{f"DT-00{i}": (3, "{kind}", None) for i in (2, 3, 4, 5)},                      # the same thing at the same net, as with a row of lights
     "DC-003": (4, "{n} supply capacitors are far from a via", "Place a via next to the pads of these capacitors, with short wide tracks."),
 }
 _OPEN_PINS = 4                      # NT-001: that many pins of one part that connect to nothing
@@ -112,10 +112,15 @@ def _kind(f: dict) -> str:
                 else "another value on the board than in the schematic")
     if rule == "CG-AUD":
         return "no ground pin" if "no ground pins" in text else "few ground pins"
-    if rule == "PU-001":
-        return ("Possible: " if text.startswith("Possible") else "") + "{n} pins have no " + ("pull-down" if "pull-down" in text else "pull-up") + " resistor"
+    if rule == "PU-001" and (missing := re.search(r"(?:has no|missing) (pull-(?:up|down)) resistor", text)):
+        return ("Possible: " if text.startswith("Possible") else "") + "{n} pins have no " + missing[1] + " resistor"
+    if rule == "PU-001" or rule == "BE-001" and not text.startswith("Signal near"):      # a pin that floats in one position of a switch; the total of the edge check
+        return text
     if rule == "VM-001":
         return re.sub(r"^.*: ([\d.]+)V / ([\d.]+)V .*$", r"\1 V and \2 V", text)
+    if rule.startswith("DT-") and f.get("components"):
+        sure = text.removeprefix("Possible: ")
+        return ("" if sure == text else "Possible: ") + "{n} parts " + sure.removeprefix(f"{f['components'][0]} ")
     return ""
 
 
@@ -145,7 +150,8 @@ def _list_line(rule: str, rows: list[dict]) -> dict:
         out["recommendation"] = "Look for missing wires and misspelt labels, and mark the pins that are meant to stay open with KiCad's no-connect flag."
     else:
         _, what, advice = _LISTS[rule]
-        what, items = what.format(n=n, kind=_kind(first).format(n=n)), [_item(r) for r in rows]
+        what, items = what.format(n=n, kind=_kind(first).replace("{n}", str(n))), [_item(r) for r in rows]
+        items = [f"{x} ({many} times)" if many > 1 else x for x, many in collections.Counter(items).items()]
         out["summary"] = f"{what}: {_listed(items)}"
         out["description"] = f"{what}. " + " ".join(dict.fromkeys((r.get("description") or r["summary"]).strip() for r in rows))
         out["recommendation"] = advice or first.get("recommendation") or ""

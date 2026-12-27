@@ -9,7 +9,7 @@
   {"number": "2", "name": "CAPP", "page": 26, "on": ["signal"], "needs": [{"part": "capacitor", "to": "CAPM", "min": "2.2u", "max": "2.2u"}], "why": "the charge pump that makes the negative supply needs its 2.2 µF flying capacitor"},
   {"number": "3", "name": "CPGND", "page": 5, "on": ["ground"]},
   {"number": "4", "name": "CAPM", "page": 5, "on": ["signal"]},
-  {"number": "5", "name": "VNEG", "page": 26, "on": ["signal"], "needs": [{"part": "capacitor", "to": "ground", "min": "2.2u", "max": "2.2u"}], "why": "the negative supply made in the chip needs its 2.2 µF capacitor to ground"},
+  {"number": "5", "name": "VNEG", "page": 26, "makes": -3.3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "ground", "min": "2.2u", "max": "2.2u"}], "why": "the negative supply made in the chip needs its 2.2 µF capacitor to ground"},
   {"number": "8", "name": "AVDD", "page": 6, "on": ["supply"], "volts": {"min": 3.0, "max": 3.46, "absolute": 3.9}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker shows 0.1 µF and 10 µF at this supply pin"},
   {"number": "9", "name": "AGND", "page": 5, "on": ["ground"]},
   {"number": "10", "name": "DEMP", "page": 5, "on": ["ground", "supply", "signal"], "why": "a control input, low or high"},

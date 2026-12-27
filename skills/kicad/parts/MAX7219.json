@@ -1,0 +1,15 @@
+{
+ "part": "MAX7219 and MAX7221",
+ "match": ["MAX7219*", "MAX7221*"],
+ "package": "SO(IC|P)?-?24|DIP-?24",
+ "source": "Maxim MAX7219/MAX7221, 19-4452 Rev. 4",
+ "url": "https://www.sparkfun.com/datasheets/Components/General/COM-09622-MAX7219-MAX7221.pdf",
+ "pins": [
+  {"number": "19", "name": "V+", "page": 2, "on": ["supply", "signal"], "volts": {"min": 4, "max": 5.5, "absolute": 6}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the maker asks for 10 µF and 0.1 µF close to this pin"},
+  {"number": ["4", "9"], "name": "GND", "page": 5, "on": ["ground"], "why": "both ground pins must be connected"},
+  {"number": "18", "name": "ISET", "page": 8, "on": ["signal"], "needs": [{"part": "resistor", "to": "supply", "min": "9.53k"}], "why": "the resistor to V+ sets the segment current; it should be at least 9.53 kΩ"},
+  {"number": "1", "name": "DIN", "page": 5, "on": ["ground", "supply", "signal"]},
+  {"number": "12", "name": "LOAD/CS", "page": 5, "on": ["ground", "supply", "signal"]},
+  {"number": "13", "name": "CLK", "page": 5, "on": ["ground", "supply", "signal"]}
+ ]
+}

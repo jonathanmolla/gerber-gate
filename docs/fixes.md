@@ -236,7 +236,7 @@ A **pin sheet** now holds what a datasheet says about each pin of one part, with
 | DT-005 | a pin that is read at power-up is held at the wrong level |
 | DT-006 | information: chips without a sheet |
 
-127 sheets for common parts are in `skills/kicad/parts/`, all read from the makers' documents. For the other chips the reviewer fills in a form and runs the check again (`skills/kicad/SKILL.md`, "Fill in the pin sheets").
+149 sheets for common parts are in `skills/kicad/parts/`, all read from the makers' documents. For the other chips the reviewer fills in a form and runs the check again (`skills/kicad/SKILL.md`, "Fill in the pin sheets").
 
 **What it found.** 21 lines on 11 of the 139 stored boards, none of them said by an older rule.
 
@@ -261,15 +261,35 @@ A **pin sheet** now holds what a datasheet says about each pin of one part, with
 
 The 139 boards give the same 21 lines after these corrections.
 
+**The recheck** found all 13 fixed, and two new errors that the corrections had made. Both are repaired, and the tester's own scripts now give the right answer:
+
+- A supply with a bleeder and a pull-up or a light on it was taken for the middle of a divider, so an over-voltage on it was not said. Now a divider needs one resistor to ground and one up to a supply.
+- The LM5164's bootstrap capacitor had lost its largest value (2.5 nF), which its maker does state.
+
+After it 22 sheets were added (LM317, LM78xx, 74HC595, WS2812B, L298N, nRF24L01+, RFM95W and others). They cover 291 of 1,422 chips on the stored boards (20 %, before 17 %), and find 26 lights on 3.3 V that need at least 3.5 V (hrvbadge, one line in the report) and a radio module with two of its three ground pins not on ground (servo).
+
+**The test of these 22** (a third new Sonnet session, against the datasheets' text and with circuits for every sheet) found 14 errors, all repaired, each with a test in `tests/test_pin_sheets.py`:
+
+- Right circuits called wrong: a voltage that the chip makes itself (VREG of the A4988, VDD of the BQ27441, VOUT of the MCP4725) when its net had a supply's name; the A4988's and DW01's capacitors that go to another pin instead of to ground; the L298N's logic supply, called Vss, taken for ground; an unused bridge of the L298N switched off; an antenna wire on a pad.
+- Faults that were not said: 5 V on the data line of a 24LC256 that runs on 3.3 V, any voltage on a PCF8574 whose supply pin is called VDD, the A4988's sense pins straight on ground, a WS2812B above 5.3 V.
+- Sheets used for the wrong part: "TLV1117-*" also took the TLV1117LV, "LM340-*" the LM3405. Such patterns are refused now.
+- The absolute ratings of six parts named the wrong page.
+
+**The recheck** found all of them repaired, and two new places where the repairs hid real faults: a chip's own supply pin shorted to a board supply that no other chip uses, and a supply pin on ground through a small resistor. Both are repaired: a sheet now says which pins make a voltage of their own and how high it is (`makes`), and only a sense pin may reach ground through a sense resistor. One case cannot be told from the schematic: an output called VOUT on a supply of the same name that comes in at a connector.
+
 ## Gaps 67 to 69: noise
 
 | Gap | What changed | Rule |
 |---|---|---|
-| 67 | A net that is only named like a supply (PWR_HOLD, 3V3_FLG: no capacitor and no supply pin on it) is information. A USB socket called USBC1 counts as a connector | RS-001 |
-| 68 | No "voltage crossing" on pins without a logic level: the switch pin of a half bridge, the sense pins of a current sensor, the sinks of an LED driver | VM-001 |
-| 69 | The same remark about many parts is one line that names them all: chips without a capacitor nearby, connectors without ground, signals near the edge, open solder jumpers, missing pull-ups, heat pads with few vias, voltage crossings. `places` keeps every single finding | DC-002, CG-AUD, BE-001, SJ-DET, PU-001, TV-001, VM-001 |
+| 67 | A signal with a supply in its name (PWR_HOLD, 3V3_FLG) is information: it has a signal's word in its name and a logic pin or transistor on it, and no capacitor and no supply pin. A USB socket called USBC1 counts as a connector | RS-001 |
+| 68 | No "voltage crossing" on pins without a logic level: the sense pins of a current sensor, the sinks of an LED driver | VM-001 |
+| 69 | The same remark about many parts is one line that names them all: chips without a capacitor nearby, connectors without ground, signals near the edge, open solder jumpers, missing pull-ups, voltage crossings, the same pin sheet finding for a row of equal parts. `places` keeps every single finding | DC-002, CG-AUD, BE-001, SJ-DET, PU-001, VM-001, DT-002 to DT-005 |
 
-Measured on 115 stored schematics: RS-001 warnings from 70 to 39, VM-001 from 102 to 34. None of the lines that went away was a fault from the makers' lists. Joining takes 59 full reports from 789 to 680 errors and warnings.
+Measured on 115 stored schematics: RS-001 warnings from 70 to 47, VM-001 from 102 to 34. None of the lines that went away was a fault from the makers' lists. Joining took 59 full reports from 789 to 680 errors and warnings.
+
+**The independent test (another new Sonnet session)** found nine errors in the first version, all repaired, each with a test in `tests/test_signals_and_supplies.py`: a supply with an unusual pin name (VIO, VDD_3V3) or a misspelt one with only pull-ups on it became information, a pin called SW1 or +IN on any part lost its voltage check, a converter's switch pin wired to a processor was no longer said, joining the heat pad lines spoiled the heat calculation (these stay apart now), and four joined lines counted or named things wrongly. The first version had 39 warnings from RS-001: 8 of those that it had hidden are back.
+
+**The recheck** found all nine repaired and one error left: a real supply without a source became information when its name held a signal's word (+3V3_ADC, 5V_KEY) or a chip select was tied to it (+3V3_IMU). Repaired with a test; the 115 schematics give the same 47 warnings.
 
 ## Limits we chose
 

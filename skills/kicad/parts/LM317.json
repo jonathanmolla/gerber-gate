@@ -1,0 +1,12 @@
+{
+ "part": "LM317",
+ "match": ["LM317", "LM317A*", "LM317B*", "LM317T*", "LM317D*", "LM317K*", "LM317S*"],
+ "package": "SOT-?223|TO-?220|TO-?263|D2?PAK",
+ "source": "Texas Instruments LM317, SLVS044Z",
+ "url": "https://www.ti.com/lit/ds/symlink/lm317.pdf",
+ "pins": [
+  {"number": "1", "name": "ADJ/ADJUST", "page": 5, "on": ["ground", "signal"], "why": "the divider from the output to ground sets the voltage here"},
+  {"number": ["2", "4"], "name": "VO/OUTPUT/TAB", "page": 5, "why": "the tab is the output, not ground"},
+  {"number": "3", "name": "VI/INPUT", "page": 5, "on": ["supply", "signal"]}
+ ]
+}

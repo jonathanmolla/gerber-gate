@@ -1,0 +1,15 @@
+{
+ "part": "MCP4725",
+ "match": ["MCP4725*"],
+ "package": "SOT-?23-6",
+ "source": "Microchip MCP4725, DS22039D",
+ "url": "https://ww1.microchip.com/downloads/en/devicedoc/22039d.pdf",
+ "pins": [
+  {"number": "3", "name": "VDD", "page": 3, "on": ["supply", "signal"], "volts": {"min": 2.7, "max": 5.5, "absolute": 6.5}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the maker asks for 0.1 µF at the supply, which is also the reference of the output"},
+  {"number": "2", "name": "VSS", "page": 1, "on": ["ground"]},
+  {"number": "6", "name": "A0", "page": 13, "on": ["ground", "supply", "signal"], "why": "the address pin is tied to VSS or VDD, or driven"},
+  {"number": "1", "name": "VOUT", "page": 1, "makes": "output", "on": ["signal"]},
+  {"number": "4", "name": "SDA", "page": 1},
+  {"number": "5", "name": "SCL", "page": 1}
+ ]
+}
