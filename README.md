@@ -98,7 +98,7 @@ If KiCad 8 or newer is installed, Gerber Gate runs KiCad's own design rule check
 
 ## Good to know
 
-No checker finds everything, and this one doesn't either. Use it as a second pair of eyes, and still test your prototype. A full review takes Claude about eight minutes and some 225,000 tokens. How we tested it, including what it missed, is written down openly in [the test results](docs/real-faults.md) and [the known gaps](docs/gaps.md).
+No checker finds everything, and this one doesn't either. Use it as a second pair of eyes, and still test your prototype. A full review takes about eight minutes. How we tested it, including what it missed, is written down openly in [the test results](docs/real-faults.md) and [the known gaps](docs/gaps.md).
 
 Found a mistake it should have caught? Tell us. That is how it gets better.
 
