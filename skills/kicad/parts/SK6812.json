@@ -1,0 +1,12 @@
+{
+ "part": "SK6812",
+ "match": ["SK6812*"],
+ "source": "OPSCO SK6812MINI-E, Rev. 04",
+ "url": "https://akizukidenshi.com/goodsaffix/sk6812mini-e.pdf",
+ "pins": [
+  {"name": "VDD", "page": 5, "on": ["supply", "signal"], "volts": {"min": 3.7, "max": 5.5}, "why": "the maker gives 3.7 to 5.5 V for the supply"},
+  {"name": "GND/VSS", "page": 4, "on": ["ground", "signal"]},
+  {"name": "DOUT", "page": 4, "on": ["signal", "open"], "why": "this pin is the output for the next light"},
+  {"name": "DIN", "page": 4, "on": ["signal"], "high": {"of": "VDD", "share": 0.7, "page": 6}, "why": "without a signal at this pin the light stays dark"}
+ ]
+}

@@ -33,6 +33,12 @@ _CHARGER_CELL_PIN = re.compile(r"V?BATT?\d?|BATOUT|SRN")
 _CELL_NET = re.compile(r"V?_?(?:BATT?|BATTERY|LIPO|CELL)(?:_?(?:IN|RAW|P|PLUS|\+))?\+?", re.I)
 
 
+# Largest gate to source voltage of P-channel MOSFETs that take less than the usual 20 V. AO3401A: Alpha & Omega datasheet; DMP2035U, DMG3415U: Diodes
+# datasheets; IRLML6401: IRF PD-93756; DMG2305UX and IRLML6402: distributors' listings (Digi-Key, RS)
+_GATE_LIMIT = {"AO3401A": 12, "AO3401": 12, "DMP2035U": 8, "DMG3415U": 8, "DMG2305UX": 8, "IRLML6401": 8, "IRLML6402": 12}
+_LOW_GATE = re.compile(r"(?<![A-Z0-9])(" + "|".join(sorted(_GATE_LIMIT, key=len, reverse=True)) + r")(?!\d)", re.I)
+
+
 def _clean(name):
     return re.sub(r"[{}~\s_]", "", name or "").upper()                        # KiCad writes V_{CCA}
 
@@ -145,20 +151,32 @@ def _gate(ctx, w, comp, t, label, name):
                         f"Choose a MOSFET whose datasheet states the on-resistance at {'2.5 V or 4.5 V' if drive[0] < 5 else '4.5 V or lower'}, or drive the gate with {needs} V.",
                         "The transistor gets hot, or the load gets too little", [t["G"], t["S"]])
     # a P-channel transistor on a high supply with its gate pulled to ground
-    volts = w.volts(t["S"]) if w.level(t["S"]) == "positive" else None
-    if volts is None or volts <= 20 or _channel(comp) == "N" or any(c["type"] == "diode" for c, _, _ in w.on(t["G"], ref)):
+    known = _LOW_GATE.search(_part(comp))
+    limit = _GATE_LIMIT[known[1].upper()] if known else 20
+    # the supply can come through a fuse
+    feeds = [t["S"], *(w.far(c["reference"], t["S"]) for c, _, _ in w.on(t["S"], ref) if c["type"] in ("fuse", "ferrite_bead"))]
+    supply = next((n for n in feeds if n and w.level(n) == "positive" and w.volts(n)), None)
+    volts = w.volts(supply) if supply else None
+    if volts is None or volts < limit * (0.99 if known else 1.001) or _channel(comp) == "N" or any(c["type"] == "diode" for c, _, _ in w.on(t["G"], ref)):
         return None
     ohms = ctx.parsed_values.get
     near = [(ohms(c["reference"]), w.far(c["reference"], t["G"])) for c, _, _ in w.on(t["G"], ref) if c["type"] == "resistor"]
     down, up = [o for o, far in near if w.level(far) == "ground"], [o for o, far in near if far == t["S"]]
+    if not down and w.level(t["G"]) != "ground":                         # a second transistor pulls the gate down, with or without a resistor
+        from gate_checks import _terminals
+        for net, more in [(t["G"], 0)] + [(far, o) for o, far in near if far and far != t["S"] and not w.level(far) and o is not None]:
+            for c, _, _ in w.on(net, ref):
+                k = _terminals(w, c) if c["type"] == "transistor" else {}
+                if k and net == k.get("D", k.get("C")) and w.level(k.get("S", k.get("E"))) == "ground":
+                    down = [more]
     if w.level(t["G"]) != "ground" and (len(down) != 1 or len(up) > 1 or None in down + up):
         return None
     share = 1 if not up or not down else up[0] / (up[0] + down[0])
-    if volts * share <= 20:
+    if volts * share < limit * (0.99 if known else 1.001):              # a 12 V supply on a gate for 12 V has no margin
         return None
-    return _finding(ctx, "PW-009", comp, "warning", False, f"{label(comp)} gets {volts * share:.0f} V between gate and source, and most MOSFETs stand 20 V at most",
-                    f"The source is on {name(t['S'])} ({volts:g} V) and the gate is pulled to ground" + (f" through a divider that leaves {volts * share:.0f} V" if share < 1 else "") + ". Nothing limits the voltage between them.",
-                    "Look up VGS in the datasheet. Fit a zener diode of 10 to 15 V from source to gate, or a divider.", "The gate oxide can break down and the transistor then stays on", [t["G"], t["S"]])
+    return _finding(ctx, "PW-009", comp, "warning", bool(known), f"{label(comp)} gets {volts * share:.0f} V between gate and source, and " + (f"stands {limit} V at most" if known else "most MOSFETs stand 20 V at most"),
+                    f"The source is on {name(supply)} ({volts:g} V) and the gate is pulled to ground" + (f" through a divider that leaves {volts * share:.0f} V" if share < 1 else "") + ". Nothing limits the voltage between them.",
+                    "Look up VGS in the datasheet. Fit a zener diode from source to gate, or a divider, so that the gate gets no more than " + ("10 to 15" if limit == 20 else f"{limit * 0.8:.0f}") + " V.", "The gate oxide can break down and the transistor then stays on", [t["G"], t["S"]])
 
 
 def _charged_from_behind(ctx, w, comp, t, label, name):

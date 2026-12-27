@@ -17,6 +17,7 @@ PN-003, PO-007  transistors with two pins exchanged (transistor_pins.py)
 HP-007  gate that a divider keeps too low
 EP-001 to EP-004  pins of an ESP32 that are not free (esp_pins.py)
 HP-008  a supply without any capacitor
+HP-009, SP-002, PW-012 to PW-014, XP-008, PO-008, NT-007  mistakes that makers often describe (common_mistakes.py)
 HP-006  transistor gate nothing holds off      RV-001  a regulator set to another voltage than its output net is named after
 
 Each check needs evidence on both sides of the part. Where the schematic does not show which way current
@@ -31,6 +32,7 @@ import kicad_symbols
 from esp_pins import check_esp_pins
 from joined_nets import check_joined_nets
 from missing_pads import check_missing_pads
+from common_mistakes import COMMON_MISTAKES
 from part_limits import check_part_limits
 from pin_sheets import check_pin_sheets
 from serial_lines import check_serial_lines
@@ -1365,7 +1367,7 @@ def run_gate_checks(ctx: AnalysisContext, regulators: list[dict] = (), crystals:
                   check_idle_protection, check_processor_pins, check_bare_supply_nets):
         out += check(ctx, w, regulators, crystals)
     for check in (check_capacitor_polarity, check_diode_polarity, check_diode_footprints, check_transistor_polarity, check_chip_supply, check_usb_c_contacts, check_swapped_signals, check_esp_pins,
-                  note_parts_left_out, check_transistor_pins, check_joined_nets, check_supply_wiring, check_serial_lines, check_missing_pads, check_part_limits, check_pin_sheets):
+                  note_parts_left_out, check_transistor_pins, check_joined_nets, check_supply_wiring, check_serial_lines, check_missing_pads, check_part_limits, *COMMON_MISTAKES, check_pin_sheets):
         out += check(ctx, w)
     return _once(out)
 

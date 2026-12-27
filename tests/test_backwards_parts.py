@@ -168,7 +168,7 @@ class Transistors(Case):
         rest = R("R1", "1k", "+12V", "N1"), LED("D1", "N1", "N2"), R("R2", "100", "N2", "OUT"), MCU
         n = dict(lib="Transistor_FET:Q_NMOS_GSD")
         self.silent(fet("Q1", "OUT", "SIG", "GND", "X", **n), *rest)
-        load = part("K1", "relay", {"1": ("~", "+12V"), "2": ("~", "OUT")}), MCU
+        load = part("K1", "relay", {"1": ("~", "+12V"), "2": ("~", "OUT")}), D("D2", "OUT", "+12V"), MCU
         self.silent(fet("Q1", "OUT", "SIG", "GND", "X", **n), *load)
         self.flagged("PO-004", "Q1", fet("Q1", "GND", "SIG", "OUT", "X", **n), *load, severity="error")
 

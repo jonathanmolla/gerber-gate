@@ -1715,10 +1715,12 @@ def _bus_pins_by_name(ctx: AnalysisContext, ic: dict) -> tuple | None:
     lines = {'SDA': set(), 'SCL': set()}
     for net, _ in (ctx.ref_pins.get(ic['reference']) or {}).values():
         for p in (ctx.nets.get(net) or {}).get('pins', []):
-            m = re.fullmatch(r"(?:I2C\d?_?|TWI_?|.*/)?(SDA|SCL)\d?(?:/.*)?", re.sub(r"[{}~\s]", "", str(p.get('pin_name') or '')).upper())
+            name = re.sub(r"[{}~\s]", "", str(p.get('pin_name') or '')).upper()
+            name = {'SDX': 'SDA/', 'SCX': 'SCL/'}.get(name, name)                # Bosch: a pin for I2C and SPI (BMA400, BMI270)
+            m = re.fullmatch(r"(?:I2C\d?_?|TWI_?|.*/)?(SDA|SCL)\d?(?:/.*)?", name)
             if p['component'] != ic['reference'] or not m:
                 continue
-            if '/' in str(p['pin_name']) and m[1] not in net.upper():
+            if '/' in name and m[1] not in net.upper():
                 continue                                                   # MOSI/SDA on a net called MOSI: used as SPI
             lines[m[1]].add(net)
     if any(len(v) != 1 for v in lines.values()):

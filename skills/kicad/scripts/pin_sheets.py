@@ -19,6 +19,8 @@ A sheet is one JSON file. Common parts are in skills/kicad/parts/; the reviewer 
   on       what the pin may be on: "ground", "supply", "signal", "open"
   volts    min and max: what the maker recommends; absolute: the absolute maximum rating; over: {"pin": "VDD", "by": 0.3} for a pin that may
            be at most 0.3 V above another one; page: where absolute or over stands, when that is not the pin's page
+  high     {"of": "VDD", "share": 0.7, "page": 6}: an input that counts as high only from this share of the chip's supply. A processor on a
+           lower supply that drives it is reported
   needs    [{"part": "capacitor", "to": "ground", "min": "1u", "max": "10u"}]   to: "ground", "supply", "any"
            or the name of another pin
   makes    the chip makes a voltage of its own at this pin: how many volts, or true when the datasheet gives none, or "output" when other
@@ -51,7 +53,9 @@ SHIPPED = Path(__file__).resolve().parents[1] / "parts"
 _STATES = ("ground", "supply", "signal", "open")
 _KINDS = ("capacitor", "resistor", "inductor")
 _UNIT = {"capacitor": "F", "resistor": "Ω", "inductor": "H"}
-_PIN_KEYS = {"number", "name", "page", "on", "volts", "needs", "makes", "start", "why"}
+_PIN_KEYS = {"number", "name", "page", "on", "volts", "high", "needs", "makes", "start", "why"}
+# Processors and modules whose pins give 3.3 V, whatever their supply is
+_THREE_VOLTS = re.compile(r"ESP32|ESP8266|ESP-?12|RP2040|RP2350|(?<![A-Z])PICO|STM32|NRF5\d|XIAO|SAMD\d|TEENSY ?[34]", re.I)
 _LINKS = ("ferrite_bead", "fuse", "net_tie", "jumper", "inductor")
 _CHIP_PACKAGE = re.compile(r"SOT|SOIC|SO-?\d|SOP|SOJ|SON|DFN|QFN|QFP|LGA|BGA|CSP|WLP|LCC|DIP|PAK|TO-?\d|SC-?\d", re.I)
 _ANTENNA, _SENSE = re.compile(r"ANT|^RF", re.I), re.compile(r"SEN|^CS|^IS|^SR[NP]", re.I)
@@ -146,6 +150,9 @@ def problems(sheet):
         makes = pin.get("makes")
         if makes is not None and makes is not True and makes != "output" and (isinstance(makes, (bool, str)) or _number(makes) is None):
             out.append(f"{at}: makes is a number of volts, true or \"output\"")
+        if (high := pin.get("high")) is not None and (not isinstance(high, dict) or set(high) != {"of", "share", "page"} or not _good_text(high["of"], 40)
+                or isinstance(high["share"], (bool, str)) or not 0 < (_number(high["share"]) or 0) < 1 or type(high["page"]) is not int or high["page"] < 1):
+            out.append(f"{at}: high takes of (the supply pin), share (a number between 0 and 1) and page")
         if pin.get("start") not in (None, "high", "low"):
             out.append(f"{at}: start is high or low")
         for need in needs if isinstance(needs, list) else [] if needs is None else [None]:
@@ -355,7 +362,7 @@ class _Board:
                         wrong.setdefault(net, []).append(at)
                     continue
                 if states != {"open"}:
-                    out += self.voltage(pin, at, net) + self.start(pin, at, net)
+                    out += self.voltage(pin, at, net) + self.start(pin, at, net) + self.level_high(pin, at, net)
                 if (states != {"open"} or "on" not in pin) and net not in supplied:
                     supplied.add(net)                                   # two pins on one net share the capacitor
                     out += self.needs(pin, at, net, states)
@@ -433,6 +440,32 @@ class _Board:
                                       f"{why} Nothing on the net keeps the voltage lower.", f"Move {c['reference']} to a supply of at most {hi:g} V, or add a resistor to ground.",
                                       impact, [net, far], page[severity], [c["reference"]])]
         return []
+
+    def level_high(self, pin, at, net):
+        """An input that counts as high from a share of the chip's supply, driven by a part with a lower supply."""
+        from gate_checks import _named_volts
+        high = pin.get("high")
+        if not high or not net or self.w.level(net):
+            return []
+        rail = next((v for name, n in self.pins.values() if n and kicad_symbols._words(high["of"]) & kicad_symbols._words(name) and (v := _named_volts(self.w, n))), None)
+        if not rail:
+            return []
+        nets = [net] + [far for c, _, _ in self.w.on(net, self.ref) if c["type"] == "resistor" and (far := self.w.far(c["reference"], net)) and far != net]
+        if any(self.w.level(n) == "positive" for n in nets[1:]) or any(c["type"] in ("transistor", "diode") for n in nets for c, _, _ in self.w.on(n, self.ref)):
+            return []                                                   # a pull-up, a level shifter of single parts or a diode in the chip's supply
+        drivers = {}
+        for n in nets:
+            for c, _, kind in self.w.on(n, self.ref) if not self.w.level(n) else ():
+                if c["type"] == "ic" and kind not in ("input", "power_in"):
+                    volts = [v[1] for name, m in self.w.pins(c["reference"]).values() if m and self.w.level(m) == "positive" and (v := _named_volts(self.w, m))]
+                    most = max(volts, default=None)
+                    drivers[c["reference"]] = min(most or 3.3, 3.3) if _THREE_VOLTS.search(f"{c.get('value')} {c.get('lib_id')}") else most
+        if not drivers or None in drivers.values() or max(drivers.values()) >= high["share"] * rail[1] * 0.999:
+            return []
+        ref, volts = max(drivers.items(), key=lambda d: d[1])
+        return [self.said("DT-003", "warning", False, f"{self.label}: {at} gets {volts:g} V from {ref}, and counts as high from {high['share'] * rail[1]:g} V",
+                          f"The maker gives {high['share']:g} times {_short(high['of'], 24)} as the lowest high level, and {self.net_name(rail[0])} is {rail[1]:g} V. It often works on the bench and fails with another part or temperature.",
+                          "Put a level shifter such as 74AHCT125 in the line, or lower the supply of this part.", "Data can be read wrongly", [net, rail[0]], high["page"], [ref])]
 
     def start(self, pin, at, net):
         want = pin.get("start")

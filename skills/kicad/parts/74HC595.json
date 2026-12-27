@@ -7,10 +7,10 @@
  "pins": [
   {"number": "16", "name": "VCC", "page": 4, "on": ["supply", "signal"], "volts": {"absolute": 7}},
   {"number": "8", "name": "GND", "page": 3, "on": ["ground"]},
-  {"number": "13", "name": "OE", "page": 4, "on": ["ground", "supply", "signal"], "why": "an unused input must be held high or low; the outputs are on when this pin is low"},
-  {"number": "10", "name": "SRCLR", "page": 4, "on": ["ground", "supply", "signal"], "why": "an unused input must be held high or low; low clears the register"},
-  {"number": "14", "name": "SER", "page": 4, "on": ["ground", "supply", "signal"], "why": "an unused input must be held high or low"},
-  {"number": "11", "name": "SRCLK", "page": 4, "on": ["ground", "supply", "signal"], "why": "an unused input must be held high or low"},
-  {"number": "12", "name": "RCLK", "page": 4, "on": ["ground", "supply", "signal"], "why": "an unused input must be held high or low"}
+  {"number": "13", "name": "OE", "page": 4, "on": ["ground", "supply", "signal"], "high": {"of": "VCC", "share": 0.7, "page": 4}, "why": "an unused input must be held high or low; the outputs are on when this pin is low"},
+  {"number": "10", "name": "SRCLR", "page": 4, "on": ["ground", "supply", "signal"], "high": {"of": "VCC", "share": 0.7, "page": 4}, "why": "an unused input must be held high or low; low clears the register"},
+  {"number": "14", "name": "SER", "page": 4, "on": ["ground", "supply", "signal"], "high": {"of": "VCC", "share": 0.7, "page": 4}, "why": "an unused input must be held high or low"},
+  {"number": "11", "name": "SRCLK", "page": 4, "on": ["ground", "supply", "signal"], "high": {"of": "VCC", "share": 0.7, "page": 4}, "why": "an unused input must be held high or low"},
+  {"number": "12", "name": "RCLK", "page": 4, "on": ["ground", "supply", "signal"], "high": {"of": "VCC", "share": 0.7, "page": 4}, "why": "an unused input must be held high or low"}
  ]
 }

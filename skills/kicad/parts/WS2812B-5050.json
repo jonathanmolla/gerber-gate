@@ -8,6 +8,6 @@
   {"number": "1", "name": "VDD", "page": 2, "on": ["supply", "signal"], "volts": {"min": 3.5, "absolute": 5.3}, "why": "the maker gives 3.5 to 5.3 V for the supply"},
   {"number": "3", "name": "VSS/GND", "page": 2, "on": ["ground", "signal"]},
   {"number": "2", "name": "DOUT", "page": 2, "on": ["signal", "open"], "why": "this pin is the output for the next light"},
-  {"number": "4", "name": "DIN", "page": 2, "on": ["signal"], "why": "without a signal at this pin the light stays dark"}
+  {"number": "4", "name": "DIN", "page": 2, "on": ["signal"], "high": {"of": "VDD", "share": 0.7, "page": 3}, "why": "without a signal at this pin the light stays dark"}
  ]
 }

@@ -993,6 +993,21 @@ def analyze_thermal_pad_vias(footprints: list[dict], vias: dict,
 
             results.append(entry)
 
+    # A module in a land grid package has many large ground pads (SIM7080G: 20). They cool it together.
+    by_part: dict[str, list[dict]] = {}
+    for entry in results:
+        by_part.setdefault(entry["component"], []).append(entry)
+    for ref, entries in by_part.items():
+        if len(entries) < 3:
+            continue
+        total, first = sum(e.get("via_count") or 0 for e in entries), entries[0]
+        if total >= max(len(entries), first["recommended_min_vias"]):
+            first.update(adequacy="adequate", severity="info", recommendation="")
+        first.update(via_count=total, pad_numbers=[e["pad_number"] for e in entries], summary=f"Thermal vias: {ref} {first['adequacy']} ({total} under {len(entries)} pads)",
+                     description=f"{ref} has {len(entries)} large pads for ground or heat, with {total} vias in all.")
+        gone = {id(e) for e in entries[1:]}
+        results = [e for e in results if id(e) not in gone]
+
     # Sort: worst adequacy first
     adequacy_order = {"none": 0, "insufficient": 1, "adequate": 2, "good": 3}
     results.sort(key=lambda r: (adequacy_order.get(r["adequacy"], 4),

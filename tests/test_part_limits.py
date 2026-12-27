@@ -45,8 +45,19 @@ class Gate(unittest.TestCase):
         load = J("J1", "OUT", "+24V", "GND")
         pmos = fet("AO3401A", "G", "OUT", "+24V", "x:Q_PMOS")
         self.assertEqual(rules(pmos, R("R1", "10k", "G", "GND"), load, rails=rails), [("PW-009", "warning")])
-        self.assertEqual(rules(pmos, R("R1", "10k", "G", "GND"), R("R2", "10k", "G", "+24V"), load, rails=rails), [])
+        self.assertEqual(rules(pmos, R("R1", "22k", "G", "GND"), R("R2", "10k", "G", "+24V"), load, rails=rails), [])
         self.assertEqual(rules(pmos, R("R1", "10k", "G", "GND"), D("D1", "G", "+24V", "BZT52C12"), load, rails=rails), [])
+
+    def test_a_gate_limit_from_the_datasheet(self):                                 # venusio: AO3401A at 12 V, gate pulled down by a second transistor
+        rails, load = {"GND", "+12V", "V12_AUX"}, J("J1", "OUT", "+12V", "GND")
+        high = lambda value, source="+12V": fet(value, "G", "OUT", source, "x:Q_PMOS")
+        low = part("Q81", "transistor", {"1": ("G", "EN"), "2": ("S", "GND"), "3": ("D", "G")}, "2N7002")
+        pull = R("R80", "100k", "+12V", "G")
+        self.assertEqual(rules(high("AO3401A"), low, pull, load, rails=rails), [("PW-009", "warning")])
+        self.assertEqual(rules(high("AO3407A"), low, pull, load, rails=rails), [])                         # takes 20 V
+        self.assertEqual(rules(high("AO3401A"), low, pull, D("D1", "G", "+12V", "BZT52C10"), load, rails=rails), [])
+        fused = (high("AO3401A", "IN"), part("F7", "fuse", {"1": ("~", "V12_AUX"), "2": ("~", "IN")}, "4A"), R("R80", "100k", "IN", "G"), J("J1", "OUT", "V12_AUX", "GND"))
+        self.assertEqual(rules(*fused, low, rails=rails), [("PW-009", "warning")])
 
 
 class Charger(unittest.TestCase):

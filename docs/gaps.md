@@ -113,6 +113,12 @@ Not possible from the files alone, or only with the documents of a module: conne
 | 67 | A signal named like a supply is said to have no source | false alarm | jfox (+3V3_IMU1_FLG and three more), hrvbadge, bldc, cluster, dosing, psvr, treddy | Small |
 | 68 | "Voltage crossing" on pins that have no logic level | false alarm | qssc (64 lines), bldc (3), solarpump | Small |
 | 69 | One remark about many parts takes many lines | noise | devhub 15, condor 5, echoguard 8, vco 8 | Small |
+| 70 | A coil switched by a transistor without a diode | missed | traktor 1 and 2 | Small |
+| 71 | A part that is wired so that it does nothing: a 0 Ω resistor across a choke, a clamp diode with the signal on its end, two grounds that never meet | missed | mccan 4, odsp 1, ebike 2 | Small |
+| 72 | Supplies that work against each other: a converter on VBUS, a module without supply, a gate or a divider above its limit | missed | ebike 4, smk 1, venusio 3 | Medium |
+| 73 | The ESP32's auto-reset transistors with their emitters on ground; an I2C bus of a chip with Bosch pin names without pull-ups | missed | xebook 1, pouch 4 | Small |
+| 74 | Sheets that fell short: BQ25185, TPS63000, ESP32-C6; no rule for an input that asks for a share of its own supply | missed | cicala 2, oapogee 1, bsh 3, venusio 5 | Small |
+| 75 | Program errors: CN1 taken for a capacitor, "RECOM R-78B5.0-2.0" taken for a 2 V part, one line for each heat pad of a module | false alarm | traktor, emup, tracker | Small |
 
 ## Recommended first five
 

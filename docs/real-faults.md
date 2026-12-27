@@ -120,4 +120,6 @@ Ten boards of the third test drawn at random, one new agent each, nothing said a
 
 **Noise is lower:** 395 errors and warnings on 27 boards, 13 for the median board (31 in the test before).
 
+**Since repaired:** gaps 70 to 75 (`fixes.md`) find 14 more of these faults, which makes 27 of 103. The checks were written with these boards in view, so this is no fair score.
+
 **The wiring is read correctly:** on 26 of the 27 boards every pin is connected as in KiCad's own netlist (emup lacks two pins; dilder is a file KiCad does not open).

@@ -10,6 +10,6 @@
   {"number": "2", "name": "3V3", "page": 26, "on": ["supply"], "volts": {"min": 3, "max": 3.6, "absolute": 3.6}},
   {"number": "3", "name": "EN", "page": 11, "on": ["supply", "signal"], "volts": {"over": {"pin": "3V3", "by": 0.3}}, "why": "the maker says: do not leave the EN pin floating"},
   {"number": "15", "name": "IO9", "page": 13, "start": "high", "why": "with GPIO9 low at power-up the module waits for a download instead of starting its program"},
-  {"number": "10", "name": "IO8", "page": 13, "start": "high", "why": "with GPIO8 low at power-up the module cannot be put in download mode"}
+  {"number": "10", "name": "IO8", "page": 13, "on": ["supply", "signal"], "start": "high", "why": "GPIO8 has no pull-up of its own, and without a high level at power-up the module cannot be put in download mode"}
  ]
 }

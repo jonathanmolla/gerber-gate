@@ -80,9 +80,13 @@ def parse_voltage_from_net_name(net_name: str) -> float | None:
     m = re.search(r'(\d+(?:\.\d+)?)V', name, re.IGNORECASE)
     if m:
         return _signed(name, m, sign) * float(m.group(1))
+    if m := _V_FIRST.match(name):
+        return float(m[1] or m[2])
     return None
 
 
+# V12_AUX, V5_USB and V24, but not V5 or V12 alone: those can be the fifth and twelfth of a row (cells of a battery)
+_V_FIRST = re.compile(r'\+?V(?:(5|9|12|15|24|48)(?=_[A-Z]{2,})|(24|48)$)', re.IGNORECASE)
 _COMMA_DECIMAL = re.compile(r'(\d),(\d+)(?=V)', re.IGNORECASE)
 # <n>P<n> as a whole word, alone or after a supply word, with nothing after it but V, or an
 # A/D domain letter after a supply word (1P2V, V1P8, VDD3P3, P3P3V, V3P3D); a reference

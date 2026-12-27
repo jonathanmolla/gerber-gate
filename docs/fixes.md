@@ -291,6 +291,23 @@ Measured on 115 stored schematics: RS-001 warnings from 70 to 47, VM-001 from 10
 
 **The recheck** found all nine repaired and one error left: a real supply without a source became information when its name held a signal's word (+3V3_ADC, 5V_KEY) or a chip select was tied to it (+3V3_IMU). Repaired with a test; the 115 schematics give the same 47 warnings.
 
+## Gaps 70 to 75: what the third fair test of the scripts missed
+
+**27 of the 103 faults of that test are caught now, 13 before.** The checks were written with these faults in view, so 27 is not a fair score; the fair one stays 13. The next fair test needs new boards. All findings but one are gone in the version that the maker repaired (smk still has no supply at its module, as the battery is soldered on by hand).
+
+| Gap | What is new | Faults it now finds |
+|---|---|---|
+| 70 | HP-009: a relay, motor or other coil without a diode; not at an ignition coil or a half bridge. | traktor 1 and 2 |
+| 71 | SP-002: a fitted 0 Ω resistor across a coil, choke, bead, fuse or diode. PO-008: BAV99 or BAT54S with a supply on the middle pin. NT-007: two grounds of one chip that nothing joins; not at isolators and modules | mccan 4, odsp 1, ebike 2 |
+| 72 | PW-012: a converter's output on the VBUS of a USB socket that takes power. PW-013: a processor module without any supply pin connected. PW-009 knows the gate limit of seven common P-channel MOSFETs and a gate that a second transistor pulls down. PW-014: a divider that gives a processor more than its supply | ebike 4, smk 1, venusio 3 |
+| 73 | XP-008: auto-reset transistors with their emitters on ground. PR-001 knows SDX and SCX | xebook 1, pouch 4 |
+| 74 | Two new sheets (ESP32-C6-MINI-1, SK6812), four completed. New field `high`: an input that counts as high only from a share of its supply, driven by a part on a lower one | cicala 2, oapogee 1, bsh 3, venusio 5 |
+| 75 | CN is a connector. A maker's name before the part number is skipped when a voltage is read. V12_AUX and V24 are 12 V and 24 V. Three or more heat pads of one part are one line | |
+
+Measured on 166 stored boards (139 older ones and these 27): the new checks give one line besides the ones above, and it agrees with the schematic: emup's Nano has no supply. False hits of the first version were removed: ignition coils, optocouplers and other isolators, a negative supply called VSS, modules that join their grounds inside, fans with three wires, and 0 Ω links in place of a diode that is not in the parts list. The 27 boards give 404 errors and warnings, 395 before, and a median of 13 as before.
+
+Sources: level of WS2812B 0.7 VDD (Worldsemi WS2812B page 3), of SK6812MINI-E 0.7 VDD (OPSCO Rev. 04 page 6), of 74HC595 3.15 V at 4.5 V (TI SCLS041J page 4); output capacitor of TPS63000 15 µF (TI SLVS520 section 8.2.2.3.2); GPIO8 of the ESP32-C6 (Espressif module datasheets, boot mode table); gate limits: AO3401A ±12 V (Alpha & Omega), DMP2035U and DMG3415U ±8 V (Diodes), IRLML6401 ±8 V (IRF), DMG2305UX ±8 V and IRLML6402 ±12 V (distributors' listings).
+
 ## Limits we chose
 
 - HP-004's 4.7 nF for drivers with separate transistors, 1.5 nF for chips with their own, HP-005's 470 ohm and HP-007's 0.8 V are our choices, far from usual values, so the findings say "Possible".

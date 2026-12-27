@@ -388,7 +388,7 @@ def classify_component(ref: str, lib_id: str, value: str, is_power: bool = False
         "F": "fuse", "FUSE": "fuse",
         "Y": "crystal",
         # Connector prefixes that conflict with single-char fallback (LAN→L→inductor)
-        "LAN": "connector", "CON": "connector", "USB": "connector", "USBC": "connector",
+        "LAN": "connector", "CON": "connector", "CN": "connector", "USB": "connector", "USBC": "connector",
         "HDMI": "connector", "RJ": "connector", "ANT": "connector",
         "BT": "battery",
         "BZ": "buzzer", "LS": "speaker", "SP": "speaker",

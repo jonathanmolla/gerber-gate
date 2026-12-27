@@ -35,6 +35,12 @@ class PullUps(unittest.TestCase):
         self.assertEqual(found(u, chip("U2", MCU, PB7="SDA", PB6="SCL")), [("PR-001", "warning", "SDA"), ("PR-001", "warning", "SCL")])       # said once
         self.assertEqual(found(u, chip("U2", MCU, PB7="SDA", PB6="SCL"), R("R1", "4.7k", "+3V3", "SDA"), R("R2", "4.7k", "+3V3", "SCL")), [])
 
+    def test_i2c_with_bosch_pin_names(self):                                         # pouch: a BMA400 calls them SDX and SCX
+        bma = lambda sda, scl: chip("U1", "XBMA400", VDD="+3V3:power_in", GND="GND:power_in", SDX=sda, SCX=scl, CSB="+3V3")
+        cpu = lambda sda, scl: chip("U2", MCU, PB7=sda, PB6=scl)
+        self.assertEqual(found(bma("ACC_SDA", "ACC_SCL"), cpu("ACC_SDA", "ACC_SCL")), [("PR-001", "warning", "SDA"), ("PR-001", "warning", "SCL")])
+        self.assertEqual(found(bma("MOSI", "SCK"), cpu("MOSI", "SCK")), [])            # used for SPI
+
     def test_fault_pin_names(self):
         mcu = chip("U2", MCU, PA0="FLT")
         for name in ("FAULT_N", "nFAULT", "~{FAULT}", "FAULT", "FLT_N", "ALERT", "PG"):

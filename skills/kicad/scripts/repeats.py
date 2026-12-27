@@ -38,6 +38,8 @@ _LISTS = {
     "BE-001": (3, "{n} signals run close to the board edge", None),
     "SJ-DET": (3, "{n} solder jumpers are open as the board is made", None),
     "PU-001": (4, "{kind}", None),
+    "PO-008": (3, "{n} double diodes have a supply on the middle pin and the signal on an end", None),
+    "HP-009": (3, "{n} transistors switch a coil without a diode", None),
     **{f"DT-00{i}": (3, "{kind}", None) for i in (2, 3, 4, 5)},                      # the same thing at the same net, as with a row of lights
     "DC-003": (4, "{n} supply capacitors are far from a via", "Place a via next to the pads of these capacitors, with short wide tracks."),
 }

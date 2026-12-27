@@ -10,7 +10,7 @@
   {"number": "3", "name": "STAT2", "page": 5, "volts": {"absolute": 5.5}},
   {"number": "4", "name": "CE", "page": 4, "on": ["ground", "supply", "signal"], "volts": {"absolute": 5.5}, "why": "low lets the charger work"},
   {"number": "5", "name": "GND", "page": 4, "on": ["ground"]},
-  {"number": "6", "name": "TS/MR", "page": 4, "on": ["signal", "ground", "supply"], "why": "the battery's thermistor"},
+  {"number": "6", "name": "TS/MR", "page": 4, "on": ["signal", "ground"], "why": "the battery's thermistor, or 10 kΩ to ground without one; above 1.06 V the charger stops"},
   {"number": "7", "name": "ILIM/VSET", "page": 4, "on": ["signal", "ground", "supply"], "why": "the resistor here sets the input current and the battery voltage"},
   {"number": "8", "name": "ISET", "page": 4, "on": ["signal"], "needs": [{"part": "resistor", "to": "ground"}], "why": "the resistor to ground sets the charge current"},
   {"number": "9", "name": "STAT1", "page": 5, "volts": {"absolute": 5.5}},

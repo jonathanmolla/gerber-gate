@@ -314,6 +314,31 @@ class FromTheIndependentTest(unittest.TestCase):
         fits = lambda value: [s["part"] for s in ours.values() if pin_sheets.matches(s, comp(value))]
         self.assertEqual([bool(fits(v)) for v in ("LM2596S-5.0", "LM2596-ADJ", "LM2596", "LM2596T-3.3/NOPB", "LM2596HVS-ADJ", "LM2576HVT-5")], [True, True, True, True, False, False])
 
+    def test_a_high_level_from_a_lower_supply(self):                                 # venusio 6: 3.3 V data into a light on 5 V, which asks for 3.5 V
+        s = sheet("SK6812", {"name": "VDD"}, {"name": "DIN", "high": {"of": "VDD", "share": 0.7, "page": 6}})
+        light = part("D5", "led", {"1": ("DOUT", "OUT"), "2": ("VSS", "GND"), "3": ("DIN", "DIN"), "4": ("VDD", "+5V")}, "SK6812MINI-E")
+        cpu = lambda net, supply="+3V3", value="RP2040": chip("U3", value, IOVDD=f"{supply}:power_in", GND="GND:power_in", GPIO5=net)
+        base = (light, J("J1", "+5V", "GND"), J("J2", "+3V3"), C("C1", "10u", "+5V"))
+        rails = ["+5V", "+3V3", "GND"]
+        got = said(s, *base, cpu("LED"), R("R6", "330", "LED", "DIN"), rule="DT-003", rails=rails)
+        self.assertEqual([x[1] for x in got], ["warning"])
+        self.assertIn("gets 3.3 V from U3, and counts as high from 3.5 V", got[0][2])
+        self.assertEqual(len(said(s, *base, cpu("DIN", "+5V", "XIAO RP2040"), rule="DT-003", rails=rails)), 1)      # a module fed with 5 V gives 3.3 V all the same
+        shifter = chip("U4", "74AHCT125", VCC="+5V:power_in", GND="GND:power_in", A="LED:input", Y="DIN:output")
+        self.assertEqual(said(s, *base, cpu("LED"), shifter, rule="DT-003", rails=rails), [])
+        self.assertEqual(said(s, *base, cpu("DIN", "+5V", "ATmega328P"), rule="DT-003", rails=rails), [])
+        self.assertEqual(said(s, *base, cpu("DIN"), R("R7", "10k", "DIN", "+5V"), rule="DT-003", rails=rails), [])    # an open-drain output with a pull-up
+        for bad in ({"of": "VDD"}, {"of": "VDD", "share": 1.4, "page": 6}, {"of": "VDD", "share": "0.7", "page": 6}, 3):
+            self.assertTrue(pin_sheets.problems(sheet("SK6812", {"name": "DIN", "high": bad})), bad)
+
+    def test_sheets_that_the_third_fair_test_completed(self):
+        ours = {s["part"]: s for s in pin_sheets._shipped()}
+        pin = lambda part, name: next(x for x in ours[part]["pins"] if name in x["name"].split("/"))
+        self.assertNotIn("supply", pin("BQ25185", "TS")["on"])                          # cicala 5: the thermistor pin on the battery stops the charger
+        self.assertEqual(pin("TPS63000, TPS63001, TPS63002", "VOUT")["needs"][0]["min"], "15u")      # oapogee 1
+        self.assertEqual([x["number"] for x in ours["ESP32-C6-MINI-1"]["pins"] if x["name"] in ("3V3", "EN", "IO8", "IO9")], ["3", "8", "23", "22"])
+        self.assertNotIn("open", pin("ESP32-C6-MINI-1", "IO8")["on"])
+
     def test_a_supply_that_the_chip_makes_itself(self):                               # second tester: VREG of an A4988, VDD of a BQ27441, VOUT of a MCP4725
         s = sheet("BQ27441", {"name": "VDD", "on": ["signal"], "makes": 1.8, "needs": [{"part": "capacitor", "to": "ground"}]}, {"name": "BAT"})
         gauge = lambda net: chip("U1", "BQ27441", BAT="VBAT:power_in", VSS="GND:power_in", VDD=f"{net}:power_out")

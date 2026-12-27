@@ -297,13 +297,17 @@ def _strip_marks(text: str) -> str:
     return text
 
 
+# "RECOM R-78B5.0-2.0": the tables look at the beginning of a name
+_MAKER_WORD = re.compile(r"^(?:RECOM|MURATA|TRACO(?:POWER)?|ONSEMI|MICROCHIP|DIODES(?: INC\.?)?|TORREX|RICHTEK|HOLTEK|TI|ST|ADI|MPS|AMS)\s+(?=[A-Z]*[-_]?[A-Z]*\d)", re.I)
+
+
 def _regulator_candidates(value: str, lib_id: str, mpn: str) -> tuple[list[str], tuple[float | None, str]]:
     """The candidate names the Vref was taken from, and the lookup result.
 
     Value and lib_id part name come first; the MPN is consulted only when they
     give nothing, or when it names a longer table key (RT6150 over RT6).
     """
-    value, lib_id, mpn = _strip_marks(value), _strip_marks(lib_id), _strip_marks(mpn)
+    value, lib_id, mpn = _MAKER_WORD.sub("", _strip_marks(value)), _strip_marks(lib_id), _MAKER_WORD.sub("", _strip_marks(mpn))
     candidates = [value.upper()]
     if ":" in lib_id:
         candidates.append(lib_id.split(":")[-1].upper())
