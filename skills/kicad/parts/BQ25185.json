@@ -1,0 +1,19 @@
+{
+ "part": "BQ25185",
+ "match": ["BQ25185*"],
+ "package": "SON-?10",
+ "source": "Texas Instruments BQ25185, SLUSF65B",
+ "url": "https://www.ti.com/lit/ds/symlink/bq25185.pdf",
+ "pins": [
+  {"number": "1", "name": "SYS", "page": 4, "volts": {"absolute": 5.5}, "needs": [{"part": "capacitor", "to": "ground", "min": "10u"}], "why": "the maker asks for at least 10 µF"},
+  {"number": "2", "name": "BAT", "page": 4, "volts": {"absolute": 5.5}, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker asks for at least 1 µF"},
+  {"number": "3", "name": "STAT2", "page": 5, "volts": {"absolute": 5.5}},
+  {"number": "4", "name": "CE", "page": 4, "on": ["ground", "supply", "signal"], "volts": {"absolute": 5.5}, "why": "low lets the charger work"},
+  {"number": "5", "name": "GND", "page": 4, "on": ["ground"]},
+  {"number": "6", "name": "TS/MR", "page": 4, "on": ["signal", "ground", "supply"], "why": "the battery's thermistor"},
+  {"number": "7", "name": "ILIM/VSET", "page": 4, "on": ["signal", "ground", "supply"], "why": "the resistor here sets the input current and the battery voltage"},
+  {"number": "8", "name": "ISET", "page": 4, "on": ["signal"], "needs": [{"part": "resistor", "to": "ground"}], "why": "the resistor to ground sets the charge current"},
+  {"number": "9", "name": "STAT1", "page": 5, "volts": {"absolute": 5.5}},
+  {"number": "10", "name": "IN", "page": 5, "volts": {"min": 2.7, "max": 5.5, "absolute": 25}, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker asks for at least 1 µF"}
+ ]
+}

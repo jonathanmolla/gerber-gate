@@ -1,0 +1,17 @@
+{
+ "part": "DRV8871",
+ "match": ["DRV8871*"],
+ "package": "SO(IC|P)?-?8|HSOP",
+ "source": "Texas Instruments DRV8871",
+ "url": "https://www.ti.com/lit/ds/symlink/drv8871.pdf",
+ "pins": [
+  {"number": "1", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": ["2", "3"], "name": "IN1/IN2", "page": 3, "volts": {"max": 5.5, "absolute": 7}},
+  {"number": "4", "name": "ILIM", "page": 3, "on": ["signal", "ground"], "why": "the resistor to ground sets the current limit"},
+  {"number": "5", "name": "VM", "page": 3, "volts": {"min": 6.5, "max": 45, "absolute": 50}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker asks for 0.1 µF and a large capacitor at the motor supply"},
+  {"number": "6", "name": "OUT1", "page": 3},
+  {"number": "7", "name": "PGND", "page": 3, "on": ["ground"]},
+  {"number": "8", "name": "OUT2", "page": 3},
+  {"number": "9", "name": "EP/PAD", "page": 3, "on": ["ground"], "why": "the maker says: connect to board ground"}
+ ]
+}

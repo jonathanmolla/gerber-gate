@@ -1,0 +1,15 @@
+{
+ "part": "TPS560430",
+ "match": ["TPS560430*"],
+ "package": "SOT-?23-6",
+ "source": "Texas Instruments TPS560430",
+ "url": "https://www.ti.com/lit/ds/symlink/tps560430.pdf",
+ "pins": [
+  {"number": "1", "name": "CB/BOOT", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n", "max": "100n"}], "why": "100 nF between CB and SW feeds the high-side switch"},
+  {"number": "2", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "3", "name": "FB", "page": 4, "on": ["signal", "supply"], "volts": {"absolute": 5.5}, "why": "needs the voltage divider that sets the output"},
+  {"number": "4", "name": "EN", "page": 4, "on": ["supply", "signal"], "volts": {"over": {"pin": "VIN", "by": 0.3}}, "why": "the maker says: do not float; low switches the converter off"},
+  {"number": "5", "name": "VIN", "page": 4, "volts": {"min": 4, "max": 36, "absolute": 38}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the input capacitor"},
+  {"number": "6", "name": "SW", "page": 3, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil is connected here"}
+ ]
+}

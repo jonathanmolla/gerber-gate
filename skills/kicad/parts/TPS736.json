@@ -1,0 +1,11 @@
+{
+ "part": "TPS736",
+ "match": ["TPS736*"],
+ "source": "Texas Instruments TPS736, SBVS038X",
+ "url": "https://www.ti.com/lit/ds/symlink/tps736.pdf",
+ "pins": [
+  {"name": "IN/VIN", "page": 4, "volts": {"min": 1.7, "max": 5.5, "absolute": 6}},
+  {"name": "GND", "page": 3, "on": ["ground"]},
+  {"name": "EN", "page": 3, "on": ["supply", "signal"], "volts": {"absolute": 6}, "why": "low switches the regulator off"}
+ ]
+}

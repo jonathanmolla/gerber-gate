@@ -1,0 +1,18 @@
+{
+ "part": "TPS54360",
+ "match": ["TPS54360*"],
+ "package": "SO(IC|P)?-?8|HSOP",
+ "source": "Texas Instruments TPS54360",
+ "url": "https://www.ti.com/lit/ds/symlink/tps54360.pdf",
+ "pins": [
+  {"number": "1", "name": "BOOT", "page": 30, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n", "max": "100n"}], "why": "the maker asks for 0.1 µF between BOOT and SW"},
+  {"number": "2", "name": "VIN", "page": 5, "volts": {"min": 4.5, "max": 60, "absolute": 65}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the input capacitor"},
+  {"number": "3", "name": "EN", "page": 5, "volts": {"absolute": 8.4}, "why": "this pin takes at most 8.4 V, so it cannot be tied to a higher input voltage; open turns the converter on"},
+  {"number": "4", "name": "RT/CLK", "page": 5, "on": ["signal", "ground"], "volts": {"absolute": 3.6}, "why": "a resistor to ground sets the switching frequency"},
+  {"number": "5", "name": "FB", "page": 5, "on": ["signal", "supply"], "volts": {"absolute": 3}, "why": "needs the voltage divider that sets the output"},
+  {"number": "6", "name": "COMP", "page": 4, "on": ["signal"], "why": "needs the parts for the frequency compensation"},
+  {"number": "7", "name": "GND", "page": 4, "on": ["ground"]},
+  {"number": "8", "name": "SW", "page": 4, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil is connected here"},
+  {"number": "9", "name": "EP/PAD", "page": 4, "on": ["ground"], "why": "the maker says: GND must be connected to the exposed pad"}
+ ]
+}

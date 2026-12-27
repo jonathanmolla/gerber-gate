@@ -1,0 +1,18 @@
+{
+ "part": "TPS2113A, TPS2112A",
+ "match": ["TPS2113A*", "TPS2112A*"],
+ "package": "SSOP-?8|SON-?8",
+ "source": "Texas Instruments TPS2112A/TPS2113A, SBVS045C",
+ "url": "https://www.ti.com/lit/ds/symlink/tps2113a.pdf",
+ "pins": [
+  {"number": "1", "name": "STAT", "page": 2, "volts": {"absolute": 6}},
+  {"number": "2", "name": "EN", "page": 3, "volts": {"max": 5.5, "absolute": 6}},
+  {"number": "3", "name": "VSNS", "page": 3, "on": ["supply", "signal", "ground"], "volts": {"max": 5.5, "absolute": 6}, "why": "chooses between the two inputs"},
+  {"number": "4", "name": "ILIM", "page": 7, "on": ["signal"], "needs": [{"part": "resistor", "to": "ground"}], "why": "the resistor to ground sets the current limit"},
+  {"number": "5", "name": "GND", "page": 7, "on": ["ground"]},
+  {"number": "6", "name": "IN2", "page": 3, "volts": {"max": 5.5, "absolute": 6}},
+  {"number": "7", "name": "OUT", "page": 2, "volts": {"absolute": 6}},
+  {"number": "8", "name": "IN1", "page": 3, "volts": {"max": 5.5, "absolute": 6}},
+  {"number": "9", "name": "EP/PAD", "page": 7, "on": ["ground", "open"]}
+ ]
+}

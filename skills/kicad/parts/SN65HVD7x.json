@@ -1,0 +1,15 @@
+{
+ "part": "SN65HVD72, SN65HVD75, SN65HVD78",
+ "match": ["SN65HVD72*", "SN65HVD75*", "SN65HVD78*"],
+ "package": "SO(IC|P)?-?8|SON-?8",
+ "source": "Texas Instruments SN65HVD7x",
+ "url": "https://www.ti.com/lit/ds/symlink/sn65hvd75.pdf",
+ "pins": [
+  {"number": "1", "name": "R", "page": 4},
+  {"number": ["2", "3", "4"], "name": "RE/DE/D", "page": 5, "volts": {"absolute": 5.7}},
+  {"number": "5", "name": "GND", "page": 4, "on": ["ground"]},
+  {"number": "6", "name": "A", "page": 4, "on": ["signal"], "why": "the bus line"},
+  {"number": "7", "name": "B", "page": 4, "on": ["signal"], "why": "the bus line"},
+  {"number": "8", "name": "VCC", "page": 5, "on": ["supply"], "volts": {"min": 3, "max": 3.6, "absolute": 5}, "why": "this is a 3.3 V transceiver"}
+ ]
+}

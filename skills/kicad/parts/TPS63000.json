@@ -1,0 +1,20 @@
+{
+ "part": "TPS63000, TPS63001, TPS63002",
+ "match": ["TPS63000*", "TPS63001*", "TPS63002*"],
+ "package": "SON-?10",
+ "source": "Texas Instruments TPS6300x",
+ "url": "https://www.ti.com/lit/ds/symlink/tps63000.pdf",
+ "pins": [
+  {"number": "1", "name": "VOUT", "page": 4, "volts": {"absolute": 7}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the output capacitor"},
+  {"number": "2", "name": "L2", "page": 3, "on": ["signal"], "needs": [{"part": "inductor", "to": "L1"}], "why": "the coil goes between L1 and L2"},
+  {"number": "3", "name": "PGND", "page": 3, "on": ["ground"]},
+  {"number": "4", "name": "L1", "page": 3, "on": ["signal"]},
+  {"number": "5", "name": "VIN", "page": 12, "volts": {"min": 1.8, "max": 5.5, "absolute": 7}, "needs": [{"part": "capacitor", "to": "ground", "min": "4.7u"}], "why": "the maker recommends at least 4.7 µF at the input"},
+  {"number": "6", "name": "EN", "page": 4, "on": ["supply", "signal"], "volts": {"absolute": 7}, "why": "low switches the converter off"},
+  {"number": "7", "name": "PS/SYNC", "page": 4, "volts": {"absolute": 7}},
+  {"number": "8", "name": "VINA", "page": 4, "on": ["supply", "signal"], "volts": {"min": 1.8, "max": 5.5, "absolute": 7}, "why": "the supply of the control stage"},
+  {"number": "9", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "10", "name": "FB", "page": 3, "on": ["signal", "supply"], "volts": {"absolute": 7}, "why": "the output voltage is measured here"},
+  {"number": "11", "name": "EP/PAD/PGND", "page": 3, "on": ["ground"]}
+ ]
+}

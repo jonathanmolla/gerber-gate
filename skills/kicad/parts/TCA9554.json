@@ -1,0 +1,14 @@
+{
+ "part": "TCA9554",
+ "match": ["TCA9554*"],
+ "package": "SSOP-16|SO(IC|P)?-16",
+ "source": "Texas Instruments TCA9554, SCPS233E",
+ "url": "https://www.ti.com/lit/ds/symlink/tca9554.pdf",
+ "pins": [
+  {"number": ["1", "2", "3"], "name": "A0/A1/A2", "page": 4, "on": ["ground", "supply"], "why": "the maker says: connect directly to VCC or ground"},
+  {"number": "8", "name": "GND", "page": 4, "on": ["ground"]},
+  {"number": "14", "name": "SCL", "page": 5, "volts": {"absolute": 6}},
+  {"number": "15", "name": "SDA", "page": 5, "volts": {"absolute": 6}},
+  {"number": "16", "name": "VCC", "page": 5, "volts": {"absolute": 6}}
+ ]
+}

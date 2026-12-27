@@ -1,0 +1,17 @@
+{
+ "part": "MAX98357A, MAX98357B",
+ "match": ["MAX98357A*", "MAX98357B*"],
+ "package": "QFN-?16",
+ "source": "Maxim MAX98357A/MAX98357B",
+ "url": "https://cdn-shop.adafruit.com/product-files/3006/MAX98357A-MAX98357B.pdf",
+ "pins": [
+  {"number": ["1", "14", "16"], "name": "DIN/LRCLK/BCLK", "page": 4, "on": ["signal"], "volts": {"absolute": 6}, "why": "a signal of the digital audio input"},
+  {"number": "2", "name": "GAIN_SLOT/GAIN", "page": 15},
+  {"number": ["3", "11", "15"], "name": "GND", "page": 15, "on": ["ground"]},
+  {"number": "4", "name": "SD_MODE/SD", "page": 15, "on": ["supply", "signal"], "why": "low puts the amplifier in shutdown"},
+  {"number": ["7", "8"], "name": "VDD", "page": 33, "volts": {"min": 2.5, "max": 5.5, "absolute": 6}, "needs": [{"part": "capacitor", "to": "ground", "min": "10u"}], "why": "the maker asks for 0.1 µF and 10 µF"},
+  {"number": "9", "name": "OUTP", "page": 15},
+  {"number": "10", "name": "OUTN", "page": 15},
+  {"number": "17", "name": "EP/PAD", "page": 15, "on": ["ground", "open"]}
+ ]
+}

@@ -1,0 +1,13 @@
+{
+ "part": "TPS7A02",
+ "match": ["TPS7A02*"],
+ "package": "SOT-?23-5",
+ "source": "Texas Instruments TPS7A02, SBVS277C",
+ "url": "https://www.ti.com/lit/ds/symlink/tps7a02.pdf",
+ "pins": [
+  {"number": "1", "name": "IN/VIN", "page": 5, "volts": {"min": 1.5, "max": 6, "absolute": 6.5}, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker asks for 1 µF at the input"},
+  {"number": "2", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "3", "name": "EN", "page": 3, "on": ["supply", "signal"], "volts": {"max": 6, "absolute": 6.5}, "why": "low or open switches the regulator off"},
+  {"number": "5", "name": "OUT/VOUT", "page": 5, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker asks for 1 µF at the output, to keep the regulator stable"}
+ ]
+}

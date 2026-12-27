@@ -1,0 +1,12 @@
+{
+ "part": "NE555, NA555, SA555",
+ "match": ["NE555*", "NA555*", "SA555*"],
+ "package": "(DIP|SO(IC|P)|SO|SSOP)-?8",
+ "source": "Texas Instruments NE555, SLFS022K",
+ "url": "https://www.ti.com/lit/ds/symlink/ne555.pdf",
+ "pins": [
+  {"number": "1", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": ["2", "6"], "name": "TRIG/THRES/TR/THR", "page": 3, "on": ["signal", "supply", "ground"], "why": "the input that is compared with a part of the supply"},
+  {"number": "8", "name": "VCC", "page": 4, "volts": {"min": 4.5, "max": 16, "absolute": 18}}
+ ]
+}

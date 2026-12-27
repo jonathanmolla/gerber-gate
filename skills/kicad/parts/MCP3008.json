@@ -1,0 +1,13 @@
+{
+ "part": "MCP3008",
+ "match": ["MCP3008*"],
+ "package": "(DIP|SO(IC|P)|SO)-?16",
+ "source": "Microchip MCP3004/3008",
+ "url": "https://cdn-shop.adafruit.com/datasheets/MCP3008.pdf",
+ "pins": [
+  {"number": "9", "name": "DGND", "page": 1, "on": ["ground"]},
+  {"number": "14", "name": "AGND", "page": 1, "on": ["ground"]},
+  {"number": "15", "name": "VREF", "page": 3, "on": ["supply", "signal"], "volts": {"over": {"pin": "VDD", "by": 0.6}}, "why": "the reference that every measurement is compared with"},
+  {"number": "16", "name": "VDD", "page": 15, "volts": {"min": 2.7, "max": 5.5, "absolute": 7}}
+ ]
+}

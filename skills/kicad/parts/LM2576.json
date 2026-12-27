@@ -1,0 +1,14 @@
+{
+ "part": "LM2576",
+ "match": ["LM2576", "LM2576S*", "LM2576T*", "LM2576D*", "LM2576R*", "LM2576W*", "LM25763*", "LM25765*", "LM25761*", "LM2576A*"],
+ "package": "TO-?2(20|63)|D2?PAK",
+ "source": "Texas Instruments LM2576, SNVS107G",
+ "url": "https://www.ti.com/lit/ds/symlink/lm2576.pdf",
+ "pins": [
+  {"number": "1", "name": "VIN/IN", "page": 4, "volts": {"max": 40, "absolute": 45}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the input capacitor"},
+  {"number": "2", "name": "OUT/OUTPUT", "page": 3, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil is connected here"},
+  {"number": "3", "name": "GND/GROUND", "page": 3, "on": ["ground"]},
+  {"number": "4", "name": "FB/FEEDBACK", "page": 3, "on": ["signal", "supply"], "why": "the output voltage is measured here"},
+  {"number": "5", "name": "ON/OFF/ON", "page": 3, "on": ["ground", "signal"], "why": "the maker says: connect to ground to switch the regulator on, and do not leave it floating"}
+ ]
+}

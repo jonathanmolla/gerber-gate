@@ -172,6 +172,21 @@ class Sheets(unittest.TestCase):
         self.assertEqual(said(sheet("MP1584", {"name": "EN", "volts": {"max": 6}}), u, *rest), [])
         self.assertEqual(len(said(sheet("MP1584", {"name": "EN", "volts": {"max": 6}}), {**u, "value": "Buck"}, *rest)), 1)
 
+    def test_a_carrier_board_is_not_the_chip(self):                                   # servo: LSM6DS3 on a small board of its own
+        s = sheet("LSM6DS3", {"number": "2", "name": "SDX", "on": ["ground", "supply"]}, {"number": "8", "name": "VDD", "volts": {"max": 3.6}}, package="LGA-?14")
+        rest = (J("J1", "+5V", "GND", "A"), C("C1", "10u", "+5V"))
+        module, bare = {"1": ("VDD", "+5V"), "2": ("GND", "GND"), "11": ("SDX", "N1")}, {"8": ("VDD", "+5V"), "2": ("SDX", "N1"), "6": ("GND", "GND")}
+        run = lambda footprint, pins: sorted(x[0] for x in said(s, part("U1", "ic", pins, "LSM6DS3", footprint=footprint), *rest))
+        self.assertEqual(run("electronics:LSM6DS3_module", module), [])
+        self.assertEqual(run("electronics:LSM6DS3", bare), ["DT-002", "DT-003"])      # the datasheet's numbers: the chip itself
+        self.assertEqual(run("Package_LGA:LGA-14", bare), ["DT-002", "DT-003"])
+        self.assertEqual(run("", module), ["DT-002", "DT-003"])                       # nothing says that it is a board
+
+    def test_one_capacitor_serves_the_net(self):                                      # hockey: two pins of one supply
+        s = sheet("NPM1300", {"name": "PVDD", "needs": [{"part": "capacitor", "to": "ground"}]}, {"name": "VSYS", "needs": [{"part": "capacitor", "to": "ground"}]})
+        got = said(s, chip("U1", "NPM1300", PVDD="VSYS", VSYS="VSYS", GND="GND"), J("J1", "VSYS", "GND"))
+        self.assertEqual([x[0] for x in got], ["DT-004"])
+
     def test_every_shipped_sheet_is_right(self):
         for path in sorted(pin_sheets.SHIPPED.glob("*.json")):
             with self.subTest(path.name):

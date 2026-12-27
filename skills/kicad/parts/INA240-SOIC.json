@@ -1,0 +1,13 @@
+{
+ "part": "INA240",
+ "match": ["INA240*"],
+ "package": "(?<!TS)(?<!TSS)SO(IC|P)?-8",
+ "source": "Texas Instruments INA240, SBOS662C",
+ "url": "https://www.ti.com/lit/ds/symlink/ina240.pdf",
+ "pins": [
+  {"number": "2", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "6", "name": "VS", "page": 4, "volts": {"min": 2.7, "max": 5.5, "absolute": 6}},
+  {"number": ["3", "7"], "name": "REF1/REF2", "page": 3, "on": ["ground", "supply", "signal"], "why": "the output voltage is measured from these pins"},
+  {"number": "4", "name": "NC", "page": 3, "on": ["ground", "open"]}
+ ]
+}

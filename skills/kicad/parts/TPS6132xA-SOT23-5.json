@@ -1,0 +1,12 @@
+{
+ "part": "TPS61322xA (SOT-23-5)",
+ "match": ["TPS613221A*", "TPS613222A*", "TPS613226A*"],
+ "package": "SOT-?23-5",
+ "source": "Texas Instruments TPS61322, SLVSDY5E",
+ "url": "https://www.ti.com/lit/ds/symlink/tps61322.pdf",
+ "pins": [
+  {"number": "1", "name": "SW", "page": 3, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil is connected here"},
+  {"number": "2", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "4", "name": "VOUT", "page": 4, "volts": {"absolute": 6}, "needs": [{"part": "capacitor", "to": "ground", "min": "4.7u"}], "why": "the maker asks for at least 4.7 µF that is still there under voltage"}
+ ]
+}

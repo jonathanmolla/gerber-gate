@@ -1,0 +1,14 @@
+{
+ "part": "TPS2041C, TPS2061C, TPS2068C",
+ "match": ["TPS2041C*", "TPS2061C*", "TPS2068C*"],
+ "package": "SOT-?23-5",
+ "source": "Texas Instruments TPS20xxC, SLVSAU6I",
+ "url": "https://www.ti.com/lit/ds/symlink/tps2051c.pdf",
+ "pins": [
+  {"number": "1", "name": "OUT", "page": 4, "volts": {"absolute": 6}},
+  {"number": "2", "name": "GND", "page": 4, "on": ["ground"]},
+  {"number": "3", "name": "FLT/OC", "page": 4},
+  {"number": "4", "name": "EN", "page": 4, "on": ["ground", "signal"], "volts": {"absolute": 6}, "why": "low switches the output on"},
+  {"number": "5", "name": "IN", "page": 5, "volts": {"min": 4.5, "max": 5.5, "absolute": 6}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker asks for 0.1 µF or more at the input"}
+ ]
+}

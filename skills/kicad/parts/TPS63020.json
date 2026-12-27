@@ -1,0 +1,20 @@
+{
+ "part": "TPS63020, TPS63021",
+ "match": ["TPS63020*", "TPS63021*"],
+ "package": "SON-14",
+ "source": "Texas Instruments TPS6302x",
+ "url": "https://www.ti.com/lit/ds/symlink/tps63020.pdf",
+ "pins": [
+  {"number": "1", "name": "VINA", "page": 5, "on": ["supply", "signal"], "volts": {"min": 1.8, "max": 5.5, "absolute": 7}, "why": "the supply of the control stage"},
+  {"number": "2", "name": "GND", "page": 4, "on": ["ground"]},
+  {"number": "3", "name": "FB", "page": 4, "on": ["signal", "supply"], "volts": {"absolute": 7}, "why": "the output voltage is measured here"},
+  {"number": ["4", "5"], "name": "VOUT", "page": 5, "volts": {"absolute": 7}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the output capacitor"},
+  {"number": ["6", "7"], "name": "L2", "page": 4, "on": ["signal"], "needs": [{"part": "inductor", "to": "L1"}], "why": "the coil goes between L1 and L2"},
+  {"number": ["8", "9"], "name": "L1", "page": 4, "on": ["signal"]},
+  {"number": ["10", "11"], "name": "VIN", "page": 5, "volts": {"min": 1.8, "max": 5.5, "absolute": 7}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the input capacitor"},
+  {"number": "12", "name": "EN", "page": 4, "on": ["supply", "signal"], "volts": {"absolute": 7}, "why": "the maker says: must not be left open"},
+  {"number": "13", "name": "PS/SYNC", "page": 4, "on": ["supply", "ground", "signal"], "volts": {"absolute": 7}, "why": "the maker says: must not be left open"},
+  {"number": "14", "name": "PG", "page": 5, "volts": {"absolute": 7}},
+  {"number": "15", "name": "EP/PAD/PGND", "page": 4, "on": ["ground"]}
+ ]
+}

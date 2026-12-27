@@ -1,0 +1,13 @@
+{
+ "part": "BME280",
+ "match": ["BME280*"],
+ "package": "LGA-?8",
+ "source": "Bosch BME280, DS001-10, rev. 1.1",
+ "url": "https://cdn-shop.adafruit.com/datasheets/BST-BME280_DS001-10.pdf",
+ "pins": [
+  {"number": ["1", "7"], "name": "GND", "page": 37, "on": ["ground"]},
+  {"number": ["2", "3", "4", "5"], "name": "CSB/SDI/SCK/SDO", "page": 11, "volts": {"over": {"pin": "VDDIO", "by": 0.3}}, "why": "the pins take at most 0.3 V more than VDDIO"},
+  {"number": "6", "name": "VDDIO", "page": 11, "on": ["supply", "signal"], "volts": {"min": 1.2, "max": 3.6, "absolute": 4.25}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker recommends 100 nF"},
+  {"number": "8", "name": "VDD", "page": 11, "on": ["supply", "signal"], "volts": {"min": 1.71, "max": 3.6, "absolute": 4.25}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker recommends 100 nF"}
+ ]
+}

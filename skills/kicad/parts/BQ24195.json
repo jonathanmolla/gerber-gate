@@ -1,0 +1,28 @@
+{
+ "part": "bq24195",
+ "match": ["BQ24195*"],
+ "package": "QFN-24",
+ "source": "Texas Instruments bq24195",
+ "url": "https://www.ti.com/lit/ds/symlink/bq24195.pdf",
+ "pins": [
+  {"number": ["1", "24"], "name": "VBUS", "page": 5, "volts": {"absolute": 22}, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker asks for 1 µF at the input"},
+  {"number": "2", "name": "D+", "page": 4},
+  {"number": "3", "name": "D-", "page": 4},
+  {"number": "4", "name": "STAT", "page": 4},
+  {"number": "5", "name": "SCL", "page": 5, "volts": {"absolute": 7}},
+  {"number": "6", "name": "SDA", "page": 5, "volts": {"absolute": 7}},
+  {"number": "7", "name": "INT", "page": 4},
+  {"number": "8", "name": "OTG", "page": 4},
+  {"number": "9", "name": "CE", "page": 4, "on": ["ground", "supply", "signal"], "volts": {"absolute": 7}, "why": "the maker says: must be pulled high or low; low lets the charger work"},
+  {"number": "10", "name": "ILIM", "page": 4, "on": ["signal", "ground"], "why": "the resistor to ground sets the largest input current"},
+  {"number": ["11", "12"], "name": "TS1/TS2", "page": 4, "on": ["signal", "supply", "ground"], "why": "the battery's thermistor; charging stops when the voltage here is out of range"},
+  {"number": ["13", "14"], "name": "BAT", "page": 4, "volts": {"absolute": 6}, "needs": [{"part": "capacitor", "to": "ground", "min": "10u"}], "why": "the maker asks for 10 µF close to the pin"},
+  {"number": ["15", "16"], "name": "SYS", "page": 4, "volts": {"absolute": 6}},
+  {"number": ["17", "18"], "name": "PGND", "page": 5, "on": ["ground"]},
+  {"number": ["19", "20"], "name": "SW", "page": 5, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil is connected here"},
+  {"number": "21", "name": "BTST", "page": 5, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "47n", "max": "47n"}], "why": "0.047 µF between BTST and SW feeds the high-side switch"},
+  {"number": "22", "name": "REGN", "page": 5, "needs": [{"part": "capacitor", "to": "ground", "min": "4.7u"}], "why": "the maker asks for 4.7 µF to ground"},
+  {"number": "23", "name": "PMID", "page": 5, "needs": [{"part": "capacitor", "to": "ground", "min": "20u"}], "why": "the maker asks for at least 20 µF"},
+  {"number": "25", "name": "EP/PAD", "page": 5, "on": ["ground"], "why": "carries the heat away"}
+ ]
+}

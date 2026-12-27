@@ -1,0 +1,15 @@
+{
+ "part": "TPS22918",
+ "match": ["TPS22918*"],
+ "package": "SOT-?23-6",
+ "source": "Texas Instruments TPS22918",
+ "url": "https://www.ti.com/lit/ds/symlink/tps22918.pdf",
+ "pins": [
+  {"number": "1", "name": "VIN", "page": 4, "volts": {"max": 5.5, "absolute": 6}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the maker says: place a ceramic bypass capacitor between this pin and ground"},
+  {"number": "2", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "3", "name": "ON", "page": 4, "on": ["supply", "signal"], "volts": {"max": 5.5, "absolute": 6}, "why": "the maker says: do not leave floating; high switches on"},
+  {"number": "4", "name": "CT", "page": 3},
+  {"number": "5", "name": "QOD", "page": 3},
+  {"number": "6", "name": "VOUT", "page": 4, "volts": {"absolute": 6}}
+ ]
+}

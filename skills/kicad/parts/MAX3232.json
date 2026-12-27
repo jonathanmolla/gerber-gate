@@ -1,0 +1,18 @@
+{
+ "part": "MAX3232",
+ "match": ["MAX3232*"],
+ "package": "SO(IC|P|)-?16|SSOP-?16|DIP-?16",
+ "source": "Texas Instruments MAX3232, SLLS410O",
+ "url": "https://www.ti.com/lit/ds/symlink/max3232.pdf",
+ "pins": [
+  {"number": "1", "name": "C1+", "page": 4, "on": ["signal"], "needs": [{"part": "capacitor", "to": "C1-", "min": "47n"}], "why": "the voltage doubler needs a capacitor between C1+ and C1-"},
+  {"number": "3", "name": "C1-", "page": 3, "on": ["signal"]},
+  {"number": "4", "name": "C2+", "page": 4, "on": ["signal"], "needs": [{"part": "capacitor", "to": "C2-", "min": "100n"}], "why": "the inverter needs a capacitor between C2+ and C2-"},
+  {"number": "5", "name": "C2-", "page": 3, "on": ["signal"]},
+  {"number": "2", "name": "V+", "page": 4, "on": ["signal"], "needs": [{"part": "capacitor", "to": "any", "min": "100n"}], "why": "the chip's own positive supply needs a capacitor"},
+  {"number": "6", "name": "V-", "page": 4, "on": ["signal"], "needs": [{"part": "capacitor", "to": "any", "min": "100n"}], "why": "the chip's own negative supply needs a capacitor"},
+  {"number": "15", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "16", "name": "VCC", "page": 4, "volts": {"min": 3, "max": 5.5, "absolute": 6}},
+  {"number": ["10", "11"], "name": "DIN1/DIN2", "page": 4, "volts": {"absolute": 6}}
+ ]
+}

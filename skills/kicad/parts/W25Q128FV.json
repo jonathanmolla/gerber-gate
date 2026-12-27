@@ -1,0 +1,17 @@
+{
+ "part": "W25Q128FV",
+ "match": ["W25Q128FV*"],
+ "package": "SO(IC|P)?-?8|SON-?8",
+ "source": "Winbond W25Q128FV, rev. H",
+ "url": "https://www.pjrc.com/teensy/W25Q128FV.pdf",
+ "pins": [
+  {"number": "1", "name": "CS", "page": 7, "on": ["signal", "supply"], "why": "selects the chip"},
+  {"number": "2", "name": "DO/IO1", "page": 7},
+  {"number": "3", "name": "WP/IO2", "page": 7},
+  {"number": "4", "name": "GND", "page": 7, "on": ["ground"]},
+  {"number": "5", "name": "DI/IO0", "page": 7},
+  {"number": "6", "name": "CLK", "page": 7, "on": ["signal"], "why": "the clock"},
+  {"number": "7", "name": "HOLD/RESET/IO3", "page": 7},
+  {"number": "8", "name": "VCC", "page": 81, "volts": {"min": 2.7, "max": 3.6, "absolute": 4.6}}
+ ]
+}

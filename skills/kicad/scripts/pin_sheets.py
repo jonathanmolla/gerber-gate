@@ -49,6 +49,7 @@ _KINDS = ("capacitor", "resistor", "inductor")
 _UNIT = {"capacitor": "F", "resistor": "Ω", "inductor": "H"}
 _PIN_KEYS = {"number", "name", "page", "on", "volts", "needs", "start", "why"}
 _LINKS = ("ferrite_bead", "fuse", "net_tie", "jumper", "inductor")
+_CHIP_PACKAGE = re.compile(r"SOT|SOIC|SO-?\d|SOP|SOJ|SON|DFN|QFN|QFP|LGA|BGA|CSP|WLP|LCC|DIP|PAK|TO-?\d|SC-?\d", re.I)
 _MAX_BYTES, _MAX_FILES = 200_000, 300
 
 
@@ -231,6 +232,7 @@ class _Board:
         self.pins = w.pins(self.ref)
         footprint = str(comp.get("footprint") or "").rpartition(":")[2]
         self.numbered = bool(sheet.get("package") and footprint and re.search(sheet["package"], footprint, re.I))
+        self.module = bool(sheet.get("package") and footprint and not self.numbered and not _CHIP_PACKAGE.search(footprint) and not self.same_numbers())
 
     def said(self, rule, severity, sure, summary, why, fix, impact, nets, page=None, others=()):
         source = f"{_short(self.sheet['source'], 120)}{f', page {page}' if page else ''}"
@@ -239,6 +241,11 @@ class _Board:
             confidence="datasheet-backed", evidence_source="datasheet", components=[self.ref, *others], nets=[n for n in dict.fromkeys(nets) if n], recommendation=fix,
             report_section="Pin sheets", impact=impact, provenance=make_provenance("pin_sheet", "datasheet-backed", [self.ref]), schema_era="v1.4", source=self.ctx.source,
             datasheet_source=source, datasheet_url=_short(self.sheet.get("url"), 200))
+
+    def same_numbers(self):
+        """Most pins have the datasheet's numbers. On a small board that carries the chip they do not, and that board has its own parts."""
+        pairs = [(pin["name"], self.pins[n][0]) for pin in self.sheet["pins"] for n in _numbers(pin) if n in self.pins]
+        return sum(bool(kicad_symbols._words(a) & kicad_symbols._words(b)) for a, b in pairs) * 2 > len(pairs)
 
     def places(self, pin):
         """[(number, name on the symbol, net)] of the pins an entry speaks of."""
@@ -403,8 +410,11 @@ def check_pin_sheets(ctx, w):
         fits = [s for s in sheets if matches(s, comp)]
         said = set()
         for sheet in fits:
-            for f in _Board(ctx, w, comp, sheet).check():
+            board = _Board(ctx, w, comp, sheet)
+            for f in () if board.module else board.check():
                 key = (f["rule_id"], tuple(f["nets"]), f["summary"].partition(" and must")[0].partition(", and takes")[0])
+                if " has no capacitor to ground" in f["summary"]:                       # one capacitor serves every pin on the net
+                    key = (f["rule_id"], tuple(f["nets"]), "no capacitor")
                 if key not in said:
                     said.add(key)
                     out.append(f)

@@ -1,0 +1,11 @@
+{
+ "part": "LM1117",
+ "match": ["LM1117*"],
+ "source": "Texas Instruments LM1117, SNOS412Q",
+ "url": "https://www.ti.com/lit/ds/symlink/lm1117.pdf",
+ "pins": [
+  {"name": "IN/VI/VIN", "page": 4, "volts": {"max": 15, "absolute": 20}},
+  {"name": "OUT/VO/VOUT", "page": 14, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the maker says: the output capacitor is critical for the regulator's stability"},
+  {"name": "GND/ADJ", "page": 3, "on": ["ground", "signal"]}
+ ]
+}

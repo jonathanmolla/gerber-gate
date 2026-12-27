@@ -1,0 +1,15 @@
+{
+ "part": "LSM6DS3",
+ "match": ["LSM6DS3", "LSM6DS3TR"],
+ "package": "LGA-?14",
+ "source": "STMicroelectronics LSM6DS3, DocID026899 Rev 10",
+ "url": "https://content.arduino.cc/assets/st_imu_lsm6ds3_datasheet.pdf",
+ "pins": [
+  {"number": ["2", "3"], "name": "SDX/SCX", "page": 21, "on": ["supply", "ground", "signal"], "why": "the maker says: connect to VDDIO or GND"},
+  {"number": "5", "name": "VDDIO", "page": 21, "on": ["supply", "signal"], "volts": {"absolute": 4.8}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker recommends 100 nF"},
+  {"number": ["6", "7"], "name": "GND", "page": 21, "on": ["ground"]},
+  {"number": "8", "name": "VDD", "page": 25, "on": ["supply", "signal"], "volts": {"min": 1.71, "max": 3.6, "absolute": 4.8}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker recommends 100 nF"},
+  {"number": ["10", "11"], "name": "NC", "page": 21, "on": ["open"], "why": "the maker says: leave unconnected"},
+  {"number": ["1", "12", "13", "14"], "name": "SDO/CS/SCL/SDA", "page": 37, "volts": {"over": {"pin": "VDDIO", "by": 0.3}}, "why": "the pins take at most 0.3 V more than VDDIO"}
+ ]
+}
