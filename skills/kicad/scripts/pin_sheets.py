@@ -444,7 +444,7 @@ def forms(schematic, folder):
         sheet = {"part": str(comp.get("mpn") or comp.get("value") or name), "match": [name + "*"], "package": package, "source": "", "url": "",
                  "pins": [{"number": n, "name": re.sub(r"[~{}]", "", own[n]), "page": 0} for n in sorted(own, key=lambda x: (len(x), x))]}
         folder.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(sheet, indent=1, ensure_ascii=False), encoding="utf-8")
+        path.write_text(json.dumps(sheet, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
         written.append(path.name)
         sheets.append({**sheet, "match": sheet["match"]})
     return written
@@ -466,8 +466,10 @@ def main(argv):
             print(f"{path.name}: " + ("; ".join(found[:8]) if found else "ok"))
         return 1 if bad else 0
     print(__doc__)
-    return 2
+    return 0 if argv in (["-h"], ["--help"]) else 2
 
 
 if __name__ == "__main__":
+    from kicad_core.cli import utf8_stdio
+    utf8_stdio()
     sys.exit(main(sys.argv[1:]))
