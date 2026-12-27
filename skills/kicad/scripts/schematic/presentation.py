@@ -248,6 +248,9 @@ def assemble_result(ctx, parsed, nets, bom, analyses, *, path, sheets_parsed,
     nt_findings = connectivity_issues.get("single_pin_net_findings", [])
     # NT-002 / NT-003: parts with an open end, taken out of the NT-001 list
     findings.extend(check_open_parts(all_components, nets, nt_findings))
+    # DT-002 says of an open pin that its datasheet forbids that: more than NT-001 knows
+    open_pins = {n for f in findings if f.get("rule_id") == "DT-002" and "not connected" in f["summary"] for n in f["nets"]}
+    nt_findings[:] = [f for f in nt_findings if not open_pins.intersection(f["nets"])]
     if nt_findings:
         findings.extend(nt_findings)
         join_repeats(findings)

@@ -1367,9 +1367,20 @@ def run_gate_checks(ctx: AnalysisContext, regulators: list[dict] = (), crystals:
     for check in (check_capacitor_polarity, check_diode_polarity, check_diode_footprints, check_transistor_polarity, check_chip_supply, check_usb_c_contacts, check_swapped_signals, check_esp_pins,
                   note_parts_left_out, check_transistor_pins, check_joined_nets, check_supply_wiring, check_serial_lines, check_missing_pads, check_part_limits, check_pin_sheets):
         out += check(ctx, w)
-    renumbered = {f["components"][0] for f in out if f["rule_id"] == "PN-001"}      # a pin table that is wrong as a whole is said once
-    bare = {(f["components"][0], n) for f in out if f["rule_id"].startswith("HP-") for n in f["nets"]}      # HP already says that this pin has no capacitor
-    reversed_ = {(f["components"][0], n) for f in out if f["rule_id"] == "PO-006" for n in f["nets"]}
-    return [f for f in out if not (f["rule_id"] in ("PN-004", "DT-001") and f["components"][0] in renumbered
-                                   or f["rule_id"] in ("DT-002", "DT-003") and any((f["components"][0], n) in reversed_ for n in f["nets"])
-                                   or f["rule_id"] == "DT-004" and " has no capacitor " in f["summary"] and any((f["components"][0], n) in bare for n in f["nets"]))]
+    return _once(out)
+
+
+# What a pin sheet (DT) finds and another rule has already said about the same pin: the other rule knows more about the circuit.
+_ALREADY_SAID = (("DT-002", "", ("PO-006",)), ("DT-003", "", ("PO-006", "PW-007", "PW-008", "PW-009", "PW-010", "PW-011")), ("DT-004", " has no capacitor ", ("HP-",)), ("DT-004", " has no coil", ("PW-004",)))
+
+
+def _once(found):
+    renumbered = {f["components"][0] for f in found if f["rule_id"] == "PN-001"}      # a pin table that is wrong as a whole is said once
+    said = [(f["rule_id"], f["components"][0], set(f["nets"])) for f in found if f["components"]]
+
+    def again(f):
+        if f["rule_id"] in ("PN-004", "DT-001"):
+            return f["components"][0] in renumbered
+        return any(f["rule_id"] == rule and words in f["summary"] and other.startswith(others) and ref == f["components"][0] and nets & set(f["nets"])
+                   for rule, words, others in _ALREADY_SAID for other, ref, nets in said)
+    return [f for f in found if not again(f)]

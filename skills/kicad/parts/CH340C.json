@@ -8,7 +8,7 @@
   {"number": "1", "name": "GND", "page": 3, "on": ["ground"]},
   {"number": "2", "name": "TXD", "page": 8, "volts": {"over": {"pin": "VCC", "by": 0.5}}, "why": "the pins take at most 0.5 V more than the chip's supply"},
   {"number": "3", "name": "RXD", "page": 8, "volts": {"over": {"pin": "VCC", "by": 0.5}}, "why": "the pins take at most 0.5 V more than the chip's supply"},
-  {"number": "4", "name": "V3", "page": 9, "on": ["supply", "signal"], "volts": {"max": 3.6}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "with a 5 V supply this pin gets only a 0.1 µF capacitor, with 3.3 V it is connected to VCC"},
+  {"number": "4", "name": "V3", "page": 9, "on": ["supply", "signal"], "volts": {"max": 3.6}, "needs": [{"part": "capacitor", "to": "ground", "min": "4.7n"}], "why": "with a 5 V supply this pin gets only a capacitor, 0.1 µF in this datasheet and 4.7 to 20 nF in an older one, with 3.3 V it is connected to VCC"},
   {"number": "5", "name": "UD+/D+/DP/USB_DP", "page": 3, "on": ["signal"], "why": "a USB data line"},
   {"number": "6", "name": "UD-/D-/DM/USB_DM", "page": 3, "on": ["signal"], "why": "a USB data line"},
   {"number": "7", "name": "NC", "page": 3, "on": ["open"], "why": "the maker says: must be left suspended"},

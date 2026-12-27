@@ -187,6 +187,16 @@ class Sheets(unittest.TestCase):
         got = said(s, chip("U1", "NPM1300", PVDD="VSYS", VSYS="VSYS", GND="GND"), J("J1", "VSYS", "GND"))
         self.assertEqual([x[0] for x in got], ["DT-004"])
 
+    def test_said_once_with_the_older_rules(self):                                   # rtdm, digidash
+        rest = (J("J1", "+5V", "+3V3", "GND", "A", "B"), C("C1", "10u", "+5V"), C("C2", "10u", "+3V3"))
+        s = sheet("TXB0108", {"name": "VCCA", "volts": {"max": 3.6, "absolute": 4.6}})
+        shifter = chip("U1", "TXB0108PW", VCCA="+5V:power_in", VCCB="+3V3:power_in", GND="GND", A1="A", B1="B")
+        self.assertEqual(said(s, shifter, *rest), [])
+        self.assertEqual([x[0] for x in said(s, shifter, *rest, rule="PW-")], ["PW-007"])
+        s = sheet("LM2576", {"name": "OUT", "needs": [{"part": "inductor", "to": "any"}]})
+        buck = chip("U1", "LM2576T-5", VIN="+5V:power_in", OUT="SW", FB="SW", GND="GND")
+        self.assertEqual(len(said(s, buck, *rest)) + len(said(s, buck, *rest, rule="PW-004")), 1)
+
     def test_every_shipped_sheet_is_right(self):
         for path in sorted(pin_sheets.SHIPPED.glob("*.json")):
             with self.subTest(path.name):

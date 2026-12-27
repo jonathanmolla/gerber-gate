@@ -1,0 +1,15 @@
+{
+ "part": "TPS2553 (SOT-23-6)",
+ "match": ["TPS2553*"],
+ "package": "SOT-?23-6",
+ "source": "Texas Instruments TPS2552/TPS2553, SLVS841G",
+ "url": "https://www.ti.com/lit/ds/symlink/tps2553.pdf",
+ "pins": [
+  {"number": "1", "name": "IN", "page": 5, "volts": {"absolute": 7}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the maker asks for a capacitor close to the pin"},
+  {"number": "2", "name": "GND", "page": 4, "on": ["ground"]},
+  {"number": "3", "name": "EN", "page": 4, "on": ["supply", "signal"], "volts": {"absolute": 7}, "why": "high switches the output on"},
+  {"number": "4", "name": "FAULT", "page": 4},
+  {"number": "5", "name": "ILIM", "page": 4, "on": ["signal"], "needs": [{"part": "resistor", "to": "ground", "min": "15k", "max": "232k"}], "why": "the resistor to ground sets the current limit"},
+  {"number": "6", "name": "OUT", "page": 5, "volts": {"absolute": 7}}
+ ]
+}
