@@ -1,0 +1,20 @@
+{
+ "part": "BQ24040, BQ24045",
+ "match": ["BQ24040*", "BQ24045*"],
+ "package": "SON-?10",
+ "source": "Texas Instruments BQ2404x, SLUS941H",
+ "url": "https://www.ti.com/lit/ds/symlink/bq24040.pdf",
+ "pins": [
+  {"number": "1", "name": "IN", "page": 6, "volts": {"min": 4.45, "max": 6.45, "absolute": 30}, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker asks for 1 to 10 µF at the input"},
+  {"number": "2", "name": "ISET", "page": 4, "on": ["signal"], "needs": [{"part": "resistor", "to": "ground"}], "why": "the resistor to ground sets the charge current"},
+  {"number": "3", "name": "VSS", "page": 5, "on": ["ground"]},
+  {"number": "4", "name": "PRE-TERM/PRETERM", "page": 4},
+  {"number": "5", "name": "PG", "page": 4},
+  {"number": "6", "name": "NC", "page": 5, "on": ["open"], "why": "the maker says: do not make a connection to this terminal"},
+  {"number": "7", "name": "ISET2", "page": 4},
+  {"number": "8", "name": "CHG", "page": 4},
+  {"number": "9", "name": "TS", "page": 4, "on": ["signal"], "why": "ground disables the charger and an open pin turns off the end of charging; the maker asks for a thermistor or 10 kΩ to ground"},
+  {"number": "10", "name": "OUT", "page": 6, "volts": {"absolute": 7}, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker asks for 1 to 10 µF at the battery"},
+  {"number": "11", "name": "EP/PAD", "page": 5, "on": ["ground"], "why": "must have the same potential as VSS"}
+ ]
+}

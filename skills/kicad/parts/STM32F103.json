@@ -1,0 +1,13 @@
+{
+ "part": "STM32F103",
+ "match": ["STM32F103*"],
+ "source": "STMicroelectronics STM32F103x8/xB",
+ "url": "https://www.st.com/resource/en/datasheet/stm32f103c8.pdf",
+ "pins": [
+  {"name": "VDD/VDD_1/VDD_2/VDD_3", "page": 38, "on": ["supply"], "volts": {"min": 2, "max": 3.6, "absolute": 4}, "why": "the maker says: all supply pins must always be connected"},
+  {"name": "VDDA", "page": 38, "on": ["supply", "signal"], "volts": {"min": 2, "max": 3.6, "absolute": 4}, "why": "must have the same potential as VDD"},
+  {"name": "VSS/VSSA/VSS_1/VSS_2/VSS_3", "page": 37, "on": ["ground"], "why": "the maker says: all ground pins must always be connected"},
+  {"name": "VBAT", "page": 38, "on": ["supply", "signal"], "volts": {"min": 1.8, "max": 3.6, "absolute": 4}, "why": "the supply of the clock and the backup registers"},
+  {"name": "BOOT0", "page": 15, "on": ["ground", "supply", "signal"], "why": "chooses at power-up where the program starts"}
+ ]
+}

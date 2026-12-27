@@ -1,0 +1,14 @@
+{
+ "part": "AP22802",
+ "match": ["AP22802*"],
+ "package": "SOT-?(23-5|25)",
+ "source": "Diodes Incorporated AP22802",
+ "url": "https://www.diodes.com/assets/Datasheets/AP22802.pdf",
+ "pins": [
+  {"number": "1", "name": "OUT", "page": 2},
+  {"number": "2", "name": "GND", "page": 2, "on": ["ground"]},
+  {"number": "3", "name": "FLG/FLT", "page": 2},
+  {"number": "4", "name": "EN", "page": 2, "on": ["supply", "ground", "signal"], "volts": {"over": {"pin": "IN", "by": 0.3}}, "why": "version A is on when this pin is high, version B when it is low"},
+  {"number": "5", "name": "IN", "page": 3, "volts": {"min": 2.7, "max": 5.5, "absolute": 5.7}}
+ ]
+}

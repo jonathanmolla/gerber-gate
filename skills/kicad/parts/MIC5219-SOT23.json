@@ -1,0 +1,14 @@
+{
+ "part": "MIC5219 (SOT-23-5)",
+ "match": ["MIC5219*"],
+ "package": "SOT-?23-5",
+ "source": "Microchip MIC5219, DS20006021A",
+ "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/MIC5219-500mA-Peak-Output-LDO-Regulator-DS20006021A.pdf",
+ "pins": [
+  {"number": "1", "name": "IN/VIN", "page": 5, "volts": {"min": 2.5, "max": 12, "absolute": 20}},
+  {"number": "2", "name": "GND", "page": 12, "on": ["ground"]},
+  {"number": "3", "name": "EN", "page": 12, "on": ["supply", "signal"], "why": "low or open switches the regulator off"},
+  {"number": "4", "name": "BYP/ADJ/NC", "page": 12},
+  {"number": "5", "name": "OUT/VOUT", "page": 13, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the maker says: an output capacitor is required"}
+ ]
+}

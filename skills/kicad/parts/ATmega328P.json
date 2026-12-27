@@ -1,0 +1,11 @@
+{
+ "part": "ATmega328P",
+ "match": ["ATMEGA328P*"],
+ "source": "Microchip ATmega328P",
+ "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7810-Automotive-Microcontrollers-ATmega328P_Datasheet.pdf",
+ "pins": [
+  {"name": "VCC", "page": 2, "on": ["supply"], "volts": {"max": 5.5, "absolute": 6}},
+  {"name": "GND", "page": 3, "on": ["ground"]},
+  {"name": "AVCC", "page": 4, "on": ["supply", "signal"], "volts": {"max": 5.5, "absolute": 6}, "why": "the maker says: should be connected to VCC even if the converter is not used"}
+ ]
+}

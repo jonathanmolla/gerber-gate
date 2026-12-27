@@ -1,0 +1,15 @@
+{
+ "part": "AP63300, AP63301",
+ "match": ["AP63300*", "AP63301*"],
+ "package": "SOT-?(23-6|26)",
+ "source": "Diodes Incorporated AP63300/AP63301",
+ "url": "https://www.diodes.com/assets/Datasheets/AP63300-AP63301.pdf",
+ "pins": [
+  {"number": "1", "name": "FB", "page": 5, "on": ["signal", "supply"], "volts": {"absolute": 6}, "why": "needs the voltage divider that sets the output"},
+  {"number": "2", "name": "EN", "page": 5, "volts": {"absolute": 35}},
+  {"number": "3", "name": "VIN", "page": 5, "volts": {"min": 3.8, "max": 32, "absolute": 35}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the input capacitor"},
+  {"number": "4", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "5", "name": "SW", "page": 3, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil is connected here"},
+  {"number": "6", "name": "BST", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n", "max": "100n"}], "why": "100 nF between BST and SW feeds the high-side switch"}
+ ]
+}

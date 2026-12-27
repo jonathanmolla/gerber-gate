@@ -1,0 +1,17 @@
+{
+ "part": "W25Q128JV",
+ "match": ["W25Q128JV*"],
+ "package": "SO(IC|P)?-?8|SON-?8",
+ "source": "Winbond W25Q128JV, rev. F",
+ "url": "https://cdn.sparkfun.com/assets/7/2/4/9/e/w25q128jv.pdf",
+ "pins": [
+  {"number": "1", "name": "CS", "page": 6, "on": ["signal", "supply"], "why": "selects the chip"},
+  {"number": "2", "name": "DO/IO1", "page": 6},
+  {"number": "3", "name": "WP/IO2", "page": 6},
+  {"number": "4", "name": "GND", "page": 6, "on": ["ground"]},
+  {"number": "5", "name": "DI/IO0", "page": 6},
+  {"number": "6", "name": "CLK", "page": 6, "on": ["signal"], "why": "the clock"},
+  {"number": "7", "name": "HOLD/RESET/IO3", "page": 6},
+  {"number": "8", "name": "VCC", "page": 61, "volts": {"min": 2.7, "max": 3.6, "absolute": 4.6}}
+ ]
+}

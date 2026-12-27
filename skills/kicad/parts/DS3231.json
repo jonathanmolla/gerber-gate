@@ -1,0 +1,15 @@
+{
+ "part": "DS3231",
+ "match": ["DS3231", "DS3231S*"],
+ "package": "SO(IC|P)?-?16",
+ "source": "Maxim DS3231",
+ "url": "https://cdn-shop.adafruit.com/product-files/3013/DS3231.pdf",
+ "pins": [
+  {"number": "2", "name": "VCC", "page": 2, "volts": {"max": 5.5, "absolute": 6}},
+  {"number": ["5", "6", "7", "8", "9", "10", "11", "12"], "name": "NC", "page": 9, "on": ["ground"], "why": "the maker says: must be connected to ground"},
+  {"number": "13", "name": "GND", "page": 9, "on": ["ground"]},
+  {"number": "14", "name": "VBAT", "page": 9, "on": ["supply", "signal", "ground"], "why": "the maker says: connect to ground if it is not used"},
+  {"number": ["15", "16"], "name": "SDA/SCL", "page": 2, "on": ["signal"], "volts": {"max": 5.5, "absolute": 6}, "why": "a line of the I2C bus"},
+  {"number": ["1", "3"], "name": "32KHZ/INT/SQW", "page": 2, "volts": {"max": 5.5, "absolute": 6}}
+ ]
+}

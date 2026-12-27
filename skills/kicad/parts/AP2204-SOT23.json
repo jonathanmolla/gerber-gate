@@ -1,0 +1,14 @@
+{
+ "part": "AP2204, AP2205 (SOT-23-5)",
+ "match": ["AP2204K*"],
+ "package": "SOT-?23-5",
+ "source": "Diodes Incorporated AP2204",
+ "url": "https://www.diodes.com/assets/Datasheets/AP2204.pdf",
+ "pins": [
+  {"number": "1", "name": "VIN/IN", "page": 4, "volts": {"min": 2.6, "max": 24, "absolute": 38}},
+  {"number": "2", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "3", "name": "EN", "page": 4, "volts": {"absolute": 38}},
+  {"number": "4", "name": "ADJ/NC", "page": 3},
+  {"number": "5", "name": "VOUT/OUT", "page": 3}
+ ]
+}

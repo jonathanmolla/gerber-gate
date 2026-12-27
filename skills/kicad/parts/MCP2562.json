@@ -1,0 +1,18 @@
+{
+ "part": "MCP2562",
+ "match": ["MCP2562*"],
+ "package": "(DIP|SO(IC|P)?|DFN)-?8",
+ "source": "Microchip MCP2561/2, DS20005167C",
+ "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/20005167C.pdf",
+ "pins": [
+  {"number": "1", "name": "TXD", "page": 4, "on": ["signal"], "why": "the data input"},
+  {"number": "2", "name": "VSS/GND", "page": 4, "on": ["ground"]},
+  {"number": "3", "name": "VDD/VCC", "page": 9, "on": ["supply"], "volts": {"min": 4.5, "max": 5.5}, "why": "this is a 5 V transceiver"},
+  {"number": "4", "name": "RXD", "page": 4},
+  {"number": "5", "name": "VIO", "page": 9, "on": ["supply"], "volts": {"min": 1.8, "max": 5.5}, "why": "the supply of the pins on the microcontroller's side"},
+  {"number": "6", "name": "CANL", "page": 4, "on": ["signal"], "why": "the bus line"},
+  {"number": "7", "name": "CANH", "page": 4, "on": ["signal"], "why": "the bus line"},
+  {"number": "8", "name": "STBY", "page": 4, "on": ["ground", "signal", "supply"], "why": "low lets the transceiver work"},
+  {"number": "9", "name": "EP", "page": 4}
+ ]
+}

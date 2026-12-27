@@ -1,0 +1,15 @@
+{
+ "part": "AP62200, AP62201",
+ "match": ["AP62200*", "AP62201*"],
+ "package": "SOT-?563",
+ "source": "Diodes Incorporated AP62200/AP62201/AP62200T",
+ "url": "https://www.diodes.com/assets/Datasheets/AP62200_AP62201_AP62200T.pdf",
+ "pins": [
+  {"number": "1", "name": "VIN", "page": 4, "volts": {"min": 4.2, "max": 18, "absolute": 20}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the input capacitor"},
+  {"number": "2", "name": "SW", "page": 3, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil is connected here"},
+  {"number": "3", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "4", "name": "BST", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n", "max": "100n"}], "why": "100 nF between BST and SW feeds the high-side switch"},
+  {"number": "5", "name": "EN", "page": 4, "volts": {"absolute": 8}, "why": "this pin takes at most 8 V, so it cannot be tied to a higher input voltage; open turns the converter on"},
+  {"number": "6", "name": "FB", "page": 4, "on": ["signal", "supply"], "volts": {"absolute": 6}, "why": "needs the voltage divider that sets the output"}
+ ]
+}

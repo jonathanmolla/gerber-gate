@@ -1,0 +1,12 @@
+{
+ "part": "MCP1700 (SOT-23)",
+ "match": ["MCP1700*"],
+ "package": "SOT-?23(?!-?[568])",
+ "source": "Microchip MCP1700, DS20001826E",
+ "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/MCP1700-Low-Quiescent-Current-LDO-20001826E.pdf",
+ "pins": [
+  {"number": "1", "name": "GND", "page": 11, "on": ["ground"]},
+  {"number": "2", "name": "VOUT/VO/OUT", "page": 13, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker asks for at least 1 µF at the output, to keep the regulator stable"},
+  {"number": "3", "name": "VIN/VI/IN", "page": 3, "volts": {"min": 2.3, "max": 6, "absolute": 6.5}}
+ ]
+}

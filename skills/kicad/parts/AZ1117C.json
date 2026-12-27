@@ -1,0 +1,11 @@
+{
+ "part": "AZ1117C",
+ "match": ["AZ1117C*"],
+ "source": "Diodes Incorporated AZ1117C, DS36676 Rev. 5-2",
+ "url": "https://www.diodes.com/assets/Datasheets/AZ1117C.pdf",
+ "pins": [
+  {"name": "VIN/INPUT/VI", "page": 4, "volts": {"max": 15, "absolute": 18}},
+  {"name": "VOUT/OUTPUT/VO", "page": 3, "needs": [{"part": "capacitor", "to": "ground", "min": "10u"}], "why": "the maker asks for at least 10 µF at the output, to keep the regulator stable"},
+  {"name": "GND/ADJ", "page": 2, "on": ["ground", "signal"]}
+ ]
+}
