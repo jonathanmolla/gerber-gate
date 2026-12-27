@@ -104,3 +104,20 @@ vuul's crossing tracks are reported in normal use, because KiCad's own check fin
 ## The written review, tested on ten of these boards (2026-12-26)
 
 Ten boards of the third test drawn at random, one new agent each, nothing said about known faults: **11 of 18 faults caught, against 4 of 18 for the scripts alone**, and none of its 118 entries turned out false. Details and limits: `study/review_test.md`. This is the first measurement of what someone who uses the skill really gets.
+
+## Fourth list, the third fair test of the scripts alone (2026-12-26)
+
+27 new boards from 27 repositories, 103 faults written down from the makers' words before any board was downloaded (`study/real_faults4.txt`, commit 5bbe659, which is also the frozen skill: 149 pin sheets, less noise). KiCad's own check off, only errors and warnings count.
+
+**13 of 103 faults caught (13 %).** Each of the 13 is gone from the report once the maker's fix is in. The fair tests so far: 4 of 17, 12 of 45, 28 of 142, 13 of 103; together 57 of 307, or 19 %. Difference to the last test: more than half of these lists come from a review of the whole board (missing protection, weak values, placement), not from a board that did not work.
+
+| Caught | Board and fault |
+|---|---|
+| Missing or unconnected | ebike 1 (VIN behind its own capacitors), ebike 3 (USB data), ebike 5 (BOOT0), smk 3, glance 4 (relay driver without pull-down), bsh 1 and ebike 9 (USB without ESD protection) |
+| Joined, swapped or wrong numbers | cicala 1 (divider resistor bridged), launch (SDA and SCL), venusio 1 (PCA9615), emup 1 (-12 V pin without a pad), cnc (board differs from the schematic), dilder 3 (copper into a hole) |
+
+**The pin sheets caught none of them.** Of the chips with a fault, only six had a sheet, and those sheets did not hold the figure that mattered (BQ25185: the thermistor pin; TPS63001: the output capacitor; USB2512B, TPS2553, AP7361C, nPM1300). About 20 of the 90 missed faults are of the kind that a complete sheet finds. In normal use Claude fills in the missing sheets during the review; that part was not measured here.
+
+**Noise is lower:** 395 errors and warnings on 27 boards, 13 for the median board (31 in the test before).
+
+**The wiring is read correctly:** on 26 of the 27 boards every pin is connected as in KiCad's own netlist (emup lacks two pins; dilder is a file KiCad does not open).
