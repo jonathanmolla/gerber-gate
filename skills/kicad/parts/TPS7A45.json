@@ -1,0 +1,14 @@
+{
+ "part": "TPS7A4501, TPS7A4515, TPS7A4518, TPS7A4525, TPS7A4533",
+ "match": ["TPS7A4501*", "TPS7A4515*", "TPS7A4518*", "TPS7A4525*", "TPS7A4533*"],
+ "package": "SOT-?223-6|TO-?263-5",
+ "source": "Texas Instruments TPS7A45xx, SLVS720F",
+ "url": "https://www.ti.com/lit/ds/symlink/tps7a45.pdf",
+ "pins": [
+  {"number": "1", "name": "SHDN", "page": 3, "on": ["supply", "signal"], "volts": {"absolute": 20}, "why": "low or open switches the regulator off"},
+  {"number": "2", "name": "IN/VIN", "page": 4, "volts": {"absolute": 20}, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker says that 1 to 10 µF is sufficient"},
+  {"number": "3", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "4", "name": "OUT/VOUT", "page": 3, "needs": [{"part": "capacitor", "to": "ground", "min": "10u"}], "why": "the maker asks for at least 10 µF against oscillation"},
+  {"number": "5", "name": "ADJ/SENSE/FB", "page": 3, "on": ["supply", "signal"], "why": "senses the output voltage"}
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "part": "MCP73831, MCP73832 (SOT-23)",
+ "match": ["MCP73831*", "MCP73832*"],
+ "package": "SOT-?23-5",
+ "source": "Microchip MCP73831/2, DS20001984G",
+ "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/20001984g.pdf",
+ "pins": [
+  {"number": "1", "name": "STAT", "page": 11},
+  {"number": "2", "name": "VSS/GND", "page": 11, "on": ["ground"]},
+  {"number": "3", "name": "VBAT/BAT", "page": 11, "needs": [{"part": "capacitor", "to": "ground", "min": "4.7u"}], "why": "the maker asks for at least 4.7 µF, so that the charger stays stable without a battery"},
+  {"number": "4", "name": "VDD/VIN", "page": 11, "volts": {"max": 6, "absolute": 7}, "needs": [{"part": "capacitor", "to": "ground", "min": "4.7u"}], "why": "the maker asks for at least 4.7 µF at the supply"},
+  {"number": "5", "name": "PROG", "page": 11, "on": ["signal"], "needs": [{"part": "resistor", "to": "ground"}], "why": "a resistor to VSS sets the charge current; an open pin turns the charger off"}
+ ]
+}

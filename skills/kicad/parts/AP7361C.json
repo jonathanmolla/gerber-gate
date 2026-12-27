@@ -1,0 +1,12 @@
+{
+ "part": "AP7361C",
+ "match": ["AP7361C*"],
+ "source": "Diodes Incorporated AP7361C, DS37274 Rev. 5-2",
+ "url": "https://www.diodes.com/assets/Datasheets/AP7361C.pdf",
+ "pins": [
+  {"name": "IN/VIN", "page": 4, "volts": {"min": 2.2, "max": 6, "absolute": 6.5}, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker says: bypass to ground through at least 1 µF"},
+  {"name": "OUT/VOUT", "page": 2, "needs": [{"part": "capacitor", "to": "ground", "min": "2.2u"}], "why": "the maker says: bypass to ground through at least 2.2 µF"},
+  {"name": "GND", "page": 2, "on": ["ground"]},
+  {"name": "EN", "page": 4, "volts": {"over": {"pin": "IN/VIN", "by": 0.3}}}
+ ]
+}

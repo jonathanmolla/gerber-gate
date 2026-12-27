@@ -1,0 +1,22 @@
+{
+ "part": "DRV8825",
+ "match": ["DRV8825*"],
+ "package": "TSSOP-28",
+ "source": "Texas Instruments DRV8825, SLVSA73F",
+ "url": "https://www.ti.com/lit/ds/symlink/drv8825.pdf",
+ "pins": [
+  {"number": "1", "name": "CP1", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "CP2", "min": "10n", "max": "10n"}], "why": "the charge pump needs 10 nF between CP1 and CP2"},
+  {"number": "2", "name": "CP2", "page": 3, "on": ["signal"]},
+  {"number": "3", "name": "VCP", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "VMA/VMB", "min": "100n", "max": "100n"}], "why": "the high-side drive needs 0.1 µF and 1 MΩ to the motor supply"},
+  {"number": ["4", "11"], "name": "VMA/VMB", "page": 4, "volts": {"min": 8.2, "max": 45, "absolute": 47}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker asks for 0.1 µF and a large capacitor at the motor supply"},
+  {"number": ["12", "13"], "name": "AVREF/BVREF", "page": 4, "on": ["signal", "supply"], "volts": {"max": 3.5, "absolute": 4}, "why": "sets the motor current"},
+  {"number": ["14", "28"], "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "15", "name": "V3P3OUT", "page": 3, "on": ["signal", "supply"], "needs": [{"part": "capacitor", "to": "ground", "min": "470n"}], "why": "the internal 3.3 V supply needs 0.47 µF to ground"},
+  {"number": "16", "name": "nRESET/RESET", "page": 3, "on": ["supply", "signal"], "volts": {"absolute": 7}, "why": "low or open keeps the outputs off"},
+  {"number": "17", "name": "nSLEEP/SLEEP", "page": 3, "on": ["supply", "signal"], "volts": {"absolute": 7}, "why": "low or open keeps the driver asleep"},
+  {"number": ["20", "21", "22", "24", "25", "26"], "name": "DIR/STEP/MODE0/MODE1/MODE2/nENBL", "page": 4, "volts": {"absolute": 7}},
+  {"number": "23", "name": "NC", "page": 3, "on": ["open"], "why": "the maker says: leave this pin unconnected"},
+  {"number": "6", "name": "ISENA/AISEN", "page": 4, "on": ["ground", "signal"], "why": "the current of bridge A returns here"},
+  {"number": "9", "name": "ISENB/BISEN", "page": 4, "on": ["ground", "signal"], "why": "the current of bridge B returns here"}
+ ]
+}

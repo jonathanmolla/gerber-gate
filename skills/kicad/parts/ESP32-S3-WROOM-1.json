@@ -1,0 +1,16 @@
+{
+ "part": "ESP32-S3-WROOM-1",
+ "match": ["ESP32-S3-WROOM-1", "ESP32-S3-WROOM-1U", "ESP32-S3-WROOM-1-N*", "ESP32-S3-WROOM-1U-N*"],
+ "package": "ESP32-S3-WROOM-1",
+ "source": "Espressif ESP32-S3-WROOM-1 & WROOM-1U Datasheet v1.8",
+ "url": "https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf",
+ "pins": [
+  {"number": ["4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39"], "name": "any IO", "page": 27, "volts": {"over": {"pin": "3V3", "by": 0.3}}, "why": "the pins take at most 0.3 V more than the module's supply"},
+  {"number": ["1", "40"], "name": "GND", "page": 11, "on": ["ground"]},
+  {"number": "2", "name": "3V3", "page": 27, "on": ["supply"], "volts": {"min": 3.0, "max": 3.6, "absolute": 3.6}},
+  {"number": "3", "name": "EN", "page": 11, "on": ["supply", "signal"], "volts": {"over": {"pin": "3V3", "by": 0.3}}, "why": "the maker says: do not leave the EN pin floating"},
+  {"number": "27", "name": "IO0", "page": 14, "volts": {"over": {"pin": "3V3", "by": 0.3}}, "start": "high", "why": "with GPIO0 low at power-up the module waits for a download instead of starting its program"},
+  {"number": "16", "name": "IO46", "page": 14, "volts": {"over": {"pin": "3V3", "by": 0.3}}, "start": "low", "why": "with GPIO46 high at power-up the module cannot be put in download mode"},
+  {"number": "41", "name": "EPAD/GND/EP", "page": 12, "on": ["ground", "open"]}
+ ]
+}

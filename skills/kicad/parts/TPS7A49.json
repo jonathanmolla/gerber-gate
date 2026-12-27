@@ -1,0 +1,15 @@
+{
+ "part": "TPS7A49",
+ "match": ["TPS7A49*"],
+ "package": "SOP-?8|SON-?8",
+ "source": "Texas Instruments TPS7A49, SBVS121E",
+ "url": "https://www.ti.com/lit/ds/symlink/tps7a49.pdf",
+ "pins": [
+  {"number": "1", "name": "OUT/VOUT", "page": 4, "needs": [{"part": "capacitor", "to": "ground", "min": "2.2u"}], "why": "the maker says that at least 2.2 µF must be tied from this pin to ground for stability"},
+  {"number": "2", "name": "FB", "page": 4, "on": ["signal", "supply"], "volts": {"absolute": 2}, "why": "needs the voltage divider that sets the output"},
+  {"number": "4", "name": "GND", "page": 4, "on": ["ground"]},
+  {"number": "5", "name": "EN", "page": 4, "on": ["supply", "signal"], "volts": {"over": {"pin": "IN/VIN", "by": 0}}, "why": "low switches the regulator off"},
+  {"number": "7", "name": "DNC", "page": 4, "on": ["open"], "why": "the maker says: do not route this pin to any net, not even GND or IN"},
+  {"number": "8", "name": "IN/VIN", "page": 5, "volts": {"min": 3, "max": 35, "absolute": 36}, "needs": [{"part": "capacitor", "to": "ground", "min": "2.2u"}], "why": "the maker asks for 2.2 µF at the input"}
+ ]
+}

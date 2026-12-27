@@ -65,13 +65,26 @@ class WhatAPinMayBeOn(unittest.TestCase):
 
 class Voltages(unittest.TestCase):
     def test_above_the_limit(self):                                                   # batbank: enable of a TPS709 on the pack voltage
-        s = sheet("TPS62X", {"name": "EN", "volts": {"max": 7, "absolute": True}}, {"name": "VIN", "volts": {"min": 2.7, "max": 30}})
+        s = sheet("TPS62X", {"name": "EN", "volts": {"max": 6.5, "absolute": 7}}, {"name": "VIN", "volts": {"min": 2.7, "max": 30}})
         reg = lambda en, vin="+12V": chip("U1", "TPS62X", EN=en, VIN=vin + ":power_in", GND="GND", OUT="OUT")
         rest = (J("J1", "+12V", "GND", "OUT", "+3V3"), C("C1", "10u", "+12V"))
         self.assertEqual([x[:2] for x in said(s, reg("+12V"), *rest)], [("DT-003", "error")])
         self.assertEqual(said(s, reg("+3V3"), *rest), [])
         self.assertEqual([x[:2] for x in said(s, reg("PULL"), R("R1", "100k", "PULL", "+12V"), *rest)], [("DT-003", "warning")])
         self.assertEqual(said(s, reg("PULL"), R("R1", "100k", "PULL", "+12V"), R("R2", "47k", "PULL", "GND"), *rest), [])
+
+    def test_recommended_and_destroying(self):
+        s = sheet("TPS62X", {"name": "VIN", "volts": {"max": 6, "absolute": 13}})
+        reg = lambda net: chip("U1", "TPS62X", VIN=net + ":power_in", GND="GND", OUT="OUT")
+        got = [said(s, reg(n), J("J1", n, "GND", "OUT"), C("C1", "10u", n), rails={"GND", n}) for n in ("+5V", "+12V", "+24V")]
+        self.assertEqual([[x[1] for x in g] for g in got], [[], ["warning"], ["error"]])
+
+    def test_against_the_chips_own_supply(self):                                      # einkbox 2: an input above the supply of a TPL5110
+        s = sheet("TPL5110", {"name": "DONE", "volts": {"over": {"pin": "VDD", "by": 0.3}}})
+        board = lambda up: said(s, chip("U1", "TPL5110", DONE="D", VDD="+3V3:power_in", GND="GND"), R("R1", "10k", "D", up), C("C1", "100n", "+3V3"), J("J1", "+3V3", "GND", "D", "+5V"))
+        self.assertEqual([x[:2] for x in board("+5V")], [("DT-003", "warning")])
+        self.assertIn("at most 3.6 V", board("+5V")[0][2])
+        self.assertEqual(board("+3V3"), [])
 
     def test_below_the_limit(self):
         s = sheet("TPA3255", {"name": "VDD", "volts": {"min": 10.8, "max": 13.2}})
@@ -136,7 +149,7 @@ class Sheets(unittest.TestCase):
     def test_what_a_sheet_must_have(self):
         self.assertEqual(pin_sheets.problems(self.GOOD), [])
         for change in (lambda s: s.pop("source"), lambda s: s["pins"][0].pop("page"), lambda s: s["pins"][0].update(page=0), lambda s: s.pop("package"),
-                       lambda s: s.update(match=["MP*"]), lambda s: s["pins"][0].update(on=["somewhere"]), lambda s: s["pins"][0].update(volts={"max": "6 V"}),
+                       lambda s: s.update(match=["MP*"]), lambda s: s["pins"][0].update(on=["somewhere"]), lambda s: s["pins"][0].update(volts={"max": "6 V"}), lambda s: s["pins"][0].update(volts={"over": {"pin": "VDD"}}), lambda s: s["pins"][0].update(volts={}),
                        lambda s: s["pins"][0].update(needs=[{"part": "diode", "to": "ground"}]), lambda s: s["pins"][0].update(maximum=6), lambda s: s.update(pins=[]),
                        lambda s: s.update(package="("), lambda s: s["pins"][0].update(start="up")):
             bad = copy.deepcopy(self.GOOD)

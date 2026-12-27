@@ -1,0 +1,15 @@
+{
+ "part": "USB2512B, USB2513B, USB2514B",
+ "match": ["USB2512B*", "USB2513B*", "USB2514B*"],
+ "package": "QFN-36",
+ "source": "Microchip USB251xB/xBi, DS00001692C",
+ "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/00001692C.pdf",
+ "pins": [
+  {"number": ["15", "23"], "name": "VDD33", "page": 14, "on": ["supply"], "needs": [{"part": "capacitor", "to": "ground"}], "why": "a 3.3 V supply pin"},
+  {"number": ["5", "10", "29", "36"], "name": "VDDA33", "page": 14, "on": ["supply"], "needs": [{"part": "capacitor", "to": "ground"}], "why": "a 3.3 V supply pin"},
+  {"number": "11", "name": "TEST", "page": 14, "on": ["ground", "open"], "why": "the maker says: no connect, or ground"},
+  {"number": "35", "name": "RBIAS", "page": 12, "on": ["signal"], "needs": [{"part": "resistor", "to": "ground", "min": "12k", "max": "12k"}], "why": "the hub needs 12.0 kΩ, 1 %, to ground here"},
+  {"number": "27", "name": "VBUS_DET", "page": 12, "on": ["supply", "signal"], "why": "without the host's voltage on this pin the hub does not connect"},
+  {"number": "37", "name": "VSS/EP/GND", "page": 14, "on": ["ground"], "why": "the pad is the chip's only ground connection"}
+ ]
+}

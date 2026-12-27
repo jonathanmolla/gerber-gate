@@ -1,0 +1,18 @@
+{
+ "part": "LMR33630 (HSOIC)",
+ "match": ["LMR33630*DDA*"],
+ "package": "SO(IC|P)?-?8",
+ "source": "Texas Instruments LMR33630, SNVSAN3F",
+ "url": "https://www.ti.com/lit/ds/symlink/lmr33630.pdf",
+ "pins": [
+  {"number": "1", "name": "PGND/GND", "page": 5, "on": ["ground"]},
+  {"number": "2", "name": "VIN", "page": 6, "volts": {"min": 3.8, "max": 36, "absolute": 38}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the maker asks for a bypass capacitor directly at this pin"},
+  {"number": "3", "name": "EN", "page": 5, "on": ["supply", "signal"], "volts": {"over": {"pin": "VIN", "by": 0.3}}, "why": "the maker says: do not float; low switches the converter off"},
+  {"number": "4", "name": "PG", "page": 5},
+  {"number": "5", "name": "FB", "page": 5, "on": ["signal", "supply"], "volts": {"absolute": 5.5}, "why": "the maker says: do not float, do not ground"},
+  {"number": "6", "name": "VCC", "page": 5, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the internal 5 V supply needs 1 µF to ground"},
+  {"number": "7", "name": "BOOT", "page": 5, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n", "max": "100n"}], "why": "100 nF between BOOT and SW feeds the high-side switch"},
+  {"number": "8", "name": "SW", "page": 5, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil of the output filter is connected here"},
+  {"number": "9", "name": "AGND/EP", "page": 5, "on": ["ground"], "why": "the pad is the chip's analog ground"}
+ ]
+}

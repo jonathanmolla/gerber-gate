@@ -1,0 +1,20 @@
+{
+ "part": "DRV8833-QFN",
+ "match": ["DRV8833*"],
+ "package": "QFN-16",
+ "source": "Texas Instruments DRV8833, SLVSAR1E",
+ "url": "https://www.ti.com/lit/ds/symlink/drv8833.pdf",
+ "pins": [
+  {"number": ["11", "17"], "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "12", "name": "VINT", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "ground", "min": "2.2u", "max": "2.2u"}], "why": "the internal supply needs 2.2 µF to ground"},
+  {"number": "10", "name": "VM", "page": 5, "volts": {"min": 2.7, "max": 10.8, "absolute": 11.8}, "needs": [{"part": "capacitor", "to": "ground", "min": "10u"}], "why": "the maker recommends at least 10 µF"},
+  {"number": "9", "name": "VCP", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "VM", "min": "10n", "max": "10n"}], "why": "the charge pump for the high-side switches needs 10 nF to VM"},
+  {"number": "15", "name": "nSLEEP/SLEEP", "page": 3, "on": ["supply", "signal"], "volts": {"max": 5.75, "absolute": 7}, "why": "low or open keeps the driver asleep"},
+  {"number": "1", "name": "AISEN", "page": 4, "on": ["ground", "signal"], "why": "the current of bridge A returns here: to ground, through a sense resistor or directly"},
+  {"number": "4", "name": "BISEN", "page": 4, "on": ["ground", "signal"], "why": "the current of bridge B returns here: to ground, through a sense resistor or directly"},
+  {"number": "14", "name": "AIN1", "page": 5, "volts": {"max": 5.75, "absolute": 7}},
+  {"number": "13", "name": "AIN2", "page": 5, "volts": {"max": 5.75, "absolute": 7}},
+  {"number": "7", "name": "BIN1", "page": 5, "volts": {"max": 5.75, "absolute": 7}},
+  {"number": "8", "name": "BIN2", "page": 5, "volts": {"max": 5.75, "absolute": 7}}
+ ]
+}

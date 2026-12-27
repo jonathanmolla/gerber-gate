@@ -1,0 +1,15 @@
+{
+ "part": "AP63200, AP63201, AP63203, AP63205",
+ "match": ["AP63200*", "AP63201*", "AP63203*", "AP63205*"],
+ "package": "^T?SOT-?23-6",
+ "source": "Diodes Incorporated AP63200/1/3/5, DS41326 Rev. 3-2",
+ "url": "https://www.diodes.com/assets/Datasheets/AP63200-AP63201-AP63203-AP63205.pdf",
+ "pins": [
+  {"number": "1", "name": "FB", "page": 4, "volts": {"absolute": 6}, "why": "senses the output voltage"},
+  {"number": "2", "name": "EN", "page": 4, "volts": {"absolute": 35}},
+  {"number": "3", "name": "VIN", "page": 4, "on": ["supply"], "volts": {"min": 3.8, "max": 32, "absolute": 35}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "a capacitor here takes up the switching noise"},
+  {"number": "4", "name": "GND", "page": 2, "on": ["ground"]},
+  {"number": "5", "name": "SW", "page": 2, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil of the output filter is connected here"},
+  {"number": "6", "name": "BST/BOOT", "page": 2, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "100n", "max": "100n"}], "why": "the capacitor from SW to BST powers the high-side switch; the maker recommends 100 nF"}
+ ]
+}

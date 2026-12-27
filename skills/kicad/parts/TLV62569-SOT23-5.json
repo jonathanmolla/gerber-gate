@@ -1,0 +1,14 @@
+{
+ "part": "TLV62569",
+ "match": ["TLV62569*"],
+ "package": "SOT-?23-5",
+ "source": "Texas Instruments TLV62569, SLVSDG1C",
+ "url": "https://www.ti.com/lit/ds/symlink/tlv62569.pdf",
+ "pins": [
+  {"number": "1", "name": "EN", "page": 3, "on": ["supply", "signal"], "volts": {"max": 5.5, "absolute": 6}, "why": "the maker says: do not leave floating; low switches the converter off"},
+  {"number": "2", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "3", "name": "SW", "page": 3, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil of the output filter is connected here"},
+  {"number": "4", "name": "VIN", "page": 4, "volts": {"min": 2.5, "max": 5.5, "absolute": 6}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the input capacitor"},
+  {"number": "5", "name": "FB", "page": 3, "on": ["signal", "supply"], "volts": {"absolute": 5.5}, "why": "needs the voltage divider that sets the output"}
+ ]
+}

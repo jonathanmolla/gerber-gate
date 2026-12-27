@@ -1,0 +1,24 @@
+{
+ "part": "PCM5100A, PCM5101A, PCM5102A",
+ "match": ["PCM5100*", "PCM5101*", "PCM5102*"],
+ "package": "TSSOP-20",
+ "source": "Texas Instruments PCM510xA, SLAS859C",
+ "url": "https://www.ti.com/lit/ds/symlink/pcm5102a.pdf",
+ "pins": [
+  {"number": "1", "name": "CPVDD", "page": 6, "on": ["supply"], "volts": {"min": 3.1, "max": 3.46, "absolute": 3.9}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker shows 0.1 µF and 10 µF at this supply pin"},
+  {"number": "2", "name": "CAPP", "page": 26, "on": ["signal"], "needs": [{"part": "capacitor", "to": "CAPM", "min": "2.2u", "max": "2.2u"}], "why": "the charge pump that makes the negative supply needs its 2.2 µF flying capacitor"},
+  {"number": "3", "name": "CPGND", "page": 5, "on": ["ground"]},
+  {"number": "4", "name": "CAPM", "page": 5, "on": ["signal"]},
+  {"number": "5", "name": "VNEG", "page": 26, "on": ["signal"], "needs": [{"part": "capacitor", "to": "ground", "min": "2.2u", "max": "2.2u"}], "why": "the negative supply made in the chip needs its 2.2 µF capacitor to ground"},
+  {"number": "8", "name": "AVDD", "page": 6, "on": ["supply"], "volts": {"min": 3.0, "max": 3.46, "absolute": 3.9}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker shows 0.1 µF and 10 µF at this supply pin"},
+  {"number": "9", "name": "AGND", "page": 5, "on": ["ground"]},
+  {"number": "10", "name": "DEMP", "page": 5, "on": ["ground", "supply", "signal"], "why": "a control input, low or high"},
+  {"number": "11", "name": "FLT", "page": 5, "on": ["ground", "supply", "signal"], "why": "a control input, low or high"},
+  {"number": "12", "name": "SCK", "page": 5, "on": ["ground", "signal"], "why": "without a system clock this pin belongs on ground"},
+  {"number": "16", "name": "FMT", "page": 5, "on": ["ground", "supply", "signal"], "why": "low selects I2S, high left-justified"},
+  {"number": "17", "name": "XSMT", "page": 5, "on": ["supply", "signal"], "why": "low mutes the output"},
+  {"number": "18", "name": "LDOO", "page": 26, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker shows 0.1 µF and 10 µF at the internal supply"},
+  {"number": "19", "name": "DGND", "page": 5, "on": ["ground"]},
+  {"number": "20", "name": "DVDD", "page": 6, "on": ["supply"], "volts": {"min": 1.65, "max": 3.46, "absolute": 3.9}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker shows 0.1 µF and 10 µF at this supply pin"}
+ ]
+}

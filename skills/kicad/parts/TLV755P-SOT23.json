@@ -1,0 +1,14 @@
+{
+ "part": "TLV755P (SOT-23)",
+ "match": ["TLV755*"],
+ "package": "^T?SOT-?23-5",
+ "source": "Texas Instruments TLV755P, SBVS320D",
+ "url": "https://www.ti.com/lit/ds/symlink/tlv755p.pdf",
+ "pins": [
+  {"number": "1", "name": "IN", "page": 4, "on": ["supply"], "volts": {"min": 1.45, "max": 5.5, "absolute": 6}, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker asks for 1 µF or more at the input"},
+  {"number": "2", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "3", "name": "EN", "page": 4, "volts": {"max": 5.5, "absolute": 6}, "why": "the chip is on when this pin is high"},
+  {"number": "4", "name": "NC", "page": 3},
+  {"number": "5", "name": "OUT", "page": 3, "needs": [{"part": "capacitor", "to": "ground", "min": "1u", "max": "200u"}], "why": "the maker asks for 1 µF or more at the output"}
+ ]
+}

@@ -1,0 +1,17 @@
+{
+ "part": "INA219 (SOT-23)",
+ "match": ["INA219*"],
+ "package": "SOT-?23-8",
+ "source": "Texas Instruments INA219, SBOS448G",
+ "url": "https://www.ti.com/lit/ds/symlink/ina219.pdf",
+ "pins": [
+  {"number": "1", "name": "IN+/VIN+", "page": 4, "volts": {"absolute": 26}},
+  {"number": "2", "name": "IN-/VIN-", "page": 4, "volts": {"absolute": 26}},
+  {"number": "3", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "4", "name": "VS", "page": 4, "on": ["supply"], "volts": {"min": 3, "max": 5.5, "absolute": 6}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker shows a 0.1 µF bypass capacitor"},
+  {"number": "5", "name": "SCL", "page": 4, "volts": {"over": {"pin": "VS", "by": 0.3}}},
+  {"number": "6", "name": "SDA", "page": 4, "volts": {"absolute": 6}},
+  {"number": "7", "name": "A0", "page": 3, "on": ["ground", "supply", "signal"], "why": "the address pin must be on GND, VS, SDA or SCL"},
+  {"number": "8", "name": "A1", "page": 3, "on": ["ground", "supply", "signal"], "why": "the address pin must be on GND, VS, SDA or SCL"}
+ ]
+}

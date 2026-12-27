@@ -1,0 +1,13 @@
+{
+ "part": "CH340G",
+ "match": ["CH340G*"],
+ "package": "SO(IC)?P?-?16",
+ "source": "WCH CH340G Datasheet",
+ "url": "https://web.mit.edu/6.111/www/f2017/serial/ch340g.pdf",
+ "pins": [
+  {"number": "1", "name": "GND", "page": 4, "on": ["ground"]},
+  {"number": "4", "name": "V3", "page": 4, "on": ["supply", "signal"], "why": "with a 5 V supply this pin needs 4.7 to 20 nF to ground, with 3.3 V it goes to VCC"},
+  {"number": ["7", "8"], "name": "XI/XO", "page": 4, "on": ["signal"], "why": "the chip needs a 12 MHz crystal here"},
+  {"number": "16", "name": "VCC", "page": 3, "volts": {"min": 3.3, "max": 5.5, "absolute": 6.5}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the supply pin"}
+ ]
+}

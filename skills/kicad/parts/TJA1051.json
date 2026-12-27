@@ -1,0 +1,16 @@
+{
+ "part": "TJA1051",
+ "match": ["TJA1051*"],
+ "package": "SO(IC|P)?-?8|SON-?8",
+ "source": "NXP TJA1051, rev. 9",
+ "url": "https://www.nxp.com/docs/en/data-sheet/TJA1051.pdf",
+ "pins": [
+  {"number": "1", "name": "TXD", "page": 7, "on": ["signal"], "volts": {"absolute": 7}, "why": "the data input"},
+  {"number": "2", "name": "GND", "page": 4, "on": ["ground"]},
+  {"number": "3", "name": "VCC", "page": 8, "on": ["supply"], "volts": {"min": 4.5, "max": 5.5, "absolute": 7}, "why": "this is a 5 V transceiver"},
+  {"number": "4", "name": "RXD", "page": 4},
+  {"number": "6", "name": "CANL", "page": 4, "on": ["signal"], "why": "the bus line"},
+  {"number": "7", "name": "CANH", "page": 4, "on": ["signal"], "why": "the bus line"},
+  {"number": "8", "name": "S", "page": 7, "volts": {"absolute": 7}}
+ ]
+}

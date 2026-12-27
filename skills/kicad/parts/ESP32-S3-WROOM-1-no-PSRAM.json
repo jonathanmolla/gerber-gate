@@ -1,0 +1,10 @@
+{
+ "part": "ESP32-S3-WROOM-1 without PSRAM",
+ "match": ["ESP32-S3-WROOM-1-N4", "ESP32-S3-WROOM-1-N8", "ESP32-S3-WROOM-1-N16", "ESP32-S3-WROOM-1U-N4", "ESP32-S3-WROOM-1U-N8", "ESP32-S3-WROOM-1U-N16"],
+ "package": "ESP32-S3-WROOM-1",
+ "source": "Espressif ESP32-S3-WROOM-1 & WROOM-1U Datasheet v1.8",
+ "url": "https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf",
+ "pins": [
+  {"number": "26", "name": "IO45", "page": 39, "start": "low", "why": "with GPIO45 high at power-up the flash gets 1.8 V instead of 3.3 V, and the module does not start"}
+ ]
+}

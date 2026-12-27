@@ -1,0 +1,15 @@
+{
+ "part": "TPL5110",
+ "match": ["TPL5110*"],
+ "package": "^T?SOT-?23-6",
+ "source": "Texas Instruments TPL5110, SNAS650A",
+ "url": "https://www.ti.com/lit/ds/symlink/tpl5110.pdf",
+ "pins": [
+  {"number": "1", "name": "VDD", "page": 4, "volts": {"min": 1.8, "max": 5.5, "absolute": 6}},
+  {"number": "2", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "3", "name": "DELAY/M_DRV", "page": 3, "on": ["signal"], "needs": [{"part": "resistor", "to": "ground"}], "why": "the resistor to ground sets the time interval"},
+  {"number": "4", "name": "DONE", "page": 4, "on": ["ground", "signal"], "volts": {"over": {"pin": "VDD", "by": 0.3}}, "why": "the input may be at most 0.3 V above the timer's supply"},
+  {"number": "5", "name": "DRV", "page": 3},
+  {"number": "6", "name": "EN/ONE_SHOT", "page": 4, "on": ["ground", "supply", "signal"], "volts": {"over": {"pin": "VDD", "by": 0.3}}, "why": "high runs the timer, low switches on once"}
+ ]
+}

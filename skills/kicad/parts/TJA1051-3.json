@@ -1,0 +1,10 @@
+{
+ "part": "TJA1051T/3",
+ "match": ["TJA1051T/3*", "TJA1051TK/3*"],
+ "package": "SO(IC|P)?-?8|SON-?8",
+ "source": "NXP TJA1051, rev. 9",
+ "url": "https://www.nxp.com/docs/en/data-sheet/TJA1051.pdf",
+ "pins": [
+  {"number": "5", "name": "VIO", "page": 8, "on": ["supply"], "volts": {"min": 2.8, "max": 5.5, "absolute": 7}, "why": "the supply of the pins on the microcontroller's side"}
+ ]
+}

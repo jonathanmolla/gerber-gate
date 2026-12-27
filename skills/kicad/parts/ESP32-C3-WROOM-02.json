@@ -1,0 +1,16 @@
+{
+ "part": "ESP32-C3-WROOM-02",
+ "match": ["ESP32-C3-WROOM-02*"],
+ "package": "ESP32-C3-WROOM-02",
+ "source": "Espressif ESP32-C3-WROOM-02 & WROOM-02U Datasheet v1.7",
+ "url": "https://www.espressif.com/sites/default/files/documentation/esp32-c3-wroom-02_datasheet_en.pdf",
+ "pins": [
+  {"number": ["3", "4", "5", "6", "7", "8", "10", "11", "12", "13", "14", "15", "16", "17", "18"], "name": "any IO", "page": 21, "volts": {"over": {"pin": "3V3", "by": 0.3}}, "why": "the pins take at most 0.3 V more than the module's supply"},
+  {"number": "1", "name": "3V3", "page": 21, "on": ["supply"], "volts": {"min": 3.0, "max": 3.6, "absolute": 3.6}},
+  {"number": "2", "name": "EN", "page": 11, "on": ["supply", "signal"], "volts": {"over": {"pin": "3V3", "by": 0.3}}, "why": "the maker says: do not leave the EN pin floating"},
+  {"number": "8", "name": "IO9", "page": 13, "start": "high", "why": "with GPIO9 low at power-up the module waits for a download instead of starting its program"},
+  {"number": "7", "name": "IO8", "page": 13, "start": "high", "why": "with GPIO8 low at power-up the module cannot be put in download mode"},
+  {"number": "16", "name": "IO2", "page": 13, "start": "high", "why": "the maker's table wants GPIO2 high at power-up, and recommends a pull-up"},
+  {"number": "9", "name": "GND", "page": 10, "on": ["ground"]}
+ ]
+}

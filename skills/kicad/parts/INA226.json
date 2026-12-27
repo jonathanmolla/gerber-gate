@@ -1,0 +1,19 @@
+{
+ "part": "INA226",
+ "match": ["INA226*"],
+ "package": "(VS|TS|M)SOP-?10",
+ "source": "Texas Instruments INA226, SBOS547C",
+ "url": "https://www.ti.com/lit/ds/symlink/ina226.pdf",
+ "pins": [
+  {"number": "1", "name": "A1", "page": 3, "on": ["ground", "supply", "signal"], "why": "the address pin must be on GND, VS, SDA or SCL"},
+  {"number": "2", "name": "A0", "page": 3, "on": ["ground", "supply", "signal"], "why": "the address pin must be on GND, VS, SDA or SCL"},
+  {"number": "3", "name": "ALERT", "page": 3},
+  {"number": "4", "name": "SDA", "page": 4, "volts": {"absolute": 6}},
+  {"number": "5", "name": "SCL", "page": 4, "volts": {"over": {"pin": "VS", "by": 0.3}}},
+  {"number": "6", "name": "VS", "page": 4, "on": ["supply"], "volts": {"min": 2.7, "max": 5.5, "absolute": 6}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker shows a 0.1 µF bypass capacitor"},
+  {"number": "7", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "8", "name": "VBUS", "page": 4, "volts": {"max": 36, "absolute": 40}},
+  {"number": "9", "name": "IN-/VIN-", "page": 4, "volts": {"max": 36, "absolute": 40}},
+  {"number": "10", "name": "IN+/VIN+", "page": 4, "volts": {"max": 36, "absolute": 40}}
+ ]
+}

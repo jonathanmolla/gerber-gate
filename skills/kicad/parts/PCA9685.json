@@ -1,0 +1,13 @@
+{
+ "part": "PCA9685",
+ "match": ["PCA9685*"],
+ "package": "TSSOP-28",
+ "source": "NXP PCA9685, rev. 4",
+ "url": "https://cdn-shop.adafruit.com/datasheets/PCA9685.pdf",
+ "pins": [
+  {"number": ["1", "2", "3", "4", "5", "24"], "name": "A0/A1/A2/A3/A4/A5", "page": 6, "on": ["ground", "supply", "signal"], "why": "an address input"},
+  {"number": "14", "name": "VSS/GND", "page": 7, "on": ["ground"], "why": "the maker says: must be connected to supply ground"},
+  {"number": "25", "name": "EXTCLK", "page": 7, "on": ["ground", "signal"], "why": "the maker says: must be grounded when it is not used"},
+  {"number": "28", "name": "VDD", "page": 38, "volts": {"min": 2.3, "max": 5.5}}
+ ]
+}

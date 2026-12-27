@@ -1,0 +1,16 @@
+{
+ "part": "ESP32-C3-MINI-1",
+ "match": ["ESP32-C3-MINI-1*"],
+ "package": "ESP32-C3-MINI-1",
+ "source": "Espressif ESP32-C3-MINI-1 & MINI-1U Datasheet v2.3",
+ "url": "https://www.espressif.com/sites/default/files/documentation/esp32-c3-mini-1_datasheet_en.pdf",
+ "pins": [
+  {"number": ["5", "6", "12", "13", "16", "18", "19", "20", "21", "22", "23", "26", "27", "30", "31"], "name": "any IO", "page": 21, "volts": {"over": {"pin": "3V3", "by": 0.3}}, "why": "the pins take at most 0.3 V more than the module's supply"},
+  {"number": "3", "name": "3V3", "page": 21, "on": ["supply"], "volts": {"min": 3.0, "max": 3.6, "absolute": 3.6}},
+  {"number": "8", "name": "EN", "page": 11, "on": ["supply", "signal"], "volts": {"over": {"pin": "3V3", "by": 0.3}}, "why": "the maker says: do not leave the EN pin floating"},
+  {"number": "23", "name": "IO9", "page": 13, "start": "high", "why": "with GPIO9 low at power-up the module waits for a download instead of starting its program"},
+  {"number": "22", "name": "IO8", "page": 13, "start": "high", "why": "with GPIO8 low at power-up the module cannot be put in download mode"},
+  {"number": "5", "name": "IO2", "page": 13, "start": "high", "why": "the maker's table wants GPIO2 high at power-up, and recommends a pull-up"},
+  {"number": ["1", "2", "11", "14"], "name": "GND", "page": 10, "on": ["ground"]}
+ ]
+}

@@ -1,0 +1,16 @@
+{
+ "part": "TPS2116",
+ "match": ["TPS2116*"],
+ "package": "SOT-?(583|8)",
+ "source": "Texas Instruments TPS2116, SLVSFG1A",
+ "url": "https://www.ti.com/lit/ds/symlink/tps2116.pdf",
+ "pins": [
+  {"number": "1", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": ["2", "7"], "name": "VOUT", "page": 4, "volts": {"max": 5.5, "absolute": 6}},
+  {"number": "3", "name": "VIN1", "page": 4, "volts": {"min": 1.6, "max": 5.5, "absolute": 6}},
+  {"number": "4", "name": "PR1", "page": 4, "volts": {"max": 5.5, "absolute": 6}},
+  {"number": "5", "name": "MODE", "page": 3, "on": ["supply", "signal"], "volts": {"max": 5.5, "absolute": 6}, "why": "on VIN1 or pulled up to another voltage"},
+  {"number": "6", "name": "VIN2", "page": 4, "volts": {"min": 1.6, "max": 5.5, "absolute": 6}},
+  {"number": "8", "name": "ST", "page": 4, "volts": {"max": 5.5, "absolute": 6}}
+ ]
+}

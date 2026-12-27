@@ -1,0 +1,14 @@
+{
+ "part": "LAN8720A, LAN8720Ai",
+ "match": ["LAN8720*"],
+ "package": "QFN-24",
+ "source": "Microchip LAN8720A/LAN8720Ai, DS00002165B",
+ "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/00002165B.pdf",
+ "pins": [
+  {"number": ["1", "19"], "name": "VDD2A/VDD1A", "page": 11, "on": ["supply"], "volts": {"absolute": 3.6}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "a 3.3 V supply pin"},
+  {"number": "6", "name": "VDDCR", "page": 11, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the 1.2 V made in the chip needs 1 µF and 470 pF to ground"},
+  {"number": "9", "name": "VDDIO", "page": 11, "on": ["supply"], "volts": {"min": 1.6, "max": 3.6}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the supply of the digital pins"},
+  {"number": "24", "name": "RBIAS", "page": 11, "on": ["signal"], "needs": [{"part": "resistor", "to": "ground", "min": "12.1k", "max": "12.1k"}], "why": "the chip needs 12.1 kΩ, 1 %, to ground here"},
+  {"number": "25", "name": "EP/VSS/GND", "page": 11, "on": ["ground"], "why": "the pad is the chip's only ground connection"}
+ ]
+}

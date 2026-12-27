@@ -1,0 +1,14 @@
+{
+ "part": "TLV767",
+ "match": ["TLV767*"],
+ "source": "Texas Instruments TLV767, SLVSE84D",
+ "url": "https://www.ti.com/lit/ds/symlink/tlv767.pdf",
+ "pins": [
+  {"name": "IN/VIN", "page": 5, "volts": {"min": 2.5, "max": 16, "absolute": 18}, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker asks for 1 µF at the input"},
+  {"name": "OUT/VOUT", "page": 5, "needs": [{"part": "capacitor", "to": "ground", "min": "1u", "max": "220u"}], "why": "the maker asks for 1 to 220 µF at the output"},
+  {"name": "GND", "page": 4, "on": ["ground"]},
+  {"name": "FB", "page": 4, "on": ["signal", "supply"], "volts": {"absolute": 3}, "why": "the maker says: do not float this pin"},
+  {"name": "SNS/SENSE", "page": 4, "on": ["signal", "supply"], "why": "the maker says: do not float this pin"},
+  {"name": "EN", "page": 5, "volts": {"max": 16, "absolute": 18}}
+ ]
+}

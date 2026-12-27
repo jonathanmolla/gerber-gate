@@ -1,0 +1,12 @@
+{
+ "part": "ESP32-S3-WROOM-1 with octal PSRAM (R8, R16V)",
+ "match": ["ESP32-S3-WROOM-1-N*R8*", "ESP32-S3-WROOM-1U-N*R8*", "ESP32-S3-WROOM-1-N*R16V*", "ESP32-S3-WROOM-1U-N*R16V*"],
+ "package": "ESP32-S3-WROOM-1",
+ "source": "Espressif ESP32-S3-WROOM-1 & WROOM-1U Datasheet v1.8",
+ "url": "https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf",
+ "pins": [
+  {"number": "28", "name": "IO35", "page": 12, "on": ["open"], "why": "inside this module the pin is connected to the PSRAM and is not available"},
+  {"number": "29", "name": "IO36", "page": 12, "on": ["open"], "why": "inside this module the pin is connected to the PSRAM and is not available"},
+  {"number": "30", "name": "IO37", "page": 12, "on": ["open"], "why": "inside this module the pin is connected to the PSRAM and is not available"}
+ ]
+}

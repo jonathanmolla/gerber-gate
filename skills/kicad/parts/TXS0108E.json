@@ -1,0 +1,15 @@
+{
+ "part": "TXS0108E",
+ "match": ["TXS0108E*"],
+ "package": "SSOP-20|QFN-20",
+ "source": "Texas Instruments TXS0108E, SCES642L",
+ "url": "https://www.ti.com/lit/ds/symlink/txs0108e.pdf",
+ "pins": [
+  {"number": "2", "name": "VCCA", "page": 6, "on": ["supply"], "volts": {"min": 1.4, "max": 3.6, "absolute": 4.6, "over": {"pin": "VCCB", "by": 0}}, "why": "the A side takes the lower voltage"},
+  {"number": "19", "name": "VCCB", "page": 6, "on": ["supply"], "volts": {"min": 1.65, "max": 5.5, "absolute": 6.5}},
+  {"number": ["1", "3", "4", "5", "6", "7", "8", "9"], "name": "A1/A2/A3/A4/A5/A6/A7/A8", "page": 5, "volts": {"absolute": 4.6}},
+  {"number": "10", "name": "OE", "page": 4, "on": ["supply", "signal"], "volts": {"max": 5.5}, "why": "low switches all outputs off"},
+  {"number": "11", "name": "GND", "page": 4, "on": ["ground"]},
+  {"number": "21", "name": "EP", "page": 4, "on": ["ground", "open"]}
+ ]
+}

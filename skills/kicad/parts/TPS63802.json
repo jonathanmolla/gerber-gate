@@ -1,0 +1,19 @@
+{
+ "part": "TPS63802",
+ "match": ["TPS63802*"],
+ "package": "VSON-?10|WSON-?10|DLA",
+ "source": "Texas Instruments TPS63802, SLVSEU9D",
+ "url": "https://www.ti.com/lit/ds/symlink/tps63802.pdf",
+ "pins": [
+  {"number": "1", "name": "EN", "page": 4, "on": ["supply", "signal"], "volts": {"absolute": 6}, "why": "must not be left floating; low switches the converter off"},
+  {"number": "2", "name": "MODE", "page": 4, "on": ["ground", "supply", "signal"], "volts": {"absolute": 6}, "why": "must not be left floating"},
+  {"number": "3", "name": "AGND", "page": 4, "on": ["ground"]},
+  {"number": "4", "name": "FB", "page": 4, "on": ["signal", "supply"], "volts": {"absolute": 6}, "why": "needs the voltage divider that sets the output"},
+  {"number": "5", "name": "PG", "page": 5, "volts": {"absolute": 6}},
+  {"number": "6", "name": "VOUT", "page": 5, "volts": {"absolute": 6}, "needs": [{"part": "capacitor", "to": "ground", "min": "10u"}], "why": "the maker asks for at least 7 µF that is still there under voltage"},
+  {"number": ["7"], "name": "L2", "page": 4, "on": ["signal"], "needs": [{"part": "inductor", "to": "L1"}], "why": "the coil goes between L1 and L2"},
+  {"number": "8", "name": "GND", "page": 4, "on": ["ground"]},
+  {"number": "9", "name": "L1", "page": 4, "on": ["signal"]},
+  {"number": "10", "name": "VIN", "page": 5, "volts": {"min": 1.3, "max": 5.5, "absolute": 6}, "needs": [{"part": "capacitor", "to": "ground", "min": "4.7u"}], "why": "the maker asks for at least 4 µF"}
+ ]
+}

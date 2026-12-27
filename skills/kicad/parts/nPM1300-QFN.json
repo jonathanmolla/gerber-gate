@@ -1,0 +1,21 @@
+{
+ "part": "nPM1300 (QFN32)",
+ "match": ["nPM1300*"],
+ "package": "QFN-32",
+ "source": "Nordic Semiconductor nPM1300 Product Specification v1.1",
+ "url": "https://infocenter.nordicsemi.com/pdf/nPM1300_PS_v1.0.pdf",
+ "pins": [
+  {"number": ["2", "6"], "name": "PVSS1/PVSS2", "page": 151, "on": ["ground"]},
+  {"number": "4", "name": "PVDD", "page": 17, "volts": {"absolute": 5.5}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the supply of the two step-down converters"},
+  {"number": ["7", "8", "9", "10", "11"], "name": "GPIO0/GPIO1/GPIO2/GPIO3/GPIO4", "page": 17, "volts": {"over": {"pin": "VDDIO", "by": 0.3}}},
+  {"number": "12", "name": "VDDIO", "page": 18, "volts": {"min": 1.7, "absolute": 5.5}},
+  {"number": ["13", "14"], "name": "SDA/SCL", "page": 17, "volts": {"over": {"pin": "VDDIO", "by": 0.3}}},
+  {"number": "15", "name": "SHPHLD", "page": 17, "volts": {"absolute": 5.5}},
+  {"number": ["16", "17"], "name": "VSET1/VSET2", "page": 47, "on": ["ground", "signal"], "volts": {"absolute": 5.5}, "why": "a resistor to ground sets the voltage at start-up, ground keeps the converter off"},
+  {"number": "19", "name": "VBAT", "page": 18, "volts": {"min": 2.3, "max": 4.45, "absolute": 5.5}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the battery pin needs a capacitor"},
+  {"number": "20", "name": "VSYS", "page": 17, "volts": {"absolute": 5.5}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the system supply needs a capacitor"},
+  {"number": "21", "name": "VBUS", "page": 18, "volts": {"min": 4.0, "max": 5.5, "absolute": 22}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the input needs a capacitor"},
+  {"number": "22", "name": "VBUSOUT", "page": 21, "volts": {"absolute": 5.5}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the maker says: VBUSOUT must have a decoupling capacitor"},
+  {"number": "33", "name": "AVSS/EP", "page": 151, "on": ["ground"], "why": "the pad is the chip's analog ground"}
+ ]
+}

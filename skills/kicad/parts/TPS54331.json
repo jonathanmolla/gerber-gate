@@ -1,0 +1,18 @@
+{
+ "part": "TPS54331",
+ "match": ["TPS54331*"],
+ "package": "SO(IC|P)?(-8|IC-8)|HSOP-?8|SO-8",
+ "source": "Texas Instruments TPS54331, SLVS839H",
+ "url": "https://www.ti.com/lit/ds/symlink/tps54331.pdf",
+ "pins": [
+  {"number": "1", "name": "BOOT", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "PH/SW", "min": "100n", "max": "100n"}], "why": "a 0.1 µF bootstrap capacitor is required between BOOT and PH"},
+  {"number": "2", "name": "VIN", "page": 4, "volts": {"min": 3.5, "max": 28, "absolute": 30}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the input capacitor"},
+  {"number": "3", "name": "EN", "page": 4, "volts": {"absolute": 6}, "why": "this pin takes at most 6 V, so it cannot be tied to a higher input voltage; open turns the converter on"},
+  {"number": "4", "name": "SS", "page": 3, "volts": {"absolute": 3}},
+  {"number": "5", "name": "VSENSE", "page": 4, "on": ["signal", "supply"], "volts": {"absolute": 3}, "why": "needs the voltage divider that sets the output"},
+  {"number": "6", "name": "COMP", "page": 3, "on": ["signal"], "why": "needs the parts for the frequency compensation"},
+  {"number": "7", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "8", "name": "PH/SW", "page": 3, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil of the output filter is connected here"},
+  {"number": "9", "name": "EP/PowerPAD", "page": 3, "on": ["ground"], "why": "the maker says: the GND pin must be connected to the exposed pad"}
+ ]
+}

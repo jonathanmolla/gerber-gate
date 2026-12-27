@@ -1,0 +1,13 @@
+{
+ "part": "MCP23017",
+ "match": ["MCP23017*"],
+ "package": "S?(DIP|OIC|SOP)-?28",
+ "source": "Microchip MCP23017, DS20001952C",
+ "url": "https://ww1.microchip.com/downloads/en/DeviceDoc/20001952C.pdf",
+ "pins": [
+  {"number": "9", "name": "VDD", "page": 4, "volts": {"min": 1.8, "max": 5.5, "absolute": 5.5}},
+  {"number": "10", "name": "VSS", "page": 11, "on": ["ground"]},
+  {"number": ["15", "16", "17"], "name": "A0/A1/A2", "page": 11, "on": ["ground", "supply", "signal"], "why": "the maker says: must be externally biased"},
+  {"number": "18", "name": "RESET", "page": 11, "on": ["supply", "signal"], "why": "the maker says: must be externally biased; low holds the chip in reset"}
+ ]
+}

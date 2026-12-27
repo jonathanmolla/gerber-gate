@@ -1,0 +1,24 @@
+{
+ "part": "BQ24072-BQ24073",
+ "match": ["BQ24072*", "BQ24073*"],
+ "package": "Q?FN-?16",
+ "source": "Texas Instruments BQ2407x, SLUS810N",
+ "url": "https://www.ti.com/lit/ds/symlink/bq24075.pdf",
+ "pins": [
+  {"number": "1", "name": "TS", "page": 9, "on": ["signal"], "why": "needs the battery's 10 kΩ thermistor, or a fixed 10 kΩ to ground"},
+  {"number": ["2", "3"], "name": "BAT", "page": 8, "volts": {"absolute": 5}, "needs": [{"part": "capacitor", "to": "ground", "min": "4.7u"}], "why": "the maker asks for a ceramic capacitor of 4.7 to 47 µF"},
+  {"number": "4", "name": "CE", "page": 8, "on": ["ground", "supply", "signal"], "volts": {"absolute": 7}, "why": "the maker says: do not leave CE unconnected; high turns charging off"},
+  {"number": "5", "name": "EN2", "page": 8, "on": ["ground", "supply", "signal"], "volts": {"absolute": 7}, "why": "the maker says: do not leave EN1 or EN2 unconnected"},
+  {"number": "6", "name": "EN1", "page": 8, "on": ["ground", "supply", "signal"], "volts": {"absolute": 7}, "why": "the maker says: do not leave EN1 or EN2 unconnected"},
+  {"number": "7", "name": "PGOOD", "page": 10, "volts": {"absolute": 7}},
+  {"number": "8", "name": "VSS", "page": 9, "on": ["ground"]},
+  {"number": "9", "name": "CHG", "page": 10, "volts": {"absolute": 7}},
+  {"number": ["10", "11"], "name": "OUT", "page": 8, "volts": {"absolute": 7}, "needs": [{"part": "capacitor", "to": "ground", "min": "4.7u"}], "why": "the maker asks for a ceramic capacitor of 4.7 to 47 µF"},
+  {"number": "12", "name": "ILIM", "page": 8, "on": ["signal"], "needs": [{"part": "resistor", "to": "ground", "min": "1.1k", "max": "8k"}], "why": "with this pin open the charger does not charge; the resistor sets the input current"},
+  {"number": "13", "name": "IN", "page": 10, "volts": {"min": 4.35, "max": 6.4, "absolute": 28}, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker asks for 1 to 10 µF"},
+  {"number": "14", "name": "TMR", "page": 9, "on": ["ground", "signal", "open"], "why": "ground turns the safety timers off, 18 to 72 kΩ sets them"},
+  {"number": "15", "name": "TD", "page": 9, "on": ["ground", "supply", "signal"], "volts": {"absolute": 7}, "why": "the maker says: do not leave TD unconnected"},
+  {"number": "16", "name": "ISET", "page": 8, "on": ["signal"], "needs": [{"part": "resistor", "to": "ground", "min": "590", "max": "8.9k"}], "why": "with this pin open the charger does not charge; the resistor sets the charge current"},
+  {"number": "17", "name": "EP/PAD", "page": 9, "on": ["ground"], "why": "the pad must be on the same potential as VSS"}
+ ]
+}

@@ -1,0 +1,12 @@
+{
+ "part": "AP2114HA (SOT-223)",
+ "match": ["AP2114HA*"],
+ "package": "SOT-?223",
+ "source": "Diodes Incorporated AP2114",
+ "url": "https://www.diodes.com/assets/Datasheets/AP2114.pdf",
+ "pins": [
+  {"number": ["2", "4"], "name": "GND/TAB", "page": 3, "on": ["ground"]},
+  {"number": "3", "name": "VOUT", "page": 3, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the output capacitor keeps the regulator stable"},
+  {"number": "1", "name": "VIN", "page": 7, "volts": {"min": 2.5, "max": 6, "absolute": 6.5}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the maker shows a capacitor at the input"}
+ ]
+}

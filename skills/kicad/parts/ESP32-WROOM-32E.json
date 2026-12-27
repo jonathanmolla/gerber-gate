@@ -1,0 +1,17 @@
+{
+ "part": "ESP32-WROOM-32E, ESP32-WROOM-32UE",
+ "match": ["ESP32-WROOM-32E*", "ESP32-WROOM-32UE*"],
+ "package": "ESP32-WROOM-32",
+ "source": "Espressif ESP32-WROOM-32E & WROOM-32UE Datasheet v2.1",
+ "url": "https://www.espressif.com/sites/default/files/documentation/esp32-wroom-32e_esp32-wroom-32ue_datasheet_en.pdf",
+ "pins": [
+  {"number": ["4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "16", "23", "24", "25", "26", "27", "28", "29", "30", "31", "33", "34", "35", "36", "37"], "name": "any IO", "page": 28, "volts": {"over": {"pin": "3V3/VDD", "by": 0.3}}, "why": "the pins take at most 0.3 V more than the module's supply"},
+  {"number": ["1", "15", "38"], "name": "GND", "page": 11, "on": ["ground"]},
+  {"number": "2", "name": "3V3/VDD", "page": 28, "on": ["supply"], "volts": {"min": 3.0, "max": 3.6, "absolute": 3.6}},
+  {"number": "3", "name": "EN", "page": 11, "on": ["supply", "signal"], "volts": {"over": {"pin": "3V3/VDD", "by": 0.3}}, "why": "the maker says: do not leave the pin floating"},
+  {"number": "25", "name": "IO0", "page": 14, "start": "high", "why": "with GPIO0 low at power-up the module waits for a download instead of starting its program"},
+  {"number": "14", "name": "IO12", "page": 15, "start": "low", "why": "with GPIO12 (MTDI) high at power-up the flash gets 1.8 V instead of 3.3 V, and the module does not start"},
+  {"number": "24", "name": "IO2", "page": 14, "start": "low", "why": "with GPIO2 high at power-up the module cannot be put in download mode"},
+  {"number": "39", "name": "EPAD/GND/EP", "page": 39, "on": ["ground", "open"]}
+ ]
+}

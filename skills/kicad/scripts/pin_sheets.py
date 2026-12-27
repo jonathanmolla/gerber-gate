@@ -10,14 +10,16 @@ DT-006  information: chips without a pin sheet, for the reviewer to fill in
 A sheet is one JSON file. Common parts are in skills/kicad/parts/; the reviewer writes the others to <project>/datasheets/pins/:
 
   {"part": "MP1584", "match": ["MP1584*"], "package": "SO(IC|P)-8", "source": "MPS MP1584, rev. 1.0", "url": "https://...",
-   "pins": [{"number": "2", "name": "EN", "page": 4, "volts": {"max": 6, "absolute": true}},
+   "pins": [{"number": "2", "name": "EN", "page": 4, "volts": {"max": 5.5, "absolute": 6}},
             {"number": "9", "name": "EP", "page": 4, "on": ["ground"], "why": "carries the heat away"}]}
 
   match    part numbers, * for any ending; compared with the value and the part number, without regard to signs such as "-"
   package  pattern for the footprint's name; the pin numbers count only when it fits, otherwise pins are found by name
   on       what the pin may be on: "ground", "supply", "signal", "open"
-  volts    min and max in volts; absolute: true for a limit that destroys the part
-  needs    [{"part": "capacitor", "to": "ground", "min": "1u", "max": "10u"}]   to: "ground", "supply" or the name of another pin
+  volts    min and max: what the maker recommends; absolute: the absolute maximum rating; over: {"pin": "VDD", "by": 0.3} for a pin that may
+           be at most 0.3 V above another one
+  needs    [{"part": "capacitor", "to": "ground", "min": "1u", "max": "10u"}]   to: "ground", "supply", "any"
+           or the name of another pin
   start    "high" or "low": the level the pin must have at power-up
   why      one short sentence for the finding
   page     page of the datasheet, for every pin. A sheet without source or page is not used: nothing here may come from memory.
@@ -72,6 +74,15 @@ def _numbers(pin):
     return [str(x) for x in n] if isinstance(n, list) else [] if n in (None, "") else [str(n)]
 
 
+def _good_volts(volts):
+    if not isinstance(volts, dict) or not volts or not set(volts) <= {"min", "max", "absolute", "over"}:
+        return False
+    over = volts.get("over")
+    if over is not None and (not isinstance(over, dict) or set(over) != {"pin", "by"} or not _short(over["pin"], 40)):
+        return False
+    return all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in [volts[k] for k in ("min", "max", "absolute") if k in volts] + ([over["by"]] if over else []))
+
+
 def problems(sheet):
     """What keeps a sheet from being used, as a list of sentences."""
     if not isinstance(sheet, dict):
@@ -103,9 +114,8 @@ def problems(sheet):
         on, volts, needs = pin.get("on"), pin.get("volts"), pin.get("needs")
         if on is not None and (not isinstance(on, list) or not on or not set(map(str, on)) <= set(_STATES)):
             out.append(f"{at}: on takes {', '.join(_STATES)}")
-        if volts is not None and (not isinstance(volts, dict) or not {"min", "max"} & set(volts) or not set(volts) <= {"min", "max", "absolute"}
-                                  or any(isinstance(volts[k], bool) or not isinstance(volts[k], (int, float)) for k in ("min", "max") if k in volts)):
-            out.append(f"{at}: volts takes min and max as numbers, and absolute")
+        if volts is not None and not _good_volts(volts):
+            out.append(f"{at}: volts takes min, max and absolute as numbers, and over with pin and by")
         if pin.get("start") not in (None, "high", "low"):
             out.append(f"{at}: start is high or low")
         for need in needs if isinstance(needs, list) else [] if needs is None else [None]:
@@ -204,6 +214,8 @@ def _span(need):
 def _far_side(w, comp, need, net):
     """The nets where the needed part has to end."""
     to = str(need["to"])
+    if to == "any":
+        return lambda n: True
     if to in ("ground", "supply"):
         return lambda n: w.level(n) == {"ground": "ground", "supply": "positive"}[to]
     wanted = kicad_symbols._words(to)
@@ -256,7 +268,7 @@ class _Board:
         out = []
         for pin in self.sheet["pins"]:
             places = self.places(pin)
-            open_ones, wrong = [], {}
+            open_ones, wrong, supplied = [], {}, set()
             for number, name, net in places:
                 at = f"pin {number} ({re.sub(r'[~{}]', '', name) or _short(pin['name'], 24)})"
                 states = _states(self.w, net, self.ref)
@@ -269,7 +281,8 @@ class _Board:
                     continue
                 if states != {"open"}:
                     out += self.voltage(pin, at, net) + self.start(pin, at, net)
-                if states != {"open"} or "on" not in pin:
+                if (states != {"open"} or "on" not in pin) and net not in supplied:
+                    supplied.add(net)                                   # two pins on one net share the capacitor
                     out += self.needs(pin, at, net, states)
             out += self.not_allowed(pin, open_ones, wrong)
         return out
@@ -293,29 +306,40 @@ class _Board:
         if not limits:
             return []
         from gate_checks import _named_volts
-        lo, hi, hard = limits.get("min"), limits.get("max"), limits.get("absolute") is True
+        lo, most, of = limits.get("min"), [], ""
+        if (hard := limits.get("absolute")) is not None:
+            most.append((hard, "error", "This is the absolute maximum rating: more can destroy the part.", "The chip can be damaged"))
+        if over := limits.get("over"):
+            base = next((v for name, n in self.pins.values() if n and kicad_symbols._words(over["pin"]) & kicad_symbols._words(name) and (v := _named_volts(self.w, n))), None)
+            if base:
+                than = f"at most {over['by']:g} V above" if over["by"] else "at most as high as"
+                of = f", {than.removeprefix('at most ')} {_short(over['pin'], 24)}"
+                most.append((base[1] + over["by"], "error", f"The pin may be {than} {_short(over['pin'], 24)}, which is on {self.net_name(base[0])}.", "The chip can be damaged"))
+        if limits.get("max") is not None:
+            most.append((limits["max"], "warning", "This is above what the maker recommends.", "The chip works outside its limits"))
         known = _named_volts(self.w, net)
-        kind = "destroys the part" if hard else "is outside what the maker recommends"
         if known:
             rail, v = known
-            if hi is not None and v > hi * 1.001:
-                return [self.said("DT-003", "error" if hard else "warning", True, f"{self.label}: {at} is on {self.net_name(rail)}, {v:g} V, and takes at most {hi:g} V",
-                                  f"More than {hi:g} V on this pin {kind}.", "Feed the pin from a lower supply, or divide the voltage.", "The chip can be damaged" if hard else "The chip works outside its limits", [net, rail], pin["page"])]
+            for hi, severity, why, impact in most:
+                if v > hi * 1.001:
+                    return [self.said("DT-003", severity, True, f"{self.label}: {at} is on {self.net_name(rail)}, {v:g} V, and takes at most {hi:g} V" + (of if why.startswith("The pin may be") else ""), why,
+                                      "Feed the pin from a lower supply, or divide the voltage.", impact, [net, rail], pin["page"])]
             if lo is not None and 0 < v < lo * 0.999:
                 return [self.said("DT-003", "warning", True, f"{self.label}: {at} is on {self.net_name(rail)}, {v:g} V, and needs at least {lo:g} V",
                                   f"Below {lo:g} V the maker does not say that the part works.", "Feed the pin from a higher supply, or choose a part for this voltage.", "The chip may not start", [net, rail], pin["page"])]
             return []
-        if hi is None or self.w.level(net):
+        if not most or self.w.level(net):
             return []
         ends = [(c, self.w.far(c["reference"], net)) for c, _, _ in self.w.on(net, self.ref) if c["type"] in ("resistor", "diode")]
         if any(self.w.level(n) == "ground" for _, n in ends):               # a divider or a zener keeps it lower
             return []
         for c, far in ends:
             up = c["type"] == "resistor" and self.w.level(far) == "positive" and _named_volts(self.w, far)
-            if up and up[1] > hi * 1.001:
-                return [self.said("DT-003", "warning", False, f"{self.label}: {at} is pulled up to {self.net_name(up[0])}, {up[1]:g} V, by {c['reference']}, and takes at most {hi:g} V",
-                                  f"More than {hi:g} V on this pin {kind}. Nothing on the net keeps it lower.", f"Move {c['reference']} to a supply of at most {hi:g} V, or add a resistor to ground.",
-                                  "The chip can be damaged" if hard else "The chip works outside its limits", [net, far], pin["page"], [c["reference"]])]
+            for hi, _, why, impact in most if up else ():
+                if up[1] > hi * 1.001:
+                    return [self.said("DT-003", "warning", False, f"{self.label}: {at} is pulled up to {self.net_name(up[0])}, {up[1]:g} V, by {c['reference']}, and takes at most {hi:g} V",
+                                      f"{why} Nothing on the net keeps the voltage lower.", f"Move {c['reference']} to a supply of at most {hi:g} V, or add a resistor to ground.",
+                                      impact, [net, far], pin["page"], [c["reference"]])]
         return []
 
     def start(self, pin, at, net):
@@ -338,18 +362,23 @@ class _Board:
         for need in pin.get("needs") or ():
             kind, span = need["part"], _span(need)
             ends = _far_side(self.w, self.comp, need, net)
-            found = {}
+            found, elsewhere = {}, False
             for n in _behind(self.w, net, self.ref) if net else ():
                 for c, _, _ in self.w.on(n, self.ref):
-                    if c["type"] == kind and (far := self.w.far(c["reference"], n)) and ends(far):
-                        found[c["reference"]] = self.ctx.parsed_values.get(c["reference"])
-            to = {"ground": "ground", "supply": "a supply"}.get(need["to"], f"pin {_short(need['to'], 24)}")
+                    if c["type"] == kind and (far := self.w.far(c["reference"], n)):
+                        if ends(far):
+                            found[c["reference"]] = self.ctx.parsed_values.get(c["reference"])
+                        else:                                           # a second resistor or a switch can follow
+                            elsewhere |= kind != "capacitor" and not self.w.level(far)
+            to = {"ground": " to ground", "supply": " to a supply", "any": ""}.get(need["to"], f" to pin {_short(need['to'], 24)}")
             word = "coil" if kind == "inductor" else kind
+            if not found and elsewhere:
+                continue
             if not found:
                 if kind == "resistor" and need["to"] in ("ground", "supply") and need["to"] in states and "signal" not in states:
                     continue                                            # straight on it: what the pin may be on is said by "on"
-                out.append(self.said("DT-004", "warning" if kind == "capacitor" else "error", False, f"{self.label}: {at} has no {word} to {to}" + (f"; the datasheet asks for {span}" if span else ""),
-                                     _short(pin.get("why"), 200) or f"The datasheet shows a {word} from this pin to {to}.", f"Add the {word}" + (f" of {span}" if span else "") + ", close to the pin.",
+                out.append(self.said("DT-004", "warning" if kind == "capacitor" else "error", False, f"{self.label}: {at} has no {word}{to}" + (f"; the datasheet asks for {span}" if span else ""),
+                                     _short(pin.get("why"), 200) or f"The datasheet shows a {word} from this pin{to}.", f"Add the {word}" + (f" of {span}" if span else "") + ", close to the pin.",
                                      "The chip may not work reliably", [net], pin["page"]))
                 continue
             values = [v for v in found.values() if v]

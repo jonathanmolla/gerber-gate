@@ -1,0 +1,17 @@
+{
+ "part": "SN65HVD230, SN65HVD231",
+ "match": ["SN65HVD230*", "SN65HVD231*"],
+ "package": "SO(IC|P)-?8",
+ "source": "Texas Instruments SN65HVD230/1/2, SLOS346O",
+ "url": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+ "pins": [
+  {"number": "1", "name": "D", "page": 5, "on": ["signal"], "volts": {"over": {"pin": "VCC", "by": 0.5}}, "why": "the data input"},
+  {"number": "2", "name": "GND", "page": 5, "on": ["ground"]},
+  {"number": "3", "name": "VCC", "page": 6, "on": ["supply"], "volts": {"min": 3.0, "max": 3.6, "absolute": 6}, "why": "this is a 3.3 V transceiver"},
+  {"number": "4", "name": "R", "page": 5},
+  {"number": "5", "name": "VREF", "page": 5},
+  {"number": "6", "name": "CANL", "page": 5, "on": ["signal"], "why": "the bus line"},
+  {"number": "7", "name": "CANH", "page": 5, "on": ["signal"], "why": "the bus line"},
+  {"number": "8", "name": "RS", "page": 5, "on": ["ground", "signal", "supply"], "volts": {"over": {"pin": "VCC", "by": 0}}, "why": "ground or a resistor of 10 to 100 kΩ to ground lets the transceiver send, a supply puts it to sleep"}
+ ]
+}

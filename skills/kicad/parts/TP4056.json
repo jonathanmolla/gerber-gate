@@ -1,0 +1,15 @@
+{
+ "part": "TP4056",
+ "match": ["TP4056*"],
+ "package": "SO(IC|P)-?8",
+ "source": "NanJing Top Power TP4056",
+ "url": "https://dlnmh9ip6v2uc.cloudfront.net/datasheets/Prototyping/TP4056.pdf",
+ "pins": [
+  {"number": "1", "name": "TEMP", "page": 2, "on": ["ground", "signal"], "volts": {"absolute": 10}, "why": "the battery's thermistor, or ground to turn the temperature check off"},
+  {"number": "2", "name": "PROG", "page": 2, "on": ["signal"], "needs": [{"part": "resistor", "to": "ground", "min": "1.2k"}], "why": "the resistor to ground sets the charge current; 1.2 kΩ gives the most, 1 A"},
+  {"number": "3", "name": "GND", "page": 2, "on": ["ground"]},
+  {"number": "4", "name": "VCC", "page": 3, "volts": {"min": 4, "max": 8, "absolute": 8}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the supply needs a capacitor"},
+  {"number": "5", "name": "BAT", "page": 2, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the maker shows a 10 µF capacitor at the battery"},
+  {"number": "8", "name": "CE", "page": 2, "on": ["supply", "signal"], "volts": {"absolute": 10}, "why": "low turns the charger off"}
+ ]
+}
