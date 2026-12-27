@@ -32,6 +32,8 @@ Better than kicad-happy means: at least as many real problems found, clearly few
 2. Owner picked gaps 1 to 11; all fixed (done 2026-12-25: `fixes.md`).
 3. Owner picked gaps 18 to 20; all fixed (done 2026-12-25: `fixes.md`).
 4. Fair test done 2026-12-26: 12 of 45 maker-found faults caught (`real-faults.md`). **Regular boards are not ready yet.** Gaps 34 to 45 are fixed since (`fixes.md`), which makes 28 of the 45. The third test, also fair, gave 28 of 142 (20 %), so the score on unseen faults has not risen. The written review (scripts plus Claude) was measured for the first time on ten of those boards: 11 of 18 (`study/review_test.md`). Gaps 46 to 65 are fixed since (`fixes.md`): 65 of the 142, not a fair score. Next: another fair test of both with new boards. After that the board-purpose questions.
+   - **Target (owner, 2026-12-26): find 70 to 80 % of the real faults** on boards the skill has never seen, scripts and Claude's review together. False alarms are reported next to it, so that flagging everything does not count. Now: 11 of 18 (61 %) together, 28 of 142 (20 %) for the scripts alone.
+   - Way there: the scripts do not open datasheets, they only know the limits built in for some parts. Connect them with the figures that the datasheet skill reads, and build up limits and pin rules for the parts that hobbyists use most.
 5. High speed, then RF.
 
 ## "Before" results (kicad-happy 84dd153, v3.0.3)
