@@ -1,0 +1,18 @@
+{
+ "part": "LM5164",
+ "match": ["LM5164*"],
+ "package": "SO(IC|P)?-?8",
+ "source": "Texas Instruments LM5164, SNVSAU4D",
+ "url": "https://www.ti.com/lit/ds/symlink/lm5164.pdf",
+ "pins": [
+  {"number": "1", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "2", "name": "VIN", "page": 4, "volts": {"min": 6, "max": 100, "absolute": 100}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the input capacitor"},
+  {"number": "3", "name": "EN/UVLO", "page": 3, "on": ["supply", "signal"], "volts": {"absolute": 100}, "why": "below 1.1 V the converter is off"},
+  {"number": "4", "name": "RON", "page": 3, "on": ["signal"], "volts": {"absolute": 5.5}, "needs": [{"part": "resistor", "to": "ground"}], "why": "the resistor to ground sets the on-time"},
+  {"number": "5", "name": "FB", "page": 4, "on": ["signal"], "volts": {"absolute": 5.5}, "why": "needs the voltage divider that sets the output"},
+  {"number": "6", "name": "PGOOD", "page": 4, "volts": {"absolute": 14}},
+  {"number": "7", "name": "BST", "page": 4, "on": ["signal"], "needs": [{"part": "capacitor", "to": "SW", "min": "2.2n", "max": "2.2n"}], "why": "the maker allows 1.5 to 2.5 nF between BST and SW"},
+  {"number": "8", "name": "SW", "page": 3, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil is connected here"},
+  {"number": "9", "name": "EP/PAD", "page": 3, "on": ["ground"], "why": "the maker says: connect the pad to the GND pin"}
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "part": "TPS62130, TPS62131, TPS62132, TPS62133",
+ "match": ["TPS62130*", "TPS62131*", "TPS62132*", "TPS62133*"],
+ "package": "QFN-16",
+ "source": "Texas Instruments TPS6213x, SLVSAG7F",
+ "url": "https://www.ti.com/lit/ds/symlink/tps62130.pdf",
+ "pins": [
+  {"number": ["1", "2", "3"], "name": "SW", "page": 3, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil is connected here"},
+  {"number": "4", "name": "PG", "page": 4, "volts": {"absolute": 7}},
+  {"number": "5", "name": "FB", "page": 4, "volts": {"absolute": 7}},
+  {"number": "6", "name": "AGND", "page": 3, "on": ["ground"]},
+  {"number": "7", "name": "FSW", "page": 4, "volts": {"absolute": 7}, "why": "this pin takes at most 7 V, so it cannot be tied to a higher input voltage"},
+  {"number": "8", "name": "DEF", "page": 4, "volts": {"absolute": 7}, "why": "this pin takes at most 7 V, so it cannot be tied to a higher input voltage"},
+  {"number": "9", "name": "SS/TR", "page": 3},
+  {"number": "10", "name": "AVIN", "page": 4, "on": ["supply", "signal"], "volts": {"min": 3, "max": 17, "absolute": 20}, "why": "must be on the same source as PVIN"},
+  {"number": ["11", "12"], "name": "PVIN", "page": 4, "volts": {"min": 3, "max": 17, "absolute": 20}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the input capacitor"},
+  {"number": "13", "name": "EN", "page": 4, "on": ["supply", "signal"], "volts": {"over": {"pin": "AVIN", "by": 0.3}}, "why": "a pull-down in the chip keeps an open pin low, which switches the converter off"},
+  {"number": "14", "name": "VOS", "page": 4, "on": ["supply", "signal"], "volts": {"absolute": 7}, "why": "must be on the output: the control loop needs it"},
+  {"number": ["15", "16"], "name": "PGND", "page": 3, "on": ["ground"]},
+  {"number": "17", "name": "EP/PAD", "page": 3, "on": ["ground"], "why": "must be connected to AGND and PGND"}
+ ]
+}

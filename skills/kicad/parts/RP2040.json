@@ -1,0 +1,15 @@
+{
+ "part": "RP2040",
+ "match": ["RP2040"],
+ "source": "Raspberry Pi, Hardware design with RP2040",
+ "url": "https://datasheets.raspberrypi.com/rp2040/hardware-design-with-rp2040.pdf",
+ "pins": [
+  {"name": "IOVDD", "page": 7, "on": ["supply"], "needs": [{"part": "capacitor", "to": "ground"}], "why": "the 3.3 V supply of the pins"},
+  {"name": "DVDD", "page": 9, "on": ["supply", "signal"], "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the 1.1 V supply of the core needs the 1 µF capacitor of the regulator"},
+  {"name": "VREG_IN/VREG_VIN", "page": 9, "on": ["supply"], "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the regulator needs 1 µF at its input"},
+  {"name": "VREG_VOUT/VREG_OUT", "page": 9, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the regulator needs 1 µF at its output"},
+  {"name": "USB_VDD", "page": 14, "on": ["supply"], "why": "the maker's design has it on 3.3 V"},
+  {"name": "ADC_AVDD", "page": 14, "on": ["supply", "signal"], "why": "the maker's design has it on 3.3 V"},
+  {"name": "TESTEN", "page": 14, "on": ["ground"], "why": "the maker's design has the test pin on ground"}
+ ]
+}

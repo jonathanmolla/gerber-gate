@@ -1,0 +1,15 @@
+{
+ "part": "TPS61023",
+ "match": ["TPS61023*"],
+ "package": "SOT-?563",
+ "source": "Texas Instruments TPS61023, SLVSF14B",
+ "url": "https://www.ti.com/lit/ds/symlink/tps61023.pdf",
+ "pins": [
+  {"number": "1", "name": "FB", "page": 3, "on": ["signal"], "volts": {"absolute": 7}, "why": "needs the voltage divider that sets the output"},
+  {"number": "2", "name": "EN", "page": 4, "on": ["supply", "signal"], "volts": {"absolute": 7}, "why": "low switches the converter off"},
+  {"number": "3", "name": "VIN", "page": 4, "volts": {"min": 0.5, "max": 5.5, "absolute": 7}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the input capacitor"},
+  {"number": "4", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "5", "name": "SW", "page": 3, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil is connected here"},
+  {"number": "6", "name": "VOUT", "page": 4, "volts": {"max": 5.5, "absolute": 7}, "needs": [{"part": "capacitor", "to": "ground", "min": "4.7u"}], "why": "the maker asks for at least 4 µF that is still there under voltage"}
+ ]
+}

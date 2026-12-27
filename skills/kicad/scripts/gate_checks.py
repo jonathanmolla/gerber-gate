@@ -1369,5 +1369,7 @@ def run_gate_checks(ctx: AnalysisContext, regulators: list[dict] = (), crystals:
         out += check(ctx, w)
     renumbered = {f["components"][0] for f in out if f["rule_id"] == "PN-001"}      # a pin table that is wrong as a whole is said once
     bare = {(f["components"][0], n) for f in out if f["rule_id"].startswith("HP-") for n in f["nets"]}      # HP already says that this pin has no capacitor
+    reversed_ = {(f["components"][0], n) for f in out if f["rule_id"] == "PO-006" for n in f["nets"]}
     return [f for f in out if not (f["rule_id"] in ("PN-004", "DT-001") and f["components"][0] in renumbered
+                                   or f["rule_id"] in ("DT-002", "DT-003") and any((f["components"][0], n) in reversed_ for n in f["nets"])
                                    or f["rule_id"] == "DT-004" and " has no capacitor " in f["summary"] and any((f["components"][0], n) in bare for n in f["nets"]))]

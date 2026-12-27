@@ -1,0 +1,11 @@
+{
+ "part": "A4988 carrier board",
+ "match": ["A4988*"],
+ "package": "Pololu",
+ "source": "Pololu A4988 Stepper Motor Driver Carrier, product page 1182",
+ "url": "https://www.pololu.com/product/1182",
+ "pins": [
+  {"number": "13", "name": "RESET/RST", "page": 1, "on": ["supply", "signal"], "why": "the pin floats on the carrier; the maker says: connect it to SLP if you do not use it"},
+  {"number": "14", "name": "SLEEP/SLP", "page": 1}
+ ]
+}

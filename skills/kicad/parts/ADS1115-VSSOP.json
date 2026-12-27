@@ -1,0 +1,16 @@
+{
+ "part": "ADS1115, ADS1015 (VSSOP)",
+ "match": ["ADS1115*", "ADS1015*"],
+ "package": "(VS|TS|M)SOP-?10",
+ "source": "Texas Instruments ADS111x, SBAS444E",
+ "url": "https://www.ti.com/lit/ds/symlink/ads1115.pdf",
+ "pins": [
+  {"number": "1", "name": "ADDR", "page": 3, "on": ["ground", "supply", "signal"], "volts": {"absolute": 5.5}, "why": "must be on GND, VDD, SDA or SCL"},
+  {"number": "2", "name": "ALERT/RDY", "page": 4, "volts": {"absolute": 5.5}},
+  {"number": "3", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": ["4", "5", "6", "7"], "name": "AIN0/AIN1/AIN2/AIN3", "page": 4, "volts": {"over": {"pin": "VDD", "by": 0.3}}},
+  {"number": "8", "name": "VDD", "page": 4, "volts": {"min": 2, "max": 5.5, "absolute": 7}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "the maker asks for 0.1 µF at the supply"},
+  {"number": "9", "name": "SDA", "page": 4, "volts": {"absolute": 5.5}},
+  {"number": "10", "name": "SCL", "page": 4, "volts": {"absolute": 5.5}}
+ ]
+}

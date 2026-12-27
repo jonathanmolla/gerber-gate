@@ -1,0 +1,15 @@
+{
+ "part": "TCA9548A (TSSOP)",
+ "match": ["TCA9548A*"],
+ "package": "S?SOP-24",
+ "source": "Texas Instruments TCA9548A, SCPS207H",
+ "url": "https://www.ti.com/lit/ds/symlink/tca9548a.pdf",
+ "pins": [
+  {"number": ["1", "2", "21"], "name": "A0/A1/A2", "page": 3, "on": ["ground", "supply"], "why": "the maker says: connect directly to VCC or ground"},
+  {"number": "3", "name": "RESET", "page": 3, "on": ["supply", "signal"], "why": "the maker says: connect to VCC through a pull-up resistor if it is not used"},
+  {"number": "12", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "24", "name": "VCC", "page": 4, "volts": {"min": 1.65, "max": 5.5, "absolute": 7}},
+  {"number": "22", "name": "SCL", "page": 3},
+  {"number": "23", "name": "SDA", "page": 3}
+ ]
+}

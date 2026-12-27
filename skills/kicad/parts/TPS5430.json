@@ -1,0 +1,17 @@
+{
+ "part": "TPS5430",
+ "match": ["TPS5430*"],
+ "package": "SO(IC|P)?-?8|HSOP",
+ "source": "Texas Instruments TPS5430/TPS5431, SLVS632L",
+ "url": "https://www.ti.com/lit/ds/symlink/tps5430.pdf",
+ "pins": [
+  {"number": "1", "name": "BOOT", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "PH/SW", "min": "10n", "max": "10n"}], "why": "0.01 µF between BOOT and PH feeds the high-side switch"},
+  {"number": ["2", "3"], "name": "NC", "page": 3},
+  {"number": "4", "name": "VSENSE", "page": 4, "on": ["signal", "supply"], "volts": {"absolute": 3}, "why": "needs the voltage divider that sets the output"},
+  {"number": "5", "name": "ENA/EN", "page": 4, "volts": {"absolute": 7}, "why": "this pin takes at most 7 V, so it cannot be tied to a higher input voltage; open turns the converter on"},
+  {"number": "6", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "7", "name": "VIN", "page": 4, "volts": {"min": 5.5, "max": 36, "absolute": 40}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the maker asks for a ceramic capacitor close to the pin"},
+  {"number": "8", "name": "PH/SW", "page": 3, "needs": [{"part": "inductor", "to": "any"}], "why": "the coil is connected here"},
+  {"number": "9", "name": "EP/DAP/PAD", "page": 3, "on": ["ground"], "why": "the maker says: GND must be connected to the exposed pad"}
+ ]
+}

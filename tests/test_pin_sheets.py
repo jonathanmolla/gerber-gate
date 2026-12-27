@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from circuit import C, J, L, R, ROOT, chip, circuit, part
 from gate_checks import run_gate_checks
@@ -20,7 +21,8 @@ def sheet(part_number, *pins, package="", **more):
             "pins": [{"page": 3, **p} for p in pins], **more}
 
 
-def said(sheets, *parts, rule="DT-", rails=None):
+def said(sheets, *parts, rule="DT-", rails=None, shipped=()):
+    """The findings from these sheets alone: ours say more about some of the parts used here."""
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp) / "datasheets" / "pins"
         folder.mkdir(parents=True)
@@ -28,7 +30,8 @@ def said(sheets, *parts, rule="DT-", rails=None):
             (folder / f"{i}.json").write_text(json.dumps(s), encoding="utf-8")
         ctx = circuit(*parts, **({"rails": rails} if rails else {}))
         ctx.project_dir = tmp
-        found = run_gate_checks(ctx)
+        with mock.patch.object(pin_sheets, "_shipped", lambda: tuple(shipped)):
+            found = run_gate_checks(ctx)
     return [(f["rule_id"], f["severity"], f["summary"]) for f in found if f["rule_id"].startswith(rule) and f["rule_id"] != "DT-006"]
 
 

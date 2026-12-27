@@ -1,0 +1,12 @@
+{
+ "part": "TPS709",
+ "match": ["TPS709*"],
+ "source": "Texas Instruments TPS709, SBVS186H",
+ "url": "https://www.ti.com/lit/ds/symlink/tps709.pdf",
+ "pins": [
+  {"name": "IN/VIN", "page": 4, "volts": {"min": 2.7, "max": 30, "absolute": 32}},
+  {"name": "GND", "page": 3, "on": ["ground"]},
+  {"name": "EN", "page": 4, "volts": {"max": 6.5, "absolute": 7}, "why": "this pin takes at most 6.5 V, so it cannot be tied to a higher input voltage; open turns the regulator on"},
+  {"name": "OUT/VOUT", "page": 3, "needs": [{"part": "capacitor", "to": "ground", "min": "2.2u"}], "why": "the maker asks for 2.2 µF or more to keep the regulator stable"}
+ ]
+}

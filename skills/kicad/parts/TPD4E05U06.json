@@ -1,0 +1,12 @@
+{
+ "part": "TPD4E05U06",
+ "match": ["TPD4E05U06*"],
+ "package": "USON-?10|DQA",
+ "source": "Texas Instruments TPDxE05U06, SLVSBO7O",
+ "url": "https://www.ti.com/lit/ds/symlink/tpd4e05u06.pdf",
+ "pins": [
+  {"number": ["1", "2", "4", "5"], "name": "D1+/D1-/D2+/D2-", "page": 6, "volts": {"max": 5.5}},
+  {"number": ["3", "8"], "name": "GND", "page": 4, "on": ["ground"]},
+  {"number": ["6", "7", "9", "10"], "name": "NC", "page": 4}
+ ]
+}

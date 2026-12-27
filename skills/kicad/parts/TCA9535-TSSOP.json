@@ -1,0 +1,14 @@
+{
+ "part": "TCA9535 (TSSOP)",
+ "match": ["TCA9535*"],
+ "package": "S?SOP-24",
+ "source": "Texas Instruments TCA9535, SCPS201F",
+ "url": "https://www.ti.com/lit/ds/symlink/tca9535.pdf",
+ "pins": [
+  {"number": ["21", "2", "3"], "name": "A0/A1/A2", "page": 4, "on": ["ground", "supply"], "why": "the maker says: connect directly to VCC or ground"},
+  {"number": "12", "name": "GND", "page": 4, "on": ["ground"]},
+  {"number": "24", "name": "VCC", "page": 5, "volts": {"absolute": 6}},
+  {"number": "22", "name": "SCL", "page": 5, "volts": {"absolute": 6}},
+  {"number": "23", "name": "SDA", "page": 5, "volts": {"absolute": 6}}
+ ]
+}

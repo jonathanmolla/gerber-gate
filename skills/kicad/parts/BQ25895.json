@@ -1,0 +1,19 @@
+{
+ "part": "BQ25895",
+ "match": ["BQ25895*"],
+ "package": "QFN-24",
+ "source": "Texas Instruments BQ25895, SLUSC88C",
+ "url": "https://www.ti.com/lit/ds/symlink/bq25895.pdf",
+ "pins": [
+  {"number": "1", "name": "VBUS", "page": 4, "needs": [{"part": "capacitor", "to": "ground", "min": "1u"}], "why": "the maker asks for 1 µF at the input"},
+  {"number": "2", "name": "D+", "page": 4},
+  {"number": "3", "name": "D-", "page": 4},
+  {"number": "4", "name": "STAT", "page": 4},
+  {"number": "5", "name": "SCL", "page": 4},
+  {"number": "6", "name": "SDA", "page": 4},
+  {"number": "7", "name": "INT", "page": 4},
+  {"number": "8", "name": "OTG", "page": 4},
+  {"number": "9", "name": "CE", "page": 4, "on": ["ground", "supply", "signal"], "why": "the maker says: must be pulled high or low; low lets the charger work"},
+  {"number": "10", "name": "ILIM", "page": 4, "on": ["signal", "ground"], "why": "the resistor to ground sets the largest input current"}
+ ]
+}
