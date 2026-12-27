@@ -1,5 +1,4 @@
 import sys,re
-sys.path.insert(0,"C:/Users/Jonathan/OneDrive/Documents/GitHub/pcb-verify")
 def sx(t):
     out=[[]]
     for m in re.finditer(r'"((?:[^"\\]|\\.)*)"|([()])|([^\s()"]+)',t):

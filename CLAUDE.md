@@ -15,7 +15,7 @@ Every figure keeps its source (document, table, page). Never fill a gap with an 
 
 ## End of every session
 
-Commit the session's work and push it to `origin` (private repo `jonathanmolla/pcb-verify`), without being asked again. If tests fail or work is unfinished, push it on a branch and say so in the commit message. Never force-push. Keep the repo private unless the owner says otherwise.
+Commit the session's work and push it to `origin` (private repo `jonathanmolla/gerber-gate`), without being asked again. If tests fail or work is unfinished, push it on a branch and say so in the commit message. Never force-push. Keep the repo private unless the owner says otherwise.
 
 `charging-board/` is a private design. It stays on this computer and out of Git.
 
@@ -31,4 +31,4 @@ It runs every test file, three processes at a time. Give parts of file names to 
 
 - The skill: `skills/`. Our tests: `tests/`. The tests that came with kicad-happy: `tools/tests/`.
 - Notes, gaps, fixes and results: `docs/`.
-- The old PCB Verify app is dropped. Its last full version is commit d402166.
+- The app that was here before is dropped. Its last full version is commit d402166.

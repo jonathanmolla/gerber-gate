@@ -85,7 +85,7 @@ Planted mistakes, as proposed to the owner (not yet approved): the skill is froz
 ## Where things are
 
 - The skill: `skills/kicad`, `skills/emc`, `skills/datasheets`. Tests: `python run_tests.py`; ours are in `tests/`, kicad-happy's in `tools/tests/`.
-- This repo held the old PCB Verify app until 2026-12-25. Its last full version is commit d402166. Gerber Gate was in `gerber-gate/` until then, its notes in `docs/gerber-gate/`.
+- This repo held an app until 2026-12-25, which is dropped. Its last full version is commit d402166. Gerber Gate was in `gerber-gate/` until then, its notes in `docs/gerber-gate/`.
 - A fair test: write the faults down from the makers' words and commit the list, then `study/fetch_faults.py`, `study/score.py`, `study/judge_faults.py` (each fault next to what the skill said) and `study/netlist_check.py` (our wiring against KiCad's netlist). `real_faults.txt`, `real_faults2.txt` and `real_faults3.txt` are used up: they are learning boards now.
 - `study/score.py <pivot> skills <tag>` runs all 35 board copies in about 7 minutes with KiCad's own check, 70 s without it (`GERBER_GATE_NO_KICAD=1`); `study/cuts.py` compares RT-001 with KiCad on cut tracks.
 - Second test, 27 new boards: `second-set.md`; gaps 18 to 26, all fixed.
