@@ -31,4 +31,3 @@ It runs every test file, three processes at a time. Give parts of file names to 
 
 - The skill: `skills/`. Our tests: `tests/`. The tests that came with kicad-happy: `tools/tests/`.
 - Notes, gaps, fixes and results: `docs/`.
-- The app that was here before is dropped. Its last full version is commit d402166.
