@@ -32,6 +32,7 @@ from esp_pins import check_esp_pins
 from joined_nets import check_joined_nets
 from missing_pads import check_missing_pads
 from part_limits import check_part_limits
+from pin_sheets import check_pin_sheets
 from serial_lines import check_serial_lines
 from supply_wiring import check_supply_wiring
 from transistor_pins import check_transistor_pins
@@ -1364,7 +1365,9 @@ def run_gate_checks(ctx: AnalysisContext, regulators: list[dict] = (), crystals:
                   check_idle_protection, check_processor_pins, check_bare_supply_nets):
         out += check(ctx, w, regulators, crystals)
     for check in (check_capacitor_polarity, check_diode_polarity, check_diode_footprints, check_transistor_polarity, check_chip_supply, check_usb_c_contacts, check_swapped_signals, check_esp_pins,
-                  note_parts_left_out, check_transistor_pins, check_joined_nets, check_supply_wiring, check_serial_lines, check_missing_pads, check_part_limits):
+                  note_parts_left_out, check_transistor_pins, check_joined_nets, check_supply_wiring, check_serial_lines, check_missing_pads, check_part_limits, check_pin_sheets):
         out += check(ctx, w)
     renumbered = {f["components"][0] for f in out if f["rule_id"] == "PN-001"}      # a pin table that is wrong as a whole is said once
-    return [f for f in out if f["rule_id"] != "PN-004" or f["components"][0] not in renumbered]
+    bare = {(f["components"][0], n) for f in out if f["rule_id"].startswith("HP-") for n in f["nets"]}      # HP already says that this pin has no capacitor
+    return [f for f in out if not (f["rule_id"] in ("PN-004", "DT-001") and f["components"][0] in renumbered
+                                   or f["rule_id"] == "DT-004" and " has no capacitor " in f["summary"] and any((f["components"][0], n) in bare for n in f["nets"]))]
