@@ -81,7 +81,7 @@ class ReverseProtectionWithAFuse(unittest.TestCase):
 
     def test_air_sensor(self):
         self.assertEqual(self.board(d="MID", s="IN"), [("PO-004", "Q1", "warning")])
-        self.assertEqual(self.board(d="IN", s="MID"), [])
+        self.assertEqual(self.board(d="IN", s="MID"), [("PW-009", "Q1", "warning")])        # the right way round, but 24 V on a gate that stands 12 V
         self.assertEqual(self.board(d="MID", s="IN", behind="OTHER"), [])
 
 

@@ -30,6 +30,7 @@ import re
 
 import kicad_symbols
 from esp_pins import check_esp_pins
+from processor_pins import check_pin_abilities
 from joined_nets import check_joined_nets
 from missing_pads import check_missing_pads
 from common_mistakes import COMMON_MISTAKES
@@ -1366,7 +1367,7 @@ def run_gate_checks(ctx: AnalysisContext, regulators: list[dict] = (), crystals:
     for check in (check_bootstrap, check_crystal_capacitors, check_charge_pump, check_enable_source, check_unsupplied_chip, check_gate_resistors, check_antenna_ground, check_symbol_pins,
                   check_idle_protection, check_processor_pins, check_bare_supply_nets):
         out += check(ctx, w, regulators, crystals)
-    for check in (check_capacitor_polarity, check_diode_polarity, check_diode_footprints, check_transistor_polarity, check_chip_supply, check_usb_c_contacts, check_swapped_signals, check_esp_pins,
+    for check in (check_capacitor_polarity, check_diode_polarity, check_diode_footprints, check_transistor_polarity, check_chip_supply, check_usb_c_contacts, check_swapped_signals, check_esp_pins, check_pin_abilities,
                   note_parts_left_out, check_transistor_pins, check_joined_nets, check_supply_wiring, check_serial_lines, check_missing_pads, check_part_limits, *COMMON_MISTAKES, check_pin_sheets):
         out += check(ctx, w)
     return _once(out)

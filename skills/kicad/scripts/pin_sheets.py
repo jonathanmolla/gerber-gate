@@ -447,7 +447,9 @@ class _Board:
         high = pin.get("high")
         if not high or not net or self.w.level(net):
             return []
-        rail = next((v for name, n in self.pins.values() if n and kicad_symbols._words(high["of"]) & kicad_symbols._words(name) and (v := _named_volts(self.w, n))), None)
+        from part_limits import _USB_PD, _from_usb
+        rail = next((v for name, n in self.pins.values() if n and kicad_symbols._words(high["of"]) & kicad_symbols._words(name)
+                     and (v := _named_volts(self.w, n) or (_from_usb(self.w, n) and not any(c["type"] == "ic" and _USB_PD.search(f"{c.get('value')} {c.get('mpn')}") for c in self.ctx.components) and (n, 5.0)))), None)
         if not rail:
             return []
         nets = [net] + [far for c, _, _ in self.w.on(net, self.ref) if c["type"] == "resistor" and (far := self.w.far(c["reference"], net)) and far != net]

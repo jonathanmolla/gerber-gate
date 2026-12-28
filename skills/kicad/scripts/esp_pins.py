@@ -80,7 +80,7 @@ def check_esp_pins(ctx, w):
             continue
         name = f"{ref} ({comp.get('value') or 'ESP32'})"
         out += _memory(ctx, comp, name, text, chip, used, memory)
-        out += _reads_only(ctx, w, comp, name, used, read_only)
+        out += reads_only(ctx, w, comp, name, used, read_only, {n: f"GPIO{n}" for n in used}, "GPIO34 to 39 of the ESP32 have no output (ESP32-S2: GPIO46).")
         wrong = _held(ctx, w, comp, name, used, high)
         out += wrong
         told = {n for f in wrong for n in f["gpio"]}
@@ -128,7 +128,11 @@ def _memory(ctx, comp, name, text, chip, used, memory):
                      [used[n][0] for n in taken], "The program crashes or does not start when it uses these pins")]
 
 
-def _reads_only(ctx, w, comp, name, used, read_only):
+# an input by its name as well: many home-made symbols call every pin an input
+_WAITS = re.compile(r"MS[123]|M[0-2]|(?:N?STEP|DIR|SLEEP|SLP|N?EN|N?ENABLE|OE|SHDN|SCLK|SCK|SPICLK|MOSI|SDI|DIN|DI|SI|N?CS|N?SS|N?RST|N?RESET|LATCH|RCLK|SRCLK|SER|STCP|SHCP|PWM|LRCK|BCLK|BCK|MCLK|WS|TRIG|[AB]?IN[12]?|[AB]IN[12]|[HL]IN)[AB12]?")
+
+
+def reads_only(ctx, w, comp, name, used, read_only, label, why):
     """A pin that can only read, on a net where nothing else could be the source and something waits to be driven."""
     out = []
     for n in sorted(read_only & set(used)):
@@ -140,13 +144,16 @@ def _reads_only(ctx, w, comp, name, used, read_only):
         if any(re.search(r"PHOTO|\bBPW\d|\bLDR", _names(c)) for c, _, _ in seen):
             continue                                                    # a light sensor drawn as a diode or LED
         driven = [(c, pin) for c, pin, _ in seen if c["type"] == "transistor" and re.fullmatch(r"[GB]\d?|GATE|BASE", pin.strip().upper()) or c["type"] == "led"]
-        source = [c for c, pin, kind in seen if c["type"] in ("ic", "connector", "switch", "sensor", "optocoupler", "thermistor", "relay", "other")
+        waits = [(c, pin) for c, pin, kind in seen if c["type"] == "ic" and kind == "input" and _WAITS.fullmatch(re.sub(r"[~{}/\s]", "", pin).upper())]
+        source = [c for c, pin, kind in seen if c["type"] == "ic" and not any(c is x for x, _ in waits) or c["type"] in ("connector", "switch", "sensor", "optocoupler", "thermistor", "relay", "other")
                   or c["type"] == "diode" and (far := w.far(c["reference"], net)) and not w.level(far)
                   or c["type"] == "transistor" and re.fullmatch(r"[DCSE]\d?|DRAIN|COLLECTOR|SOURCE|EMITTER", pin.strip().upper())]
+        driven += waits
         if driven and not source:
             c = driven[0][0]
-            out.append(_finding(ctx, "EP-002", comp, "error", True, f"{name}: GPIO{n} ({_leaf(net)}) can only read, but it should switch {c['reference']}",
-                                f"GPIO34 to 39 of the ESP32 have no output (ESP32-S2: GPIO46). Nothing else on the net can drive {c['reference']}.", f"Move {_leaf(net)} to a pin that can drive.",
+            target = f"{c['reference']} ({c.get('value')}, pin {driven[0][1]})" if c["type"] == "ic" else c["reference"]
+            out.append(_finding(ctx, "EP-002", comp, "error", True, f"{name}: {label[n]} ({_leaf(net)}) can only read, but it should {'drive' if c['type'] == 'ic' else 'switch'} {target}",
+                                f"{why} Nothing else on the net can drive {c['reference']}.", f"Move {_leaf(net)} to a pin that can drive.",
                                 [net], f"{c['reference']} never switches", [c["reference"]]))
     return out
 

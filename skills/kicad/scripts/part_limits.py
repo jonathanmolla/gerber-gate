@@ -36,6 +36,7 @@ _CELL_NET = re.compile(r"V?_?(?:BATT?|BATTERY|LIPO|CELL)(?:_?(?:IN|RAW|P|PLUS|\+
 # Largest gate to source voltage of P-channel MOSFETs that take less than the usual 20 V. AO3401A: Alpha & Omega datasheet; DMP2035U, DMG3415U: Diodes
 # datasheets; IRLML6401: IRF PD-93756; DMG2305UX and IRLML6402: distributors' listings (Digi-Key, RS)
 _GATE_LIMIT = {"AO3401A": 12, "AO3401": 12, "DMP2035U": 8, "DMG3415U": 8, "DMG2305UX": 8, "IRLML6401": 8, "IRLML6402": 12}
+_ARRAY = re.compile(r"(?<![A-Z0-9])(?:U[LD][NQ]2[08]\d\d|TPL7407|TBD62[03]8\d)", re.I)
 _LOW_GATE = re.compile(r"(?<![A-Z0-9])(" + "|".join(sorted(_GATE_LIMIT, key=len, reverse=True)) + r")(?!\d)", re.I)
 
 
@@ -165,9 +166,11 @@ def _gate(ctx, w, comp, t, label, name):
     if not down and w.level(t["G"]) != "ground":                         # a second transistor pulls the gate down, with or without a resistor
         from gate_checks import _terminals
         for net, more in [(t["G"], 0)] + [(far, o) for o, far in near if far and far != t["S"] and not w.level(far) and o is not None]:
-            for c, _, _ in w.on(net, ref):
+            for c, pin, _ in w.on(net, ref):
                 k = _terminals(w, c) if c["type"] == "transistor" else {}
-                if k and net == k.get("D", k.get("C")) and w.level(k.get("S", k.get("E"))) == "ground":
+                pulls = c["type"] == "switch" and any(w.level(n) == "ground" for _, n in w.pins(c["reference"]).values())       # a button to ground
+                array = c["type"] == "ic" and _ARRAY.search(_part(c)) and re.fullmatch(r"O(?:UT)?\d|\dC|C\d", _clean(pin))           # a ULN2003 output
+                if pulls or array or k and net == k.get("D", k.get("C")) and w.level(k.get("S", k.get("E"))) == "ground":
                     down = [more]
     if w.level(t["G"]) != "ground" and (len(down) != 1 or len(up) > 1 or None in down + up):
         return None
