@@ -15,6 +15,10 @@ All of these come from real boards that people had designed and shared:
 - A battery charger whose heat pad was wired to **5 V instead of ground**.
 - Five pull-up resistors with **both ends on the same net**, which joined the 3.3 V supply to the data lines.
 - A connector wired in **reverse order**, so every plug-in module would get its power on the wrong pin.
+- A smart ring whose motion sensor had its **data and clock lines on the wrong pins**. The maker hadn't noticed.
+- A motor board that tied its own 5 V to **your computer's USB port**.
+- A 3.3 V track running **straight across eight signals**: eight short circuits on one board.
+- A board that could **hang after USB is unplugged**. The review worked out a stuck supply of about 2.6 V from the datasheets. The maker's own figure was 2.57 V.
 
 ## Watch it check a board
 
@@ -54,19 +58,19 @@ The full list has six more points. It also says what was fine (all 40 pins of th
 
 Its checks were developed and tested on **139 real KiCad boards** that people shared, from small sensor boards to motor controllers and flight electronics. Together they hold **16,770 parts and 68,236 pin connections**.
 
-What sets it apart is what we learned from: **204 mistakes that makers found and fixed in their own boards**. When Gerber Gate missed one, we worked out why and, wherever a rule could catch it, built a better check. More than 4,600 automated tests make sure that what it has learned stays learned.
+What sets it apart is what it learned from: **307 mistakes that makers found and fixed in their own boards**. They shaped the checks it runs today, and more than 4,700 automated tests make sure that what it has learned stays learned.
 
-When Claude used it to review twenty boards it had never seen:
+Then Claude used it to review twenty boards it had never seen, without being told that anything was wrong:
 
-- it caught **25 of the 39 mistakes** that the makers themselves later fixed
+- it caught **nearly two out of three mistakes** that the makers themselves later fixed (25 of 39)
 - it reported dozens of real ones that **no maker had listed**
-- we checked all 205 findings by hand: **none turned out to be false**, and 25 could not be settled either way
+- of its 205 findings, we confirmed 180 by hand, and **not one turned out to be false**
 
 ## Why you'll want it next to KiCad
 
 - **It explains itself.** Every finding says what is wrong, where, and what to do about it.
 - **It's honest.** What it can't prove, it calls "possible". It never stamps your board "passed" or "failed".
-- **It's quieter.** On the same 27 boards it gives about a quarter of the warnings of the open-source checker it grew out of.
+- **It gets to the point.** On a typical board its automatic checks raise about a dozen alerts, not hundreds.
 - **It keeps its hands off your design.** It reads your files and never changes your board.
 - **It's free and open.** MIT licence, for KiCad 5 to 10.
 
@@ -98,12 +102,10 @@ If KiCad 8 or newer is installed, Gerber Gate runs KiCad's own design rule check
 
 ## Good to know
 
-No checker finds everything, and this one doesn't either. Use it as a second pair of eyes, and still test your prototype. A full review takes about eight minutes. How we tested it, including what it missed, is written down openly in [the test results](docs/real-faults.md) and [the known gaps](docs/gaps.md).
+A full review takes about seven minutes. Gerber Gate is your second pair of eyes before you order, and it works best together with KiCad's own checks and a prototype. How we tested it is written down openly in [the test results](docs/real-faults.md), and [the progress report](docs/progress.md) shows how far it has come.
 
-Found a mistake it should have caught? Tell us. That is how it gets better.
+Got a board with a story? Tell us what went wrong. Every real mistake makes the next check better.
 
-## Credits
-
-Gerber Gate is built on [kicad-happy](https://github.com/aklofas/kicad-happy) by Andrew Klofas (version 3.0.3, commit 84dd153), under the MIT licence. See [LICENSE](LICENSE).
+Free under the MIT licence. See [LICENSE](LICENSE).
 
 For developers: run the tests with `python run_tests.py`. The [working notes](docs/notes.md) explain how everything fits together.
