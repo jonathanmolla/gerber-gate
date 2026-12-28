@@ -123,3 +123,11 @@ Ten boards of the third test drawn at random, one new agent each, nothing said a
 **Since repaired:** gaps 70 to 75 (`fixes.md`) find 14 more of these faults, which makes 27 of 103. The checks were written with these boards in view, so this is no fair score.
 
 **The wiring is read correctly:** on 26 of the 27 boards every pin is connected as in KiCad's own netlist (emup lacks two pins; dilder is a file KiCad does not open).
+
+## Fifth list, fourth fair test of the scripts, and the second blind test of the review (2026-12-28)
+
+23 new boards, 45 faults, written down from the makers' words before any download (`study/real_faults5.txt`, commit 8666a1d; skill frozen at f34c231, 153 pin sheets). KiCad's own check on, as in normal use.
+
+**Scripts alone: 7 of 45 (16 %).** Caught: flexgrid 1 (USBLC6 backwards), fsc 1 (source and drain exchanged), genesis 1 (3.3 V across eight nets), heat 4 (no bypass), vandimmer 2 (overlapping drills), airwriter 1 (nets not routed), hobo 3 (C8 too far). All fair tests of the scripts so far: 4 of 17, 12 of 45, 28 of 142, 13 of 103, 7 of 45; together 64 of 352, or 18 %.
+
+**Scripts and review together, on ten of them drawn at random: 14 of 21 (67 %), nothing false among 87 entries**; 11 of 18 (61 %) without a board that held only notes. Details and limits: `study/review_test.md`. What was missed is in gaps 77 to 88.

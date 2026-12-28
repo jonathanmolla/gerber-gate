@@ -114,3 +114,50 @@ One of them, stpc, comes from a maker whose other boards (bread, thmx) were in e
 **Reviewers, counting and instructions** as in the first test above: one new Sonnet agent for each board, two at a time, not told that this is a test or that faults are known. The scripts alone are measured on all 23 boards.
 
 **Aim.** 70 to 80 % of the faults caught by the scripts and the review together, with the false entries reported next to it.
+
+## Result (2026-12-28)
+
+**14 of 21 known faults caught (67 %). The scripts alone caught 1 of the same 21.** One board, sneaky, turned out to hold only written notes and no circuit; without it 11 of 18 (61 %). Both tests together: 25 of 39 (64 %), or 22 of 36 (61 %) without sneaky.
+
+| Board | Caught | Missed | Tokens | Minutes |
+|---|---|---|---|---|
+| b01 ds2000 | layout of the core regulator | XIN 14 mm with two vias; QSPI clock 35.5 mm with four vias | 216,000 | 5 |
+| b02 genesis | +3V3 across eight nets (the scripts too) | | 153,000 | 3 |
+| b03 mvave | supply hangs at about 2.6 V after USB is unplugged | stale copper: 3V3 shorted to GND | 263,000 | 9 |
+| b04 nanoleaf | J2 without a ground pin | | 196,000 | 5 |
+| b05 pogo | doubled pin; wipers without a pin; switch positions that go nowhere | | 151,000 | 4 |
+| b06 ring | LEDs miswired; motor gate without pull-down | | 246,000 | 9 |
+| b07 seed3 | | AUX input drives the codec while the board is off | 178,000 | 5 |
+| b08 sneaky | pin numbers; RF input; missing resistors | | 211,000 | 6 |
+| b09 stpc | Pico VBUS on the board's 5 V; nFAULT without pull-up | | 178,000 | 5 |
+| b10 tome | | tracks need not pass D203; D208 on the wrong side of R248; panel pins 6 and 7 not grounded | 226,000 | 8 |
+
+On average 202,000 tokens and 6 minutes for a board.
+
+**Every entry under "Faults and possible faults", judged by hand:** 87 entries: 43 real, 33 true but depending on use or on an unfinished design, 11 not settled, **0 false**.
+
+| Board | Entries | Real | Depends | Not settled |
+|---|---|---|---|---|
+| ds2000 | 5 | 4 | 1 | 0 |
+| genesis | 3 | 1 | 2 | 0 |
+| mvave | 8 | 3 | 3 | 2 |
+| nanoleaf | 9 | 4 | 4 | 1 |
+| pogo | 12 | 6 | 5 | 1 |
+| ring | 12 | 8 | 2 | 2 |
+| seed3 | 4 | 1 | 2 | 1 |
+| sneaky | 18 | 12 | 4 | 2 |
+| stpc | 9 | 3 | 6 | 0 |
+| tome | 7 | 1 | 4 | 2 |
+
+Fifteen of the 43 tell the known faults. The other 28 are not in our list, for example:
+
+- ring: the sensor U2 (LSM6DSV16X) has SCL on its CS pin, SDA on its SCL pin and nothing on VDD_IO, on pads of the wrong shape. The maker's repaired version still has this.
+- nanoleaf: GPIO8 of the ESP32-C6 floats, though it decides about programming mode; the catch diode is 11 mm from the 42 V converter.
+- pogo: J9 goes nowhere, all 28 jack switches float, all 43 pots turn the wrong way (confirmed in KiCad's own netlist).
+- seed3: battery voltage on a 3.3 V pin without a divider. The maker repaired it in the same commit; it was left out of the list as a wiring mistake, so it does not count.
+
+**Checked:** the logs of all ten reviewers. None opened the fault list, the fixed version, GitHub or another reviewer's board.
+
+**How far to trust this.** 21 faults on ten boards: the true figure can be anywhere from about 45 to 85 %. The one who builds the skill also judged the entries, against the netlist and board file; not every datasheet figure in them was looked up again. Whether the skill got better since the first test (61 %) cannot be told from these numbers.
+
+**What the misses have in common.** Four are about where the copper runs or what it touches, two about pins and chips that nobody looked up (the panel's unused pins, an ESD part's place in the line), one about what happens when the board is off. The skill itself hid one: it lets KiCad refill the copper areas before the check, so a short in the saved copper cannot be seen (gap 77).

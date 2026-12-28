@@ -120,6 +120,18 @@ Not possible from the files alone, or only with the documents of a module: conne
 | 74 | Sheets that fell short: BQ25185, TPS63000, ESP32-C6; no rule for an input that asks for a share of its own supply | missed | cicala 2, oapogee 1, bsh 3, venusio 5 | Small |
 | 75 | Program errors: CN1 taken for a capacitor, "RECOM R-78B5.0-2.0" taken for a 2 V part, one line for each heat pad of a module | false alarm | traktor, emup, tracker | Small |
 | 76 | A processor pin that cannot do its job: driving from a pin that only reads, a button without a pull-up on a pin that has none inside, an analog signal on a pin without an analog input or on ADC2 of an ESP32 with Wi-Fi | missed | step 4 | Small |
+| 77 | KiCad refills the copper areas before the check, so shorts in the copper as saved are not seen, and Gerbers can be made from that copper | missed | mvave 1 | Small |
+| 78 | An I2C bus without pull-ups (one line, or a header on the bus) | missed | vandimmer 1, meanwell 1 | Small |
+| 79 | Crystal and its capacitors do not fit together (load of the part number) | missed | uarthub 1 | Small |
+| 80 | A capacitor whose voltage rating is below what the surge diode on its net lets through | missed | ecu 1, ecu 2 | Small |
+| 81 | A Pico's VBUS pin joined to a supply that the board makes itself | missed | stpc 1 | Small |
+| 82 | Open-drain fault lines shared by plug-in cards without a pull-up | missed | stpc 2 | Small |
+| 83 | Crystal and flash clock tracks: length and vias against the maker's advice | missed | ds2000 1, ds2000 2 | Medium |
+| 84 | A surge protector whose lines are one net on both sides (the tracks can bypass it), or that sits behind the series resistor | missed | tome 1, tome 2 | Medium |
+| 85 | Symbol pins with names on pads with numbers: compare the net of each pad with the pin of the part | missed | ring 1 (and its sensor) | Medium |
+| 86 | Transistors: an emitter follower driven by logic that should switch 12 V; a bipolar base without a resistor; an N-channel MOSFET where a P-channel is needed | missed | heat 1, heat 2, nixos 1 | Medium |
+| 87 | A programming header without a ground pin; plug polarity against the footprint (XT90, JST) | missed | nanoleaf 1, bms40 1, fsc 2 | Small |
+| 88 | The review does not ask: what drives this pin while the board is off, what the maker wants on unused pins, where the clock tracks run | missed | seed3 1, tome 3, ds2000 | Small (instructions) |
 
 ## Recommended first five
 

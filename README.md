@@ -56,11 +56,11 @@ Its checks were developed and tested on **139 real KiCad boards** that people sh
 
 What sets it apart is what we learned from: **204 mistakes that makers found and fixed in their own boards**. When Gerber Gate missed one, we worked out why and, wherever a rule could catch it, built a better check. More than 4,600 automated tests make sure that what it has learned stays learned.
 
-When Claude used it to review ten boards it had never seen:
+When Claude used it to review twenty boards it had never seen:
 
-- it caught **11 of the 18 mistakes** that the makers themselves later fixed
+- it caught **25 of the 39 mistakes** that the makers themselves later fixed
 - it reported dozens of real ones that **no maker had listed**
-- we checked all 118 findings by hand: **none turned out to be false**, and 14 could not be settled either way
+- we checked all 205 findings by hand: **none turned out to be false**, and 25 could not be settled either way
 
 ## Why you'll want it next to KiCad
 
