@@ -102,3 +102,15 @@ Twelve of the 59 are the known faults, some told in two entries. The other 47 no
 **How far to trust this.** 18 faults on ten boards is a small number, so 61 % can easily be 40 or 80. Kvm, poefan, nrfkey and pcbeu are unfinished designs, which makes long lists easy. The judging was done by the one who builds the skill, against the wiring and, for a part of the entries, the datasheet. What could not be confirmed counts as not settled, for example the output pins of the VOM1271 on bfdac.
 
 **What the misses have in common.** The reviewers compared pins and supplies with the datasheet, and hardly looked at: what a pin does in download mode, a pull resistor against the one inside the chip, the width of the tracks that feed a regulator, the maker's circuit part by part, and the advice for pins that are not used. One put a real danger under small points. Gaps 59 to 65 in `gaps.md` follow from this.
+
+# Second blind test (2026-12-28)
+
+Same question, on boards that nobody has looked at, with the skill frozen at `f34c231`. Written down and committed before any of the boards was downloaded.
+
+**Boards.** Ten of the 23 boards of `real_faults5.txt`, drawn with `sorted(random.Random(20261228).sample(sorted(names), 10))`: b01 ds2000, b02 genesis, b03 mvave, b04 nanoleaf, b05 pogo, b06 ring, b07 seed3, b08 sneaky, b09 stpc, b10 tome. They hold 21 faults. A board whose files cannot be read, or whose version before the fix does not show the fault, is reported as such and stays in the list.
+
+One of them, stpc, comes from a maker whose other boards (bread, thmx) were in earlier sets. It is another design, but not a maker we had never seen.
+
+**Reviewers, counting and instructions** as in the first test above: one new Sonnet agent for each board, two at a time, not told that this is a test or that faults are known. The scripts alone are measured on all 23 boards.
+
+**Aim.** 70 to 80 % of the faults caught by the scripts and the review together, with the false entries reported next to it.
