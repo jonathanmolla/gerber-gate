@@ -20,8 +20,8 @@ from kicad_core.netnames import net_leaf
 GND, POS, NEG = "ground", "positive", "negative"
 
 _COIL_WORD = re.compile(r"(?<![A-Z])(?:MOTOR|HORN|SOLENOID|VALVE|PUMP|FAN|RELAY|COIL|INJECTOR|VIBRATOR)\d*(?![A-Z])")
-# motors, and buzzers that are magnetic by their part number (CUI CMT, CEM and CSS, MLT-8530): a plain "buzzer" is often a piezo
-_COIL_PART = re.compile(r"motor(?!ola)|solenoid|(?<![a-z])fan(?![a-z])|(?<![A-Z0-9])(?:MLT-?\d{4}|C[ME][TM]-?\d{3,4}|CSS-?\d|TMB-?12)|magnetic buzzer", re.I)
+# motors, and buzzers that are a bare coil by their part number (CUI CMT, CEM and CSS, MLT-8530). A plain "buzzer" is often a piezo, and an active one (TMB12A05) has its own electronics
+_COIL_PART = re.compile(r"motor(?!ola)|solenoid|(?<![a-z])fan(?![a-z])|(?<![A-Z0-9])(?:MLT-?\d{4}|C[ME][TM]-?\d{3,4}|CSS-?\d)|magnetic.*buzzer|buzzer.*magnetic", re.I)
 # the signal that tells a motor or fan what to do, not the wire to its coil
 _CONTROL_WORD = re.compile(r"(?<![A-Z])(?:PWM|N?EN|ENABLE|IN|CTRL|CTL|CONTROL|SIG|SIGNAL|TACHO?|SENSE|DIR|STEP|FAULT|CMD|TRIG|FG|RD|SPEED|STATUS)\d*(?![A-Z])")
 _P_TYPE = re.compile(r"PNP|P[-_ ]?MOS|P[-_ ]?CH|PMOS|_P_|-P-|(?<![A-Z0-9])(?:AO3401|AO3407|AO3415|AO4407|SI2301|SI2305|SI2307|SI4435|IRLML640[12]|IRLML2246|IRLML2244|IRLML5203|IRF9\d|IRF4905|DMG2305|DMG2301|DMG3415|DMP\d|FDN340|FDN304|NDP6020|FQP27P|BSS84|S8550|SS8550|2N3906|MMBT3906|BC557|BC327|BC807|BC857|TIP42|TIP32|TIP12[567]|FMMT717|SI7\d\dP)", re.I)
@@ -253,8 +253,14 @@ def check_split_grounds(ctx, w):
         # fitted or not: whoever drew a link knows about the two grounds. A module joins its ground pins itself
         if c["type"] in _JOINS or _MODULE.search(f"{c.get('value')} {_symbol(c)}"):
             nets = [n for _, n in w.pins(c["reference"]).values() if n and w.level(n) == GND]
-            for n in nets[1:]:
-                root[top(n)] = top(nets[0])
+        else:
+            nets = []
+        # the way through a shunt or through the transistors that switch the ground of a battery
+        low = _two_ends(w, c) and (c["type"] in ("net_tie", "ferrite_bead", "fuse") or c["type"] == "resistor" and (ctx.parsed_values.get(c["reference"]) or 0) <= 1)
+        if low or c["type"] == "transistor":
+            nets += [n for name, n in w.pins(c["reference"]).values() if n and w.level(n) != POS and (low or re.fullmatch(r"[SDEC]\d?|DRAIN|SOURCE", _plain(name)))]
+        for n in nets[1:]:
+            root[top(n)] = top(nets[0])
     out, seen = [], set()
     for comp in _each(ctx, "ic"):
         if _ISOLATOR.search(f"{comp.get('value')} {comp.get('lib_id')} {comp.get('description')}"):

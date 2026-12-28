@@ -328,6 +328,9 @@ class FromTheIndependentTest(unittest.TestCase):
         self.assertEqual(said(s, *base, cpu("LED"), shifter, rule="DT-003", rails=rails), [])
         self.assertEqual(said(s, *base, cpu("DIN", "+5V", "ATmega328P"), rule="DT-003", rails=rails), [])
         self.assertEqual(said(s, *base, cpu("DIN"), R("R7", "10k", "DIN", "+5V"), rule="DT-003", rails=rails), [])    # an open-drain output with a pull-up
+        usb = part("J3", "connector", {"1": ("VBUS", "VBUS"), "5": ("GND", "GND")}, "USB_B_Micro")            # the light runs from a USB plug: 5 V
+        on_usb = part("D5", "led", {"1": ("DOUT", "OUT"), "2": ("VSS", "GND"), "3": ("DIN", "DIN"), "4": ("VDD", "VBUS")}, "SK6812MINI-E")
+        self.assertEqual(len(said(s, on_usb, usb, *base[1:], cpu("DIN"), rule="DT-003", rails=[*rails, "VBUS"])), 1)
         for bad in ({"of": "VDD"}, {"of": "VDD", "share": 1.4, "page": 6}, {"of": "VDD", "share": "0.7", "page": 6}, 3):
             self.assertTrue(pin_sheets.problems(sheet("SK6812", {"name": "DIN", "high": bad})), bad)
 

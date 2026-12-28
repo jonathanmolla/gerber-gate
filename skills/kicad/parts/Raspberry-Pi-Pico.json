@@ -1,0 +1,10 @@
+{
+ "part": "Raspberry Pi Pico",
+ "match": ["RaspberryPi_Pico*", "RaspberryPiPico*", "RPi_Pico*"],
+ "source": "Raspberry Pi Pico 2 datasheet, release 5; the first Pico has the same range",
+ "url": "https://datasheets.raspberrypi.com/pico/pico-2-datasheet.pdf",
+ "pins": [
+  {"name": "VSYS", "page": 13, "volts": {"min": 1.8, "max": 5.5}},
+  {"name": "VBUS", "page": 13, "volts": {"min": 4.5, "max": 5.5}, "why": "this pin is the 5 V of the USB socket"}
+ ]
+}

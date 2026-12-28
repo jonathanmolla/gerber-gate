@@ -119,6 +119,7 @@ Not possible from the files alone, or only with the documents of a module: conne
 | 73 | The ESP32's auto-reset transistors with their emitters on ground; an I2C bus of a chip with Bosch pin names without pull-ups | missed | xebook 1, pouch 4 | Small |
 | 74 | Sheets that fell short: BQ25185, TPS63000, ESP32-C6; no rule for an input that asks for a share of its own supply | missed | cicala 2, oapogee 1, bsh 3, venusio 5 | Small |
 | 75 | Program errors: CN1 taken for a capacitor, "RECOM R-78B5.0-2.0" taken for a 2 V part, one line for each heat pad of a module | false alarm | traktor, emup, tracker | Small |
+| 76 | A processor pin that cannot do its job: driving from a pin that only reads, a button without a pull-up on a pin that has none inside, an analog signal on a pin without an analog input or on ADC2 of an ESP32 with Wi-Fi | missed | step 4 | Small |
 
 ## Recommended first five
 

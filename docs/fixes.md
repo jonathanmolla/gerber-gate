@@ -306,7 +306,15 @@ Measured on 115 stored schematics: RS-001 warnings from 70 to 47, VM-001 from 10
 
 Measured on 166 stored boards (139 older ones and these 27): the new checks give one line besides the ones above, and it agrees with the schematic: emup's Nano has no supply. False hits of the first version were removed: ignition coils, optocouplers and other isolators, a negative supply called VSS, modules that join their grounds inside, fans with three wires, and 0 Ω links in place of a diode that is not in the parts list. The 27 boards gave 404 errors and warnings, 395 before, and a median of 13 as before. That full run was made before NT-007, PW-014, the gate limits and the joining of PO-008 were added; it has to be repeated.
 
-Not done yet: the full test suite on the final state, and the independent test.
+**Independent test (2026-12-28):** a new tester built 163 circuits; 125 were judged rightly, 26 mistakes were missed and 12 right circuits were reported. All but two are repaired: two 0 Ω links in a row around a fuse, and a relay with an unusual built-in diode, stay as they are. New since then: coils on the high side or with a shunt, magnetic buzzers, the open COM pin of a ULN2003, converters behind a fuse, boost converters, headers that carry DTR and RTS, dividers for 5 V processors and in front of a filter, a gate pulled down by a button or a ULN2003, lights that run from a USB plug. The full test suite on 9a3f40a had one failure of 4,669 tests: a test circuit with 24 V on a gate that stands 12 V, which the skill now reports rightly.
+
+Not done yet: the full test suite on the repaired state, and the recheck by the tester.
+
+## Gap 76: pins that cannot do their job (2026-12-28)
+
+EP-002 knows A6 and A7 of the Arduino Nano and ATmega328P (measure only) and inputs of chips as well as gates and LEDs. EP-005: a button or open transistor on a pin without a pull-up inside and none on the board. EP-006: an analog signal on ADC2 of the ESP32, which stops with Wi-Fi, or on GPIO5 of the ESP32-C3. EP-007: an analog signal on a pin without an analog input (ESP32 family, RP2040, RP2350, ATmega328P). On 166 stored boards: one hit, a real fault that its maker lists (step 4, missed until now), and no false alarm; the 18 analog signals it recognised are all on pins that can measure. Two new sheets: Arduino Nano (VIN 7 to 15 V) and Raspberry Pi Pico (VSYS 1.8 to 5.5 V). Not tested by an independent tester yet.
+
+Sources: ESP-IDF Programming Guide v5.5, GPIO and ADC pages of each chip; Microchip ATmega328P 1.1.9; Arduino Nano user manual page 2; Raspberry Pi Pico 2 datasheet release 5, pages 10 and 13; BAV199 pinning from Philips 1999, page 2, MMBD7000 from onsemi.
 
 Sources: level of WS2812B 0.7 VDD (Worldsemi WS2812B page 3), of SK6812MINI-E 0.7 VDD (OPSCO Rev. 04 page 6), of 74HC595 3.15 V at 4.5 V (TI SCLS041J page 4); output capacitor of TPS63000 15 µF (TI SLVS520 section 8.2.2.3.2); GPIO8 of the ESP32-C6 (Espressif module datasheets, boot mode table); gate limits: AO3401A ±12 V (Alpha & Omega), DMP2035U and DMG3415U ±8 V (Diodes), IRLML6401 ±8 V (IRF), DMG2305UX ±8 V and IRLML6402 ±12 V (distributors' listings).
 

@@ -58,6 +58,9 @@ class Gate(unittest.TestCase):
         self.assertEqual(rules(high("AO3401A"), low, pull, D("D1", "G", "+12V", "BZT52C10"), load, rails=rails), [])
         fused = (high("AO3401A", "IN"), part("F7", "fuse", {"1": ("~", "V12_AUX"), "2": ("~", "IN")}, "4A"), R("R80", "100k", "IN", "G"), J("J1", "OUT", "V12_AUX", "GND"))
         self.assertEqual(rules(*fused, low, rails=rails), [("PW-009", "warning")])
+        button = part("SW1", "switch", {"1": ("1", "G"), "2": ("2", "GND")}, "SW_Push")                    # independent test, 2026-12-28
+        self.assertEqual(rules(high("DMG2305UX"), button, pull, load, rails=rails), [("PW-009", "warning")])
+        self.assertEqual(rules(high("IRLML6401"), chip("U2", "ULN2003A", I1="IN1:input", O1="G:open_collector", GND="GND"), pull, load, rails=rails), [("PW-009", "warning")])
 
 
 class Charger(unittest.TestCase):

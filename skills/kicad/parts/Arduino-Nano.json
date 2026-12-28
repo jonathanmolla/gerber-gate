@@ -1,0 +1,9 @@
+{
+ "part": "Arduino Nano",
+ "match": ["Arduino_Nano_v2*", "Arduino_Nano_v3*", "ArduinoNano"],
+ "source": "Arduino Nano user manual, A000005, 23/12/2026",
+ "url": "https://docs.arduino.cc/resources/datasheets/A000005-datasheet.pdf",
+ "pins": [
+  {"name": "VIN", "page": 2, "volts": {"min": 7, "max": 15}, "why": "VIN feeds the regulator on the module; 5 V goes to the 5V pin"}
+ ]
+}

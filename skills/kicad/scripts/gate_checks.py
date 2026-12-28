@@ -15,7 +15,7 @@ PN-001  pin numbers differ from KiCad's symbol
 NT-004, NT-005  wires joined by mistake (joined_nets.py)   NT-006  parts that most checks skip
 PN-003, PO-007  transistors with two pins exchanged (transistor_pins.py)
 HP-007  gate that a divider keeps too low
-EP-001 to EP-004  pins of an ESP32 that are not free (esp_pins.py)
+EP-001 to EP-004  pins of an ESP32 that are not free (esp_pins.py)   EP-005 to EP-007  pins that cannot pull up or measure (processor_pins.py)
 HP-008  a supply without any capacitor
 HP-009, SP-002, PW-012 to PW-014, XP-008, PO-008, NT-007  mistakes that makers often describe (common_mistakes.py)
 HP-006  transistor gate nothing holds off      RV-001  a regulator set to another voltage than its output net is named after

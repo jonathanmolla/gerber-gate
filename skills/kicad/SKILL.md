@@ -688,13 +688,16 @@ All schematic rule findings appear in `findings[]`. The following rule IDs are p
 | PN-005 | `check_missing_pads` | Pins called D, G and S on a footprint with numbered pads: nothing gets connected | error |
 | PN-006 | `check_missing_pads` | Diode symbol with two pins on a footprint with three pads | error, warning |
 | PO-007 | `check_transistor_pins` | Transistor turned round: PNP collector on the supply, reversed P-channel load sharing | error, warning |
-| EP-001 to EP-004 | `check_esp_pins` | ESP32 pins that belong to the memory, can only read, or are held wrong at start-up. EP-004 (info) lists the start-up pins in use | error, warning, info |
+| EP-001 to EP-004 | `check_esp_pins`, `check_pin_abilities` | ESP32 pins that belong to the memory, can only read, or are held wrong at start-up. EP-002 also knows A6 and A7 of the Arduino Nano and ATmega328P. EP-004 (info) lists the start-up pins in use | error, warning, info |
+| EP-005 | `check_pin_abilities` | Button or open transistor on a pin without a pull-up inside (GPIO34 to 39 of the ESP32, A6 and A7 of the Nano), and no resistor on the board | error |
+| EP-006 | `check_pin_abilities` | Analog signal on an ESP32 pin that cannot measure while Wi-Fi is on (ADC2), or on GPIO5 of the ESP32-C3 | warning |
+| EP-007 | `check_pin_abilities` | Potentiometer, thermistor, light sensor, current sensor or battery divider on a pin that has no analog input | error, warning |
 | HP-008 | `check_bare_supply_nets` | Supply pin with no capacitor anywhere on its net | warning |
 | PW-003 to PW-006 | `check_supply_wiring` | Power input on ground, switching pin without coil or with the coil on the wrong side, charger kept off by its enable pin | error |
 | PW-007 to PW-011 | `check_part_limits` | Level shifter sides exchanged, MOSFET that its gate voltage cannot turn on, more than 20 V gate to source, reverse protection that a charger defeats, enable pin on a supply it does not stand | error, warning |
-| HP-009 | `check_coil_diodes` | Relay, motor or other coil that a transistor switches, with no diode across it. "Possible" at a connector: the diode can be at the motor | warning |
-| SP-002 | `check_bridged_parts` | Fitted 0 Ω resistor across a coil, choke, bead, fuse or diode, which then does nothing | warning |
-| PW-012 | `check_usb_backfeed` | Output of a converter joined straight to VBUS of a USB socket that takes power | warning |
+| HP-009 | `check_coil_diodes` | Relay, motor, solenoid or magnetic buzzer that a transistor switches, with no diode across it; also a ULN2003 whose COM pin is not on the supply. "Possible" at a connector: the diode can be at the motor | warning |
+| SP-002 | `check_bridged_parts` | Fitted 0 Ω resistor across a coil, choke, bead, fuse, diode or LED, or a net tie across a bead: the part then does nothing | warning |
+| PW-012 | `check_usb_backfeed` | Output of a converter joined to VBUS of a USB socket that takes power, straight or through a fuse, bead or 0 Ω | warning |
 | PW-013 | `check_module_without_supply` | Processor module (XIAO, Pico, Nano, ...) with no supply pin connected, on a board that has a supply | warning |
 | XP-008 | `check_auto_reset` | ESP32 auto-reset transistors with their emitters on ground instead of on the other control line | error |
 | PO-008 | `check_series_pairs` | BAV99 or BAT54S with the signal on an end and a supply on the middle pin | error |

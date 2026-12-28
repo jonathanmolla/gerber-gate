@@ -44,6 +44,38 @@ class CoilsWithoutDiode(unittest.TestCase):
         high = part("Q2", "transistor", {"1": ("G", "G2"), "2": ("S", "MOTOR_A"), "3": ("D", "+12V")}, "AO3400A")
         self.assertEqual(said("HP-009", J("J1", "MOTOR_A", "MOTOR_B"), nmos("Q1", "G1", "GND", "MOTOR_A"), high), [])
 
+    def test_the_wire_that_tells_a_motor_what_to_do(self):                            # independent test, 2026-12-28
+        plug = lambda net: J("J2", "+12V", net)
+        for net in ("FAN_PWM", "RELAY_IN", "MOTOR_EN", "FAN1_TACH"):
+            self.assertEqual(said("HP-009", plug(net), nmos("Q1", "GATE", "GND", net)), [], net)
+        self.assertEqual(said("HP-009", plug("PUMP"), nmos("Q1", "GATE", "GND", "PUMP"), R("R1", "10k", "PUMP", "+5V")), [])       # a pull-up: a signal
+        self.assertEqual(len(said("HP-009", plug("PUMP"), nmos("Q1", "GATE", "GND", "PUMP"))), 1)
+
+    def test_other_parts_that_take_the_peak(self):
+        relay, q = self.RELAY, nmos("Q1", "GATE", "GND", "COIL")
+        self.assertEqual(said("HP-009", relay, q, part("RV1", "varistor", {"1": ("1", "COIL"), "2": ("2", "+5V")}, "S05K25")), [])
+        self.assertEqual(said("HP-009", relay, nmos("Q1", "GATE", "GND", "COIL", "BSP75N")), [])
+        self.assertEqual(said("HP-009", {**relay, "value": "SIL05-1A72-71D"}, q), [])
+        self.assertEqual(said("HP-009", relay, q, diode("D1", "GND", "COIL", "SMAJ24A")), [])
+        self.assertEqual(len(said("HP-009", relay, q, diode("D1", "GND", "COIL", "1N4007"))), 1)           # this one never conducts when the transistor opens
+
+    def test_other_ways_to_switch(self):
+        self.assertEqual(len(said("HP-009", self.RELAY, nmos("Q1", "GATE", "SHUNT", "COIL"), R("R9", "0.1", "SHUNT", "GND"))), 1)
+        high, coil = nmos("Q1", "GATE", "+12V", "SOL+", "AO3401A"), L("L1", "SOL+", "GND", "Solenoid 12V")
+        got = said("HP-009", high, coil)
+        self.assertEqual([x[0] for x in got], ["warning"])
+        self.assertEqual(said("HP-009", high, coil, diode("D1", "GND", "SOL+")), [])
+        own = part("K1", "relay", {"A1": ("A1", "RELAY_PWR"), "A2": ("A2", "COIL"), "11": ("COM", "X")}, "SRD-12VDC")
+        self.assertEqual(len(said("HP-009", own, J("J2", "RELAY_PWR", "GND"), nmos("Q1", "GATE", "GND", "COIL"))), 1)
+        self.assertEqual(len(said("HP-009", part("BZ1", "buzzer", {"1": ("+", "+5V"), "2": ("-", "BUZ")}, "MLT-8530"), nmos("Q1", "GATE", "GND", "BUZ"))), 1)
+        self.assertEqual(said("HP-009", part("BZ1", "buzzer", {"1": ("+", "+5V"), "2": ("-", "BUZ")}, "TMB12A05"), nmos("Q1", "GATE", "GND", "BUZ")), [])
+
+    def test_the_common_pin_of_a_driver(self):
+        driver = lambda com: chip("U2", "ULN2003A", I1="IN1:input", O1="COIL:open_collector", GND="GND:power_in", COM=com)
+        self.assertIn("COM pin of U2", said("HP-009", self.RELAY, driver("__unnamed_9"))[0][1])
+        self.assertEqual(said("HP-009", self.RELAY, driver("+5V")), [])
+        self.assertEqual(said("HP-009", R("R1", "1k", "+5V", "COIL"), driver("__unnamed_9")), [])          # LEDs need no diode
+
 
 class BridgedParts(unittest.TestCase):
     def test_a_choke(self):                                                          # mccan: both windings bridged, and fitted
@@ -56,6 +88,12 @@ class BridgedParts(unittest.TestCase):
         self.assertEqual(len(said("SP-002", link, either)), 1)
         self.assertEqual(said("SP-002", link, {**either, "in_bom": False}), [])         # solarpump: the link is fitted in place of the diode
         self.assertEqual(said("SP-002", choke, R("R2", "10", "+12V", "VF"), R("R3", "0", "+12V", "GND_IN")), [])
+
+    def test_led_and_net_tie(self):
+        self.assertEqual(len(said("SP-002", R("R1", "0", "A", "GND"), part("D1", "led", {"1": ("K", "GND"), "2": ("A", "A")}, "RED"))), 1)
+        bead, tie = part("FB1", "ferrite_bead", {"1": ("1", "AGND"), "2": ("2", "GND")}, "600R"), part("NT1", "net_tie", {"1": ("1", "AGND"), "2": ("2", "GND")})
+        self.assertIn("NT1 (net tie) bridges FB1", said("SP-002", bead, tie)[0][1])
+        self.assertEqual(said("SP-002", bead), [])
 
 
 class UsbAndConverter(unittest.TestCase):
@@ -77,6 +115,20 @@ class UsbAndConverter(unittest.TestCase):
         ldo = chip("U4", "L7805", VI="+12V:power_in", GND="GND:power_in", VO="+5V:power_out")
         self.assertEqual(len(said("PW-012", self.USB, *self.SINK, ldo, J("J1", "+12V", "GND"))), 1)
 
+    def test_other_converters(self):                                                 # independent test, 2026-12-28
+        power, usb = J("J1", "+12V", "GND"), (self.USB, *self.SINK)
+        old = chip("U4", "LM2596S-5", VIN="+12V:power_in", GND="GND:power_in", OUT="SW:output", FB="+5V:input")
+        self.assertEqual(len(said("PW-012", *usb, power, old, L("L1", "SW", "+5V"))), 1)
+        boost = chip("U4", "MT3608", IN="VSYS:power_in", GND="GND:power_in", SW="SW", FB="FB")
+        self.assertEqual(len(said("PW-012", *usb, J("J1", "VSYS", "GND"), boost, L("L1", "VSYS", "SW"), diode("D1", "SW", "+5V", "SS34"))), 1)
+        self.assertEqual(said("PW-012", *usb, power, old, L("L1", "SW", "V5"), diode("D1", "V5", "+5V", "SS34")), [])      # the diode blocks it
+
+    def test_a_fuse_does_not_block_it(self):
+        ldo = chip("U4", "AMS1117-5.0", VI="+12V:power_in", GND="GND:power_in", VO="VSYS:power_out")
+        for between in (part("F1", "fuse", {"1": ("1", "+5V"), "2": ("2", "VSYS")}, "500mA"), R("R1", "0", "+5V", "VSYS")):
+            self.assertIn("nothing that blocks", said("PW-012", self.USB, *self.SINK, J("J1", "+12V", "GND"), ldo, between)[0][1])
+        self.assertEqual(said("PW-012", self.USB, *self.SINK, J("J1", "+12V", "GND"), ldo, diode("D1", "+5V", "VSYS", "SS34")), [])
+
 
 class ModuleWithoutSupply(unittest.TestCase):
     def test_a_battery_that_does_not_reach_it(self):                                 # smk
@@ -87,6 +139,8 @@ class ModuleWithoutSupply(unittest.TestCase):
         self.assertIn("+3V3, 5V connect to nothing", got[0][1])
         self.assertEqual(said("PW-013", module(**{"+3V3": "N1:power_out", "5V": "VSYS:power_in"}), *rest), [])
         self.assertEqual(said("PW-013", module(**{"+3V3": "N1:power_out", "5V": "N2:power_in"}), rest[1]), [])     # nothing else on the board has a supply
+        for name in ("5V/VIN", "V5", "VUSB", "USB"):                                  # independent test: other names of the pin that is fed
+            self.assertEqual(said("PW-013", module(**{"+3V3": "N1:power_out", name: "VSYS:power_in"}), *rest), [], name)
 
 
 class AutoReset(unittest.TestCase):
@@ -104,6 +158,12 @@ class AutoReset(unittest.TestCase):
         self.assertEqual(said("XP-008", *base, self.pair("DTR", "RTS")), [])           # Espressif's circuit
         self.assertEqual(len(said("XP-008", self.ESP, self.BRIDGE, self.pair("GND", "GND", "RTS", "DTR"))), 1)
 
+    def test_bridge_on_another_board_and_the_c3(self):
+        base = (R("R1", "10k", "RTS", "B1"), R("R2", "10k", "DTR", "B2"))
+        self.assertEqual(len(said("XP-008", self.ESP, *base, J("J1", "DTR", "RTS", "GND"), self.pair("GND", "GND"))), 1)
+        c3 = chip("U1", "ESP32-C3-WROOM-02", more={"3V3": "+3V3:power_in", "GND": "GND:power_in", "EN": "RUN", "IO9": "BOOT", "IO0": "X"})
+        self.assertEqual(len(said("XP-008", c3, self.BRIDGE, *base, self.pair("DTR", "GND"))), 1)
+
 
 class DoubleDiodes(unittest.TestCase):
     def clamp(self, one, two, three, value="BAV99"):
@@ -111,7 +171,8 @@ class DoubleDiodes(unittest.TestCase):
 
     def test_the_signal_belongs_in_the_middle(self):                                 # odsp: sixteen of them
         self.assertEqual([x[0] for x in self.clamp("-12V", "SIG", "+12V")], ["error"])
-        self.assertEqual([x[0] for x in self.clamp("SIG", "+3V3", "GND", "BAT54S")], ["error"])
+        for value in ("BAT54S", "BAV199", "MMBD7000"):
+            self.assertEqual([x[0] for x in self.clamp("SIG", "+3V3", "GND", value)], ["error"], value)
         self.assertEqual(self.clamp("GND", "+3V3", "SIG"), [])
         self.assertEqual(self.clamp("-12V", "SIG", "+12V", "BAV70"), [])                # another part, with a common cathode
 
@@ -127,6 +188,15 @@ class Grounds(unittest.TestCase):
         for link in (R("R1", "0", "GND", "GNDA"), part("NT1", "net_tie", {"1": ("1", "GND"), "2": ("2", "GNDA")}), L("L1", "GND", "GNDA")):
             self.assertEqual(said("NT-007", self.CPU, plug, cap, link), [], link["reference"])
 
+    def test_more_grounds(self):                                                     # independent test, 2026-12-28
+        buck = chip("U1", "TPS5430", VIN="+12V:power_in", GND="GND:power_in", AGND="AGND:power_in", PGND="PGND:power_in")
+        self.assertIn("never joined", said("NT-007", buck)[0][1])
+        self.assertEqual(len(said("NT-007", chip("U1", "TPA3116D2", GND="GND:power_in", PGND1="PGND:power_in", PVCC="+12V:power_in"))), 1)
+        self.assertEqual(said("NT-007", self.CPU, J("J1", "+3V3", "GND", "GNDA")), [])                    # the board at the other end can join them
+        cell = chip("U1", "BQ76920", VSS="BAT_GND:power_in", PGND="GND:power_in")
+        self.assertEqual(said("NT-007", cell, nmos("Q1", "G1", "BAT_GND", "M"), nmos("Q2", "G2", "GND", "M")), [])        # the transistors of a battery protection
+        self.assertEqual(said("NT-007", cell, R("R1", "0.005", "BAT_GND", "N"), nmos("Q2", "G2", "GND", "N")), [])
+
     def test_isolation_and_negative_supplies(self):
         self.assertEqual(said("NT-007", chip("U4", "ADM2483", GND1="GND:power_in", GND="GNDA:power_in", VDD1="+3V3:power_in")), [])
         self.assertEqual(said("NT-007", chip("U4", "ADS122U04", DGND="GND:power_in", AVSS="VSS:power_in", VDD="+3V3:power_in")), [])
@@ -140,6 +210,17 @@ class DividerOverSupply(unittest.TestCase):
         got = lambda up, down: [f["summary"] for f in run_gate_checks(circuit(self.CPU, J("J1", "+5V", "+1V8", "GND"), R("R1", up, "+5V", "SENSE"), R("R2", down, "SENSE", "GND"), rails=rails)) if f["rule_id"] == "PW-014"]
         self.assertIn("give 2.8 V at pin", got("44k", "56k")[0])
         self.assertEqual(got("100k", "47k"), [])
+
+    def test_other_processors(self):                                                 # independent test, 2026-12-28
+        def got(value, supplies, *more, high="+12V", sense="SENSE"):
+            cpu = chip("U1", value, more={**supplies, "GND": "GND:power_in", "GPIO26": sense, "GPIO1": "A", "GPIO2": "B", "GPIO3": "C", "GPIO4": "D"})
+            parts = (cpu, J("J1", high, "GND"), R("R1", "10k", high, "SENSE"), R("R2", "10k", "SENSE", "GND"), *more)
+            return [f["summary"].split(" at pin")[0] for f in run_gate_checks(circuit(*parts, rails=[*RAILS, "VCC", "+1V1"])) if f["rule_id"] == "PW-014"]
+        said_so = ["Possible: R1 and R2 give 6.0 V"]
+        self.assertEqual(got("ATmega328P-AU", {"VCC": "+5V:power_in"}), said_so)
+        self.assertEqual(got("Raspberry Pi Pico", {"3V3": "+3V3:power_out", "VSYS": "+5V:power_in"}), said_so)
+        self.assertEqual(got("STM32F103C8T6", {"VDD": "+3V3:power_in"}, R("R3", "1k", "SENSE", "ADC"), C("C1", "100n", "ADC"), sense="ADC"), said_so)
+        self.assertEqual(got("RP2040", {"IOVDD": "VCC:power_in", "DVDD": "+1V1:power_in"}, high="+5V"), [])                # 2.5 V; 1.1 V is only the core
 
 
 def module(vias):
