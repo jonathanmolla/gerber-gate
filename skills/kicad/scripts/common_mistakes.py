@@ -126,6 +126,13 @@ def check_coil_diodes(ctx, w):
     return out + _open_common(ctx, w)
 
 
+def _coil_plug(w, net):
+    """A plug whose net or value says that a coil is connected there."""
+    leaf = net_leaf(net).upper()
+    return next((c for c, _, _ in w.on(net) if c["type"] == "connector" and not _CONTROL_WORD.search(leaf)
+                 and (_COIL_WORD.search(leaf) or re.search(r"STEPPER|28BYJ|SOLENOID|RELAY|MOTOR(?!OLA)", str(c.get("value")).upper()))), None)
+
+
 def _open_common(ctx, w):
     """A ULN2003 and its relatives have the diodes inside, but only the COM pin connects them to the supply (TI ULN2003A data sheet, section 7.3)."""
     from gate_checks import _finding, _label
@@ -139,7 +146,7 @@ def _open_common(ctx, w):
             continue
         coils = []
         for name, n in pins.values():
-            if n and not w.level(n) and not re.search(r"IN?\d|\dB|^B\d", _plain(name)) and not _clamped(ctx, w, n, GND) and (c := _coil_on(ctx, w, n, GND)):
+            if n and not w.level(n) and not re.search(r"IN?\d|\dB|^B\d", _plain(name)) and not _clamped(ctx, w, n, GND) and (c := _coil_on(ctx, w, n, GND) or _coil_plug(w, n)):
                 coils.append((c, n))
         if coils:
             out.append(_finding(ctx, "HP-009", comp, f"the COM pin of {_label(comp)} is not on the supply, so nothing takes the current of {', '.join(sorted({c['reference'] for c, _ in coils}))} when it switches off",
@@ -230,7 +237,7 @@ def check_usb_backfeed(ctx, w):
     return out
 
 
-_ISOLATOR = re.compile(r"ISO|ADUM|SI8\d|MAX149|ACS7|AMC1|HCPL|TLP|(?:EL|PC|LTV)-?8\d\d|ADM2[46]|opto|\d{4}[ST]?[-_]?1W|B\d{4}|TMR|TMA|TME|MGJ|NME|UCC2\d|1ED|2ED|RECOM|TRACO|LTM28|ACPL|6N13|HMC", re.I)
+_ISOLATOR = re.compile(r"ISO|ADUM|SI8\d|MAX149|ACS7|AMC1|HCPL|TLP|(?:EL|PC|LTV)-?8\d\d|ADM2[46]|opto|\d{4}[ST]?[-_]?1W|(?<![A-Z])B\d{4}|TMR|TMA|TME|MGJ|NME|UCC2\d|1ED|2ED|RECOM|TRACO|LTM28|ACPL|6N13|HMC", re.I)
 _GROUND_PIN = re.compile(r"[ADPS]GND\d*|GND[ADPS]?\d*|VSS[AD]?|(?:THERMAL_?)?PAD|EP|E?PAD")
 _JOINS = ("resistor", "inductor", "ferrite_bead", "net_tie", "jumper", "fuse", "switch", "diode")
 
@@ -289,7 +296,8 @@ def _pin_supply(w, chip):
     """The voltage of a processor's pins: 3.3 V for the kinds that have no other, else its highest named supply. None when that is not certain."""
     from gate_checks import _named_volts
     from pin_sheets import _THREE_VOLTS
-    rails = [_named_volts(w, n) for _, n in w.pins(chip["reference"]).values() if n and w.level(n) == POS]
+    # VIN and RAW feed the regulator of a module, not its pins
+    rails = [_named_volts(w, n) for name, n in w.pins(chip["reference"]).values() if n and w.level(n) == POS and _plain(name) not in ("VIN", "RAW")]
     known = [v[1] for v in rails if v]
     if _THREE_VOLTS.search(f"{chip.get('value')} {chip.get('lib_id')}"):
         return max((v for v in known if 1.7 <= v <= 3.6), default=3.3)

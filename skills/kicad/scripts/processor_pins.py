@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 
 from detector_helpers import is_fitted
-from esp_pins import _finding, _leaf, _names, reads_only
+from esp_pins import _SENSOR_NAMES, _finding, _leaf, _names, reads_only
 
 GND, POS = "ground", "positive"
 _IO = re.compile(r"(?<![A-Z0-9])(?:(?:GP)?IO_?|GPI|GP)(\d{1,2})(?!\d)")
@@ -33,10 +33,10 @@ _CHIPS = (
     (r"RP2350B", "", range(40, 48), (), ()),
     (r"RP2040|RP2350A|RASPBERRY ?PI[-_ ]?PICO|(?<![A-Z])PICO[-_ ]?(?:2|W|H)?(?![A-Z0-9])", r"DISPLAY|ICO-?D4|PROBE", range(26, 30), (), ()),
 )
-_SENSOR_NAMES = {"SENSOR_VP": 36, "SENSOR_VN": 39, "VDET_1": 34, "VDET_2": 35}        # on older symbols of the first ESP32 (ESP32-WROOM-32 data sheet, pin definitions)
 _NANO = re.compile(r"ATMEGA(?:328|168|88|48)|ARDUINO[-_ ]?(?:NANO|PRO[-_ ]?MINI)")
 _OTHER_NANO = re.compile(r"EVERY|NANO[-_ ]?(?:33|ESP|RP|R4|MATTER)|328PB")
 _POT = re.compile(r"POTENTIOMETER|R_POT|TRIMPOT|R_TRIM|(?<![A-Z])POTI?(?![A-Z])", re.I)
+_OPTO = re.compile(r"(?<![A-Z0-9])(?:PC|EL|LTV-?|TLP|K|FOD)8[1-5]\d|TLP\d{3}|4N[23]\d|OPTOCOUPLER")
 _LIGHT = re.compile(r"PHOTORES|R_PHOTO|(?<![A-Z])LDR|GL55\d\d", re.I)
 _ANALOG_OUT = re.compile(r"(?<![A-Z0-9])(?:INA(?:1[89]\d|21\d|24\d|28[1-6])|ACS7\d\d|TMP3[567]|LM35|LMT8\d|MCP970\d|AD8495)", re.I)
 _ANALOG_NAME = re.compile(r"(?:.*[_-])?(?:ADC\d?|ANALOG|AIN\d?)|ADC_?(?:IN)?_?\d?")
@@ -89,7 +89,7 @@ def _floats(ctx, w, net, ref):
         others = _between(w, c, n)
         if c["type"] == "switch" and others & {GND, POS} and not others >= {GND, POS} and len(_legs(w, c)) in (2, 4):
             opener = opener or c
-        elif c["type"] == "transistor" and re.fullmatch(r"[CD]\d?|COLLECTOR|DRAIN", pin) and others & {GND}:
+        elif (c["type"] in ("transistor", "optocoupler") or c["type"] == "ic" and _OPTO.search(_names(c))) and re.fullmatch(r"[CD]\d?|COLLECTOR|DRAIN", pin) and others & {GND}:
             opener = opener or c
         else:
             return None                                                 # a pull resistor, a chip, a plug: something else can set the level
@@ -125,8 +125,6 @@ def check_pin_abilities(ctx, w):
             if pin is not None:
                 used.setdefault(pin, (net, others))
                 label.setdefault(pin, name)
-        if len(used) < 2:
-            continue
         who = f"{ref} ({comp.get('value') or 'processor'})"
         if avr:
             analog, wifi, bare = {p for p in used if p[0] == "A"}, (), {("A", 6), ("A", 7)}

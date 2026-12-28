@@ -42,7 +42,20 @@ class OnlyReads(unittest.TestCase):
         self.assertEqual(said("ESP32-WROOM-32E", {"IO34": "SCK", "IO25": "SDI"}, dac, J("J1", "SCK", "GND")), [])       # something else may drive it
 
 
+    def test_after_the_recheck(self):
+        gate = part("Q1", "transistor", {"1": ("G", "ON"), "2": ("S", "GND"), "3": ("D", "LOAD")}, "2N7002")
+        self.assertEqual(said("ESP32-WROOM-32E", {"SENSOR_VP": "ON"}, gate), [("EP-002", "error")])
+        self.assertEqual(said("ESP32-WROOM-32E", {"IO35": "ON"}, chip("U2", "ULN2003A", I1="ON:input", O1="LAMP")), [("EP-002", "error")])
+        self.assertEqual(said("ESP32-WROOM-32E", {"IO34": "TX"}, chip("U2", "SIM800L", RXD="TX:input")), [("EP-002", "error")])
+        self.assertEqual(said("ESP32-WROOM-32E", {"IO34": "RX"}, chip("U2", "SIM800L", TXD="RX:output")), [])
+
+
 class Floating(unittest.TestCase):
+    def test_an_optocoupler(self):
+        opto = part("U5", "ic", {"1": ("A", "A4"), "2": ("K", "GND"), "3": ("E", "GND"), "4": ("C", "KEY")}, "PC817")
+        self.assertEqual(said("ESP32-WROOM-32E", {"IO34": "KEY"}, opto), [("EP-005", "error")])
+        self.assertEqual(said("ESP32-WROOM-32E", {"IO34": "KEY"}, opto, R("R1", "10k", "KEY", "+3V3")), [])
+
     def test_button(self):
         for value, pin in (("ESP32-WROOM-32E", "IO35"), ("ESP32-DevKitC", "SENSOR_VP/GPIO36"), ("Arduino_Nano_v3.x", "A7")):
             self.assertEqual(said(value, {pin: "KEY"}, button("KEY")), [("EP-005", "error")], value)

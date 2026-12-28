@@ -74,6 +74,8 @@ class CoilsWithoutDiode(unittest.TestCase):
         driver = lambda com: chip("U2", "ULN2003A", I1="IN1:input", O1="COIL:open_collector", GND="GND:power_in", COM=com)
         self.assertIn("COM pin of U2", said("HP-009", self.RELAY, driver("__unnamed_9"))[0][1])
         self.assertEqual(said("HP-009", self.RELAY, driver("+5V")), [])
+        stepper = part("J2", "connector", {"1": ("1", "+5V"), "2": ("2", "COIL")}, "28BYJ-48 STEPPER")
+        self.assertEqual(len(said("HP-009", stepper, driver("__unnamed_9"))), 1)
         self.assertEqual(said("HP-009", R("R1", "1k", "+5V", "COIL"), driver("__unnamed_9")), [])          # LEDs need no diode
 
 
@@ -193,6 +195,7 @@ class Grounds(unittest.TestCase):
         self.assertIn("never joined", said("NT-007", buck)[0][1])
         self.assertEqual(len(said("NT-007", chip("U1", "TPA3116D2", GND="GND:power_in", PGND1="PGND:power_in", PVCC="+12V:power_in"))), 1)
         self.assertEqual(said("NT-007", self.CPU, J("J1", "+3V3", "GND", "GNDA")), [])                    # the board at the other end can join them
+        self.assertEqual(len(said("NT-007", chip("U1", "TB6612FNG", PGND1="PGND:power_in", AGND="GND:power_in", VCC="+3V3:power_in"))), 1)
         cell = chip("U1", "BQ76920", VSS="BAT_GND:power_in", PGND="GND:power_in")
         self.assertEqual(said("NT-007", cell, nmos("Q1", "G1", "BAT_GND", "M"), nmos("Q2", "G2", "GND", "M")), [])        # the transistors of a battery protection
         self.assertEqual(said("NT-007", cell, R("R1", "0.005", "BAT_GND", "N"), nmos("Q2", "G2", "GND", "N")), [])
@@ -218,6 +221,7 @@ class DividerOverSupply(unittest.TestCase):
             return [f["summary"].split(" at pin")[0] for f in run_gate_checks(circuit(*parts, rails=[*RAILS, "VCC", "+1V1"])) if f["rule_id"] == "PW-014"]
         said_so = ["Possible: R1 and R2 give 6.0 V"]
         self.assertEqual(got("ATmega328P-AU", {"VCC": "+5V:power_in"}), said_so)
+        self.assertEqual(got("Arduino_Nano_v3.x", {"+5V": "+5V:power_out", "VIN": "+12V:power_in"}), said_so)
         self.assertEqual(got("Raspberry Pi Pico", {"3V3": "+3V3:power_out", "VSYS": "+5V:power_in"}), said_so)
         self.assertEqual(got("STM32F103C8T6", {"VDD": "+3V3:power_in"}, R("R3", "1k", "SENSE", "ADC"), C("C1", "100n", "ADC"), sense="ADC"), said_so)
         self.assertEqual(got("RP2040", {"IOVDD": "VCC:power_in", "DVDD": "+1V1:power_in"}, high="+5V"), [])                # 2.5 V; 1.1 V is only the core

@@ -18,6 +18,7 @@ from finding_schema import make_finding, make_provenance
 
 _GPIO = re.compile(r"(?<![A-Z0-9])(?:GP)?IO_?(\d{1,2})(?!\d)")
 _FLASH_NAMES = {"CLK": 6, "SD0": 7, "SD1": 8, "SD2": 9, "SD3": 10, "CMD": 11}      # the memory pins on older ESP32 symbols (ESP32-WROOM-32 data sheet, pin definitions)
+_SENSOR_NAMES = {"SENSOR_VP": 36, "SENSOR_VN": 39, "VDET_1": 34, "VDET_2": 35}        # the names of four pins on many symbols (same table)
 _BOOT = "it picks normal start or download mode"
 # chip: (its name, {pin start-up reads: what for}, pin that must be high, pins of the flash and PSRAM, pins that can only read)
 _CHIPS = (
@@ -69,7 +70,7 @@ def check_esp_pins(ctx, w):
         _, strapping, high, memory, read_only = chip
         used = {}                                                       # {GPIO number: (net, the other parts on it)}
         for name, net in w.pins(ref).values():
-            m = _GPIO.search((name or "").upper())
+            m = _GPIO.search(re.sub("|".join(_SENSOR_NAMES), lambda k: f"IO{_SENSOR_NAMES[k[0]]}", (name or "").upper()) if chip is _CHIPS[-1] else (name or "").upper())
             old = None if m or chip is not _CHIPS[-1] else next((n for t in re.split(r"[/\s]", (name or "").upper()) if (n := _FLASH_NAMES.get(t))), None)
             others = [x for x in w.on(net, ref) if x[0]["type"] != "test_point"] if net and not w.level(net) else []
             if m and others:
@@ -129,7 +130,7 @@ def _memory(ctx, comp, name, text, chip, used, memory):
 
 
 # an input by its name as well: many home-made symbols call every pin an input
-_WAITS = re.compile(r"MS[123]|M[0-2]|(?:N?STEP|DIR|SLEEP|SLP|N?EN|N?ENABLE|OE|SHDN|SCLK|SCK|SPICLK|MOSI|SDI|DIN|DI|SI|N?CS|N?SS|N?RST|N?RESET|LATCH|RCLK|SRCLK|SER|STCP|SHCP|PWM|LRCK|BCLK|BCK|MCLK|WS|TRIG|[AB]?IN[12]?|[AB]IN[12]|[HL]IN)[AB12]?")
+_WAITS = re.compile(r"MS[123]|M[0-2]|(?:N?STEP|DIR|SLEEP|SLP|N?EN|N?ENABLE|OE|SHDN|SCLK|SCK|SPICLK|MOSI|SDI|DIN|DI|SI|N?CS|N?SS|N?RST|N?RESET|LATCH|RCLK|SRCLK|SER|STCP|SHCP|PWM|LRCK|BCLK|BCK|MCLK|WS|TRIG|I\d|\dB|U?\d?RXD?\d?|[AB]?IN[12]?|[AB]IN[12]|[HL]IN)[AB12]?")
 
 
 def reads_only(ctx, w, comp, name, used, read_only, label, why):
