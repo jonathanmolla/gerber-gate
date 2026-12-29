@@ -43,7 +43,7 @@ From the test before: a smart ring whose motion sensor cannot work, a motor boar
 - **Standard questions for every review**, such as "what happens to each input when the board is off?"
 - **Reports that get to the point:** about a dozen errors and warnings on a typical board.
 - **More than 4,700 automatic tests**, all passing.
-- **Installation in two lines**, as a Claude plugin, on Windows, macOS and Linux.
+- **Installation in two lines**, as a Claude plugin, tested on Windows and Linux.
 - **A fair way to measure.** The known mistakes are written down from the makers' own words before a board is downloaded, and the reviewer is not told that anything is wrong.
 
 ## What comes next

@@ -86,7 +86,7 @@ You need [Claude Code](https://code.claude.com), Python 3.10 or newer, and a KiC
 /plugin install gerber-gate@gerber-gate
 ```
 
-That works the same on Windows, macOS and Linux. To get the newest checks later, run `claude plugin update gerber-gate@gerber-gate` in a terminal and start Claude Code again.
+It is tested on Windows and Linux, and macOS uses the same scripts. To get the newest checks later, run `claude plugin update gerber-gate@gerber-gate` in a terminal and start Claude Code again.
 
 Then open your KiCad project folder in Claude Code and ask:
 
