@@ -227,6 +227,9 @@ All PCB analysis sections now produce findings with the rich format (detector, r
 - **KD-001**: What KiCad's own design rule check found, one finding per kind of problem. `analyze_pcb.py` runs it by itself when `kicad-cli` (KiCad 8 or newer) is installed; it checks a copy and leaves the project untouched. `error` = copper touches other copper, a hole or the edge (half-holes, a pad placed twice and bare copper inside one part are warnings: ask whether they are meant); `warning` = under the board's own limit. `kicad_drc.not_shown` counts the remarks left out (silkscreen, libraries). Set `KICAD_CLI` if it is installed in an unusual place; `--no-kicad-drc` skips it
 - **KD-000** (info): that check did not run, with the reason. Say so in the report, and ask the user to run Inspect, Design Rules Checker in KiCad
 - **KD-002** (info): the board's own settings switch off KiCad checks that matter, so problems of those kinds may be missing. Name them in the report
+- **KD-003**: The copper areas as saved in the file are out of date. `error` = the saved copper joins two nets, `warning` = it comes too close. KD-001 checks the refilled areas, so this fault is only in the file and in Gerbers made from it. Tell the user to press B, save, and export the Gerbers again
+- **ES-003**: The track from a connector to a chip passes a surge protector by: the protector sits on a side branch of more than 5 mm, or behind the chip (--full mode)
+- **CL-001 / CL-002**: The track of a crystal is over 25 mm, or over 10 mm with two or more layer changes; the clock from an RP2040 or RP2350 to its flash is over 30 mm or changes layer three times (--full mode). The limits are our choice
 - **HC-001**: Copper across an unplated hole, our own check for computers without KiCad (--full mode)
 - **HC-002**: A plated hole as large as its pad (--full mode). `error` = no copper ring is left; `warning` = two sides have none, which is meant at half holes on a board edge
 - **MK-001**: A filled area drawn on a solder mask layer that uncovers soldered pads of several nets (--full mode). Always "possible": ask whether the area is meant
@@ -703,6 +706,13 @@ All schematic rule findings appear in `findings[]`. The following rule IDs are p
 | PO-008 | `check_series_pairs` | BAV99 or BAT54S with the signal on an end and a supply on the middle pin | error |
 | NT-007 | `check_split_grounds` | Two grounds of one chip (GND and GNDA) that no net tie, resistor, bead or jumper joins | error |
 | PW-014 | `check_divider_over_supply` | Divider that gives a processor's pin more than the processor's supply | warning |
+| PW-015 | `check_surge_rating` | Capacitor rated for less than the surge diode on its supply lets through (about 1.62 times the diode's number) | warning, info |
+| XP-009 | `check_shared_fault_line` | Fault, alert or interrupt line shared by two or more plugs, without a pull-up on this board | warning |
+| XP-010 | `check_programming_header` | Header with serial or SWD lines and no ground pin; info when a small ground plug may serve | warning, info |
+| RV-011 | `check_bipolar_drive` | Bipolar transistor that feeds a load from its emitter while a processor drives the base: the load gets at most about 4 V | warning |
+| SP-003 | `check_bipolar_drive` | Bipolar base on a processor's pin without a resistor | warning |
+| PO-009 | `check_battery_switch` | N-channel MOSFET where the switch between USB and battery needs a P-channel one | warning |
+| PO-010 | `check_battery_plug` | XT30, XT60 or XT90 with plus on pad 1, which KiCad's footprint marks as minus | error |
 | XP-006 | `check_serial_lines` | Send and receive exchanged | error |
 | XP-007 | `check_missing_pads` | Pin order of a Qwiic or STEMMA QT connector | error |
 | RS-001 | `audit_rail_sources` | Rail has no declared source (no power_out pin, no PWR_FLAG, no bridged-jumper or regulator output; a power mux's output counts only through a sourced input) | warning |
@@ -782,7 +792,7 @@ python3 <skill-path>/scripts/diff_analysis.py \
     analysis/deep_review.prev.json analysis/deep_review.json --text
 ```
 
-Big BOM: chunk by subsystem, or fan out per IC-group with subagents. See `references/deep-review.md` for comparison heuristics per part class, pair-check patterns, and helper-script conventions. `analysis/design_context.json` (if present) steers priorities — e.g. automotive tightens derating attention. Optional; never block on it.
+Answer the "Questions for every board" in `references/deep-review.md` on every board. Big BOM: chunk by subsystem, or fan out per IC-group with subagents. See `references/deep-review.md` for comparison heuristics per part class, pair-check patterns, and helper-script conventions. `analysis/design_context.json` (if present) steers priorities — e.g. automotive tightens derating attention. Optional; never block on it.
 
 ## Reference Files
 
@@ -790,7 +800,7 @@ Detailed methodology and format documentation lives in reference files. Read the
 
 | Reference | Lines | When to Read |
 |-----------|-------|-------------|
-| `deep-review.md` | 195 | Deep Review pass: per-part-class comparison heuristics, pair checks, helper-script conventions, fan-out |
+| `deep-review.md` | 213 | Deep Review pass: per-part-class comparison heuristics, pair checks, helper-script conventions, fan-out |
 | `schematic-analysis.md` | 1167 | Deep schematic review: datasheet validation, design patterns, error taxonomy, tolerance stacking, GPIO audit, motor control, battery life, supply chain |
 | `pcb-layout-analysis.md` | 447 | Advanced PCB: impedance calculations, differential pairs, return paths, copper balance, edge clearance, copper-sensitive components (capacitive touch, antennas), custom analysis scripts |
 | `output-schema.md` | 347 | Full analyzer JSON schema with field names, types, and common extraction patterns |

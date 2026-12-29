@@ -172,6 +172,28 @@ class Merge(unittest.TestCase):
         self.assertIn("KiCad's standard rule", rule(merged({**report(odd), "_own_rules": False}), "KD-001")[0]["summary"])
 
 
+class SavedCopper(unittest.TestCase):
+    CLEAR = "Clearance violation (zone clearance 0.2000 mm; actual {} mm)"
+
+    def got(self, saved, now=()):
+        return rule(merged({**report(*now), "_saved": saved}), "KD-003")
+
+    def test_a_short_in_the_saved_copper(self):
+        short = v("clearance", self.CLEAR.format("0.0000"), "Via [/Q4_G] on F.Cu - B.Cu", "Zone [GND] on In1.Cu, priority 0")
+        f = self.got([short])
+        self.assertEqual([x["severity"] for x in f], ["error"])
+        self.assertEqual(f[0]["nets"], ["/Q4_G", "GND"])
+        self.assertEqual(self.got([short], [short]), [])        # still there after refilling: KD-001 says it
+        self.assertEqual(self.got(None), [])
+
+    def test_only_close_is_a_warning(self):
+        near = lambda a: v("clearance", self.CLEAR.format(a), "Via [/A] on F.Cu - B.Cu", "Zone [GND] on In1.Cu, priority 0")
+        self.assertEqual([x["severity"] for x in self.got([near("0.0500")])], ["warning"])
+        self.assertEqual(self.got([near("0.1900")]), [])
+        track = v("clearance", self.CLEAR.format("0.0000"), "Via [/A] on F.Cu - B.Cu", "Track [GND] on F.Cu, length 1.0 mm")
+        self.assertEqual(self.got([track]), [])                 # no copper area
+
+
 class RunIt(unittest.TestCase):
     def test_kicad_gets_a_copy(self):
         seen = []

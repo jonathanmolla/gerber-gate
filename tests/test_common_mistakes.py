@@ -256,5 +256,89 @@ class ProgramErrors(unittest.TestCase):
         self.assertEqual(lookup_regulator_vref("R-78B5.0-2.0", "x:y"), (5.0, "fixed_suffix"))
 
 
+
+def cap(ref, a, value, b="GND"):
+    return part(ref, "capacitor", {"1": ("~", a), "2": ("~", b)}, value)
+
+
+def plug(ref, *nets, value="Conn", **more):
+    return part(ref, "connector", {str(i): (f"Pin_{i}", n) for i, n in enumerate(nets, 1)}, value, **more)
+
+
+def esp(ref="U1", **pins):
+    return part(ref, "ic", {str(i): (k, n) for i, (k, n) in enumerate(pins.items(), 1)}, "ESP32-WROOM-32E")
+
+
+def npn(ref, base, emitter, collector, value="TIP120"):
+    return part(ref, "transistor", {"1": ("B", base), "2": ("C", collector), "3": ("E", emitter)}, value)
+
+
+class FifthList(unittest.TestCase):
+    def test_capacitor_below_the_clamp(self):                                          # ecu C1: 50 V behind an SMBJ33A
+        d = diode("D1", "GND", "+12V", "SMBJ33A")
+        got = said("PW-015", d, cap("C1", "+12V", "100uF 50V"), cap("C2", "+12V", "2.2uF 100V"))
+        self.assertEqual(len(got), 1)
+        self.assertIn("C1 on", got[0][1])
+        self.assertNotIn("C2", got[0][1])
+        self.assertEqual(said("PW-015", d, cap("C2", "+12V", "100nF")), [])            # no rating given
+        self.assertEqual(said("PW-015", diode("D1", "GND", "+5V", "SMBJ5.0A"), cap("C1", "+5V", "10uF 6.3V")), [])
+
+    def test_shared_fault_line(self):                                                  # stpc: four card slots
+        cards = [plug("J1", "nFAULT"), plug("J2", "nFAULT")]
+        mcu = esp(IO4="nFAULT", GND="GND")
+        self.assertEqual(len(said("XP-009", mcu, *cards)), 1)
+        self.assertEqual(said("XP-009", mcu, *cards, R("R1", "10k", "nFAULT", "+3V3")), [])
+        self.assertEqual(said("XP-009", mcu, cards[0]), [])
+        self.assertEqual(said("XP-009", esp(IO4="DATA", GND="GND"), plug("J1", "DATA"), plug("J2", "DATA")), [])
+
+    def test_bipolar_drive(self):                                                      # heat: TIP120 on an Arduino
+        mcu = esp(IO4="PWM", GND="GND")
+        self.assertEqual(len(said("RV-011", mcu, npn("Q1", "PWM", "OUT", "+12V"))), 1)
+        self.assertEqual(said("RV-011", mcu, npn("Q1", "PWM", "OUT", "+5V")), [])      # a follower on 5 V may be meant
+        self.assertEqual(len(said("SP-003", mcu, npn("Q1", "PWM", "GND", "LOAD"))), 1)
+        self.assertEqual(said("SP-003", mcu, npn("Q1", "B", "GND", "LOAD"), R("R1", "1k", "PWM", "B")), [])
+        self.assertEqual(said("SP-003", mcu, nmos("Q1", "PWM", "GND", "LOAD")), [])
+
+    def test_battery_switch(self):                                                     # nixos Q1
+        q = lambda value: nmos("Q1", "VBUS", "VSEL", "VBAT", value)
+        down = R("R3", "100k", "VBUS", "GND")
+        self.assertEqual(len(said("PO-009", q("DMG2302U"), down)), 1)
+        self.assertEqual(said("PO-009", q("DMG2305UX"), down), [])
+        self.assertEqual(said("PO-009", q("DMG2302U")), [])
+
+    def test_programming_header(self):                                                 # nanoleaf J2
+        mcu = esp(TXD0="TX0", RXD0="RX0", GND="GND")
+        head = lambda *n: plug("J2", *n, lib="Connector_Generic:Conn_01x03")
+        self.assertEqual([x[0] for x in said("XP-010", mcu, head("RX0", "TX0", "+3V3"))], ["warning"])
+        self.assertEqual(said("XP-010", mcu, head("RX0", "TX0", "GND")), [])
+        self.assertEqual([x[0] for x in said("XP-010", mcu, head("RX0", "TX0", "+3V3"), plug("J3", "GND"))], ["info"])
+
+    def test_battery_plug(self):                                                       # tarsus, alia, bms40
+        xt = lambda *n: plug("J1", *n, footprint="Connector_AMASS:AMASS_XT60PW-M_1x02_P7.20mm_Horizontal")
+        self.assertEqual([x[0] for x in said("PO-010", xt("VBAT", "GND"))], ["error"])
+        self.assertEqual([x[0] for x in said("PO-010", xt("BP", "BM"))], ["error"])
+        self.assertEqual(said("PO-010", xt("GND", "VBAT")), [])
+        self.assertEqual(said("PO-010", plug("J1", "VBAT", "GND", footprint="Connector_JST:JST_PH_B2B-PH-K")), [])
+
+    def test_pico_and_the_boards_own_supply(self):                                     # stpc: AP63205 on VBUS
+        pico = lambda net: part("A1", "ic", {"40": ("VBUS", net), "39": ("VSYS", "VSYS"), "38": ("GND", "GND")}, "RaspberryPi_Pico", lib="MCU_Module:RaspberryPi_Pico")
+        buck = part("U1", "ic", {"1": ("FB", "+5V"), "2": ("VIN", "+12V"), "3": ("SW", "SW"), "4": ("GND", "GND")}, "AP63205")
+        self.assertEqual(len(said("PW-012", pico("+5V"), buck, L("L1", "SW", "+5V"))), 1)
+        self.assertEqual(said("PW-012", pico("VBUS"), buck, L("L1", "SW", "+5V")), [])
+
+    def test_crystal_load_in_the_part_number(self):
+        from signal_detectors import crystal_load_by_part as load
+        self.assertEqual([load(x) for x in ("X322524MOB4SI", "ABM8G-14.7456MHZ-18-D2Y-T", "ABM8W-24.0000MHZ-4-D1X-T3", "12MHz")], [12.0, 18.0, None, None])
+
+    def test_i2c_line_to_a_plug(self):                                                 # vandimmer: chip pins called IO8, IO9
+        from validation_detectors import validate_i2c_bus
+        mcu = esp(IO8="I2C_SDA", IO9="I2C_SCL", GND="GND")
+        run = lambda *p: [f["summary"] for f in validate_i2c_bus(circuit(mcu, *p, rails=RAILS))]
+        out = plug("J1", "I2C_SDA", "I2C_SCL", "+3V3", "GND")
+        self.assertEqual(len(run(out)), 2)
+        self.assertEqual(len(run(out, R("R1", "4k7", "I2C_SDA", "+3V3"))), 1)
+        self.assertEqual(run(out, R("R1", "4k7", "I2C_SDA", "+3V3"), R("R2", "4k7", "I2C_SCL", "+3V3")), [])
+        self.assertEqual(run(), [])
+
 if __name__ == "__main__":
     unittest.main()

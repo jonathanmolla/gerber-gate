@@ -876,7 +876,7 @@ def check_pad_nets(schematic: dict, pcb: dict | None, recorder=None) -> list[dic
 
     tally = collections.Counter((s, b) for s, b, _ in seen if b)
     of_sch, of_board = {}, {}
-    for (s, b), _ in sorted(tally.items(), key=lambda x: (-x[1], str(x[0]))):
+    for (s, b), _ in sorted(tally.items(), key=lambda x: (-x[1], x[0][0].rpartition('/')[2] != x[0][1].rpartition('/')[2], str(x[0]))):   # the same name decides a tie
         if s not in of_sch and b not in of_board:
             of_sch[s], of_board[b] = b, s
     # a net that no pad agrees on yet is a pair of its own; only pads that left their net count

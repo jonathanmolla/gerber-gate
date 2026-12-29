@@ -70,6 +70,24 @@ commands below from the hardware project directory.
 **Connectors** — current per pin vs load (cross_analysis CC-001 is
 the fact source), mating cycles, keying/pinout vs the mating side.
 
+## Questions for every board
+
+Ask each one on every board and write the answer down, also when it is "fine". Makers' own repairs show that these are the ones a review forgets.
+
+1. **Board switched off, cable still connected.** For every input that comes from outside (audio, USB, a sensor, another board): what flows into
+   the unpowered chip? Compare with its absolute maximum, often "supply + 0.3 V", which is 0.3 V without a supply. Then the other way round: with
+   USB pulled out, does something still feed the supply, and at which voltage does it stay?
+2. **Unused pins.** What does the datasheet ask for on each pin that the design leaves open: ground, supply, a resistor, or nothing? Displays
+   and radio parts are strict about it.
+3. **Place of each protection part.** Follow the track: connector first, then the pad of the protector, then the chip. Rule ES-003 finds side
+   branches when a board file exists; with only a schematic, note it as something to watch in the layout. Is the protector on the connector's side of the
+   series resistor?
+4. **Clocks.** Length and number of layer changes from each crystal and to each flash or SD card (CL-001, CL-002), and the crystal's load
+   capacitance from its exact part number against its two capacitors.
+5. **Symbols with names instead of pad numbers**, and parts from home-made libraries: compare the net of every pad on the board with the pin table
+   of the datasheet, pad by pad. XV-005 on such a part is a reason to do this, not an answer.
+6. **Shared lines.** Who pulls each open-drain line (fault, interrupt, I2C) high, on this board or on the other one?
+
 ## Interacting-pair checks
 
 After the per-IC loop, look between parts:

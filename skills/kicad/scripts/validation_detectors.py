@@ -1732,6 +1732,23 @@ def _bus_pins_by_name(ctx: AnalysisContext, ic: dict) -> tuple | None:
     return pair if len(chips[0] & chips[1]) > 1 else None
 
 
+def _bus_to_a_plug(ctx: AnalysisContext, known: set) -> list[tuple]:
+    """(chip, SDA net, SCL net) of buses that only the net names show: a processor whose I2C pins are called IO8 and IO9, and a plug."""
+    out = []
+    for sda in ctx.nets:
+        if not re.search(r"(?<![A-Z])SDA(?![A-Z])", sda.upper()) or re.search(r"DDC|HDMI|EDID", sda.upper()):
+            continue
+        scl = next((n for n in (sda.replace('SDA', 'SCL'), sda.replace('SDA', 'SCK'), sda.replace('sda', 'scl')) if n != sda and n in ctx.nets), None)
+        if not scl or {sda, scl} & known:
+            continue
+        kinds = [{(c['type'], c['reference']) for p in ctx.nets[n]['pins'] if (c := ctx.comp_lookup.get(p['component'])) and is_fitted(c)} for n in (sda, scl)]
+        both = kinds[0] & kinds[1]
+        chips = sorted(r for k, r in both if k == 'ic')
+        if chips and any(k == 'connector' for k, _ in both):
+            out.append((chips[0], sda, scl))
+    return out
+
+
 def validate_i2c_bus(ctx: AnalysisContext) -> list[dict]:
     """PR-001: Validate I2C bus integrity — pull-ups, values, address conflicts."""
     findings: list[dict] = []
@@ -1767,6 +1784,10 @@ def validate_i2c_bus(ctx: AnalysisContext) -> list[dict]:
         bus = i2c_buses.setdefault(f'{sda_net}:{scl_net}', {'sda_net': sda_net, 'scl_net': scl_net, 'devices': [], 'by_name': True})
         if bus.get('by_name') or _address_straps(ctx, ref):                # a chip nobody knows and without address pins proves no conflict
             bus['devices'].append(ref)
+
+    known = {n for bus in i2c_buses.values() for n in (bus['sda_net'], bus['scl_net'])}
+    for ref, sda_net, scl_net in _bus_to_a_plug(ctx, known):
+        i2c_buses[f'{sda_net}:{scl_net}'] = {'sda_net': sda_net, 'scl_net': scl_net, 'devices': [ref], 'by_name': True}
 
     for bus_key, bus in i2c_buses.items():
         sda, scl = bus['sda_net'], bus['scl_net']

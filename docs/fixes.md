@@ -318,7 +318,34 @@ Sources: ESP-IDF Programming Guide v5.5, GPIO and ADC pages of each chip; Microc
 
 Sources: level of WS2812B 0.7 VDD (Worldsemi WS2812B page 3), of SK6812MINI-E 0.7 VDD (OPSCO Rev. 04 page 6), of 74HC595 3.15 V at 4.5 V (TI SCLS041J page 4); output capacitor of TPS63000 15 µF (TI SLVS520 section 8.2.2.3.2); GPIO8 of the ESP32-C6 (Espressif module datasheets, boot mode table); gate limits: AO3401A ±12 V (Alpha & Omega), DMP2035U and DMG3415U ±8 V (Diodes), IRLML6401 ±8 V (IRF), DMG2305UX ±8 V and IRLML6402 ±12 V (distributors' listings).
 
+## Gaps 77 to 88 (2026-12-28 and 29)
+
+These rules were written with the 45 faults of the fifth list in view, so what they catch there is no fair score. That one stays 7 of 45.
+
+| Gap | What is new | Faults it now finds |
+|---|---|---|
+| 77 | KD-003: KiCad checks the copper as saved too, not only refilled | mvave 1 |
+| 78 | PR-001 knows a bus by its net names when it runs from a chip to a plug | vandimmer 1, meanwell 1 |
+| 79 | XT-001 takes the load from the crystal's part number (Abracon's code; LCSC C70590, 12 pF) | uarthub 1 |
+| 80 | PW-015: capacitor rated below the surge diode's clamping voltage | ecu 1, ecu 2 |
+| 81 | PW-012 knows the VBUS pin of a Pico | stpc 1 |
+| 82 | XP-009: a shared fault line without a pull-up | stpc 2 |
+| 83 | CL-001, CL-002: clock tracks, measured along the copper from pad to pad | ds2000 1, ds2000 2 |
+| 84 | ES-003: the track passes the protector by. A protector behind a series resistor (tome 2) is only a question of the review: it still protects the chip | none on this list |
+| 85 | XV-006 names the right part when two pairings of nets are equally good | ring 1 |
+| 86 | RV-011, SP-003, PO-009 | heat 1, heat 2, nixos 1 |
+| 87 | XP-010, PO-010. Pin order of JST battery plugs has no standard, so fsc 2 stays open | nanoleaf 1, bms40 1 |
+| 88 | "Questions for every board" in `references/deep-review.md` | for the review |
+
+PO-010 also finds three XT plugs on older boards. Two makers (tarsus, alia) later exchanged exactly these wires; the third board (spf) still has battery minus on the pad that is printed "+".
+
+The search in KiCad's symbol libraries is kept for the run and skips libraries that cannot fit: the tests of `test_common_mistakes.py` take 8 s instead of 50.
+
+Sources: clamping voltages from Littelfuse's SMAJ, SMBJ and SMCJ tables; polarity from KiCad 10's Connector_AMASS footprints; crystal C70590 from LCSC's page; Abracon's code from distributor listings (ABM8G-14.7456MHZ-18-D2Y-T is 18 pF).
+
 ## Limits we chose
+
+- ES-003's 5 mm, CL-001's 25 mm (10 mm with two vias) and CL-002's 30 mm (three vias) are our choices, set so that ordinary boards stay quiet: 11 lines on 107 boards.
 
 - HP-004's 4.7 nF for drivers with separate transistors, 1.5 nF for chips with their own, HP-005's 470 ohm and HP-007's 0.8 V are our choices, far from usual values, so the findings say "Possible".
 - GP-001: a gap matters from a sixth of the distance that the signal's edge spans, at 5.6 ps/mm: 9 mm for USB, SPI and clocks, 1.2 mm for the very fast ones; half of it is a warning. The sixth is a common rule of thumb and our choice. Edge times: 300 ps (USB-IF, USB 2.0 Electrical Compliance Test Specification v1.08) and 42.5 ps (Diodes, HDMI 2.0 compliance report of the PI3HDX1204B1), both read from search results.

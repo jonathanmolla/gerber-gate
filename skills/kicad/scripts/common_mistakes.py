@@ -8,6 +8,13 @@ XP-008  an auto-reset transistor with its emitter on ground instead of on the ot
 PO-008  a double diode (BAV99, BAT54S) with the signal on an end instead of in the middle
 NT-007  two grounds of one chip that nothing on the board joins
 PW-014  a divider that gives a processor's pin more than the processor's supply
+PW-015  a capacitor rated for less than the surge diode on its net lets through
+XP-009  a fault line that several plug-in cards pull low and nothing pulls high
+RV-011  a bipolar transistor that drives a load from its emitter, with a base that only gets the processor's level
+SP-003  a bipolar base on a processor's pin without a resistor
+PO-009  an N-channel MOSFET with its source towards the load on the plus side and a gate that cannot rise above it
+XP-010  a programming header without ground
+PO-010  a battery plug (AMASS XT30, XT60, XT90) with plus on the pad that is minus on KiCad's footprint
 """
 
 from __future__ import annotations
@@ -16,6 +23,7 @@ import re
 
 from detector_helpers import is_fitted
 from kicad_core.netnames import net_leaf
+from kicad_core.values import highest_rated_voltage
 
 GND, POS, NEG = "ground", "positive", "negative"
 
@@ -40,6 +48,16 @@ _MODULE = re.compile(r"xiao|pico(?!f)|(?<![a-z])nano|super[-_ ]?mini|d1[-_ ]?min
 _SUPPLY_PIN = re.compile(r"\+?(?:3V3|3\.3V|5V|5V0|VIN|VCC|VDD|VBAT|BAT\+?|VSYS|VBUS|RAW|V\+)(?:_?(?:OUT|IN))?")
 _IO_PIN = re.compile(r"(?<![A-Z])(?:GP|GPIO|IO|P[A-D]|A|D|EN|RUN|N?RST|N?RESET|BOOT|[AI]O?REF|AREF|VREF|3V3_?EN)_?\d*(?![A-Z0-9])")
 _SERIES_PAIR = re.compile(r"(?<![A-Z0-9])(?:BAV99|BAV199|MMBD7000|BAT54S|BAS40-?04|BAS70-?04|BAR43S)(?!\d)", re.I)
+_PICO = re.compile(r"(?:raspberry ?pi|rpi|(?<![a-z])mcu_module:?)[-_ ]*(?:[a-z_]*)pico|^pico[-_ ]?(?:2|w|2w|h|wh)?(?![a-z])", re.I)
+_SMJ = re.compile(r"(?<![A-Z0-9])(?:SM[ABCF]J|SMAF|P6SMBJ|1\.5SMCJ|5\.0SMDJ|SMDJ)(\d+(?:\.\d+)?)C?A(?![0-9])", re.I)
+_FAULT_LINE = re.compile(r"(?:[/!]|N_?)?(?:FAULT|FLT|IRQ|ALERT|INTR?|ERR(?:OR)?)(?:_?N|_?B|#)?")
+_NPN = re.compile(r"NPN|(?<![A-Z0-9])(?:TIP12[012]|TIP3[13]|TIP41|2N2222|2N3904|MMBT3904|MMBT2222|BC547|BC337|BC817|BC847|S8050|SS8050|2SC\d|TIP102|BD139)", re.I)
+_N_FET = re.compile(r"NMOS|N[-_ ]?MOS|N[-_ ]?CH|(?<![A-Z0-9])(?:DMG2302|DMG3414|AO3400|AO3402|SI2300|SI2302|BSS138|2N7002|IRLML2502|IRLML6344|IRLML6244|IRLZ44|FDN337|DMN\d)", re.I)
+_PROCESSOR = re.compile(r"ESP32|ESP8266|WROOM|STM32|ATMEGA|ATTINY|ATSAM|SAMD|RP20|RP23|NRF5|(?<![A-Z])PIC\d|ARDUINO|TEENSY|XIAO|PICO(?!F)|GD32|CH32|LPC\d|MSP430|WT0132|74[A-Z]{1,4}\d", re.I)
+_FROM_USB = re.compile(r"\+?(?:USB_?)?(?:VBUS|VUSB|USB_?5V|5V_?USB)(?:_?IN)?")
+_FROM_CELL = re.compile(r"\+?(?:V?BATT?(?:ERY)?|BAT_?P|LIPO|V_?CELL)\+?")
+_PLUS_WIRE = re.compile(r"(?:V?BATT?(?:ERY)?|PACK|B|P|V|VIN|LIPO)_?(?:\+|P|POS)|\+?V?BATT?(?:ERY)?|\+BATT|VIN|\+\d.*")
+_MINUS_WIRE = re.compile(r"(?:V?BATT?(?:ERY)?|PACK|B|P)_?(?:-|M|N|NEG)")
 _LEG = re.compile(r"([EBCGDS])(\d?)")
 
 
@@ -210,7 +228,9 @@ def check_usb_backfeed(ctx, w):
         return nets
     out, seen = [], set()
     for plug in ctx.components:
-        if not _takes_usb_power(ctx, w, plug):
+        # a Pico's VBUS pin is the 5 V of its own USB socket (Raspberry Pi Pico datasheet, 2.1 and 4.5)
+        pico = plug["type"] != "connector" and is_fitted(plug) and _PICO.search(f"{plug.get('value')} {plug.get('lib_id')}")
+        if not pico and not _takes_usb_power(ctx, w, plug):
             continue
         for net in {n for name, n in w.pins(plug["reference"]).values() if _plain(name) in ("VBUS", "VCC", "+5V") and n and w.level(n) != GND} - seen:
             seen.add(net)
@@ -225,6 +245,8 @@ def check_usb_backfeed(ctx, w):
                     coil = part["type"] == "inductor" or any(c["type"] == "inductor" for c, _, _ in (w.on(far) if far else ()))      # a boost converter ends in a diode, with its coil before it
                     makers += [(c, pin, part, n) for c, pin, _ in (w.on(far) if far and coil else ()) if c["type"] == "ic" and (_SWITCH_PIN if part["type"] == "diode" else _SWITCH_OR_OUT).fullmatch(_plain(pin))]
             for chip, pin, coil, at in makers:
+                if chip is plug:
+                    continue
                 inputs = [n for name, n in w.pins(chip["reference"]).values() if _INPUT_PIN.fullmatch(_plain(name)) and n]
                 if set(group) & set(inputs) or not inputs or all(w.level(n) == GND for n in inputs) or _MODULE.search(f"{chip.get('value')} {chip.get('lib_id')}"):
                     continue                                            # a boost converter that runs from VBUS, or a module with a USB socket of its own
@@ -411,5 +433,162 @@ def check_series_pairs(ctx, w):
     return out
 
 
-COMMON_MISTAKES = (check_coil_diodes, check_bridged_parts, check_usb_backfeed, check_module_without_supply, check_auto_reset, check_series_pairs, check_split_grounds,
+def check_surge_rating(ctx, w):
+    """A surge diode SMxJ24A holds 24 V off and lets through 38.9 V at its full pulse: 1.62 times its number, from Littelfuse's SMAJ, SMBJ and SMCJ
+    tables (SMBJ15A 24.4 V, SMBJ33A 53.3 V, SMBJ58A 93.6 V)."""
+    from gate_checks import _finding, _name
+    out = []
+    for comp in _each(ctx, "diode"):
+        m = _SMJ.search(f"{comp.get('mpn')} {comp.get('value')}")
+        ends = [n for _, n in w.pins(comp["reference"]).values()]
+        if not m or len(ends) != 2 or float(m[1]) < 10 or sum(w.level(n) == GND for n in ends) != 1:
+            continue
+        net = next(n for n in ends if w.level(n) != GND)
+        nets = [net]
+        for n in nets:
+            for c, _, _ in w.on(n) if len(nets) < 6 else ():
+                if _two_ends(w, c) and c["type"] in ("ferrite_bead", "fuse", "net_tie") and (far := w.far(c["reference"], n)) and far not in nets and w.level(far) != GND:
+                    nets.append(far)
+        clamp = float(m[1]) * 1.62
+        weak = {}
+        for n in nets:
+            for c, _, _ in w.on(n):
+                rated = highest_rated_voltage(c.get("value") or "") if c["type"] == "capacitor" and _two_ends(w, c) and w.level(w.far(c["reference"], n)) == GND else None
+                if rated and rated < clamp * 0.97:
+                    weak[c["reference"]] = rated
+        if weak:
+            low = min(weak.values())
+            hard = low < float(m[1]) * 1.11                             # below the voltage at which the diode starts to conduct at all
+            out.append(_finding(ctx, "PW-015", comp, f"{', '.join(sorted(weak))} on {_name(net)} {'are' if len(weak) > 1 else 'is'} rated {low:g} V, and {comp['reference']} ({m[0]}) lets surges of up to about {clamp:.0f} V through",
+                                "A surge diode only holds the supply near its clamping voltage. Capacitors behind it see that voltage during the surge.",
+                                f"Use capacitors for at least {clamp:.0f} V there, or a surge diode with a lower clamping voltage if the supply allows it.", [net], False, "Capacitors can fail during a surge",
+                                sorted(weak), severity="warning" if hard or low < clamp * 0.95 else "info"))
+    return out
+
+
+def check_shared_fault_line(ctx, w):
+    from gate_checks import _finding, _name
+    out = []
+    for net in ctx.nets:
+        leaf = re.sub(r"[{}~\s]", "", net_leaf(net)).upper()
+        if not _FAULT_LINE.fullmatch(leaf) or w.level(net):
+            continue
+        on = w.on(net)
+        plugs = {c["reference"] for c, _, _ in on if c["type"] == "connector"}
+        chips = [c for c, _, _ in on if c["type"] in ("ic", "module")]
+        if len(plugs) < 2 or len(chips) != 1 or {c["type"] for c, _, _ in on} - {"connector", "ic", "module", "test_point"}:
+            continue
+        out.append(_finding(ctx, "XP-009", chips[0], f"{_name(net)} is shared by {len(plugs)} plugs and {chips[0]['reference']}, and nothing on this board pulls it high",
+                            "Fault and interrupt lines that several cards share are normally open drain: each card can only pull the line low. Without a pull-up its level is undefined when no card reports a fault.",
+                            f"Add a pull-up (about 10 kΩ) from {_name(net)} to the processor's supply, or switch on the processor's own pull-up in software.", [net], False, "False or missed fault signals", sorted(plugs)))
+    return out
+
+
+def _bipolar(comp):
+    return bool(_NPN.search(f"{comp.get('value')} {comp.get('lib_id')} {comp.get('description')}")) and not _P_TYPE.search(f"{comp.get('value')} {comp.get('lib_id')}")
+
+
+def _legs_by_name(w, comp):
+    found = {}
+    for name, net in w.pins(comp["reference"]).values():
+        if (m := _LEG.fullmatch(_plain(name))) and not m[2]:
+            found.setdefault(m[1], net)
+    return found
+
+
+def _logic_pin(ctx, w, net, ref):
+    """The processor or logic chip whose signal pin is on the net."""
+    return next((c for c, pin, _ in w.on(net, ref) if c["type"] in ("ic", "module") and not _SUPPLY_PIN.fullmatch(_plain(pin)) and _PROCESSOR.search(f"{c.get('value')} {c.get('lib_id')} {c.get('mpn')}")), None)
+
+
+def check_bipolar_drive(ctx, w):
+    from gate_checks import _finding, _label, _name
+    out = []
+    for comp in _each(ctx, "transistor"):
+        legs = _legs_by_name(w, comp)
+        if not _bipolar(comp) or not {"B", "C", "E"} <= set(legs) or not all(legs[k] for k in "BCE") or w.level(legs["B"]):
+            continue
+        chip = _logic_pin(ctx, w, legs["B"], comp["reference"])
+        if not chip:
+            continue
+        base = [c for c, _, _ in w.on(legs["B"], comp["reference"])]
+        if w.level(legs["C"]) == POS and not w.level(legs["E"]):
+            volts = ctx.get_net_voltage(legs["C"]) if hasattr(ctx, "get_net_voltage") else None
+            m = re.search(r"(\d+)V(\d?)|(\d+(?:\.\d+)?)V?$", net_leaf(legs["C"]).upper())
+            volts = volts or (float(f"{m[1]}.{m[2] or 0}") if m and m[1] else float(m[3]) if m else None)
+            if volts and volts >= 6.5:
+                out.append(_finding(ctx, "RV-011", comp, f"{_label(comp)} gives its load from the emitter, and {chip['reference']} drives the base with 5 V or less: the load gets at most about 4 V of the {volts:g} V",
+                                    "An emitter follows the base about 0.7 V lower (1.4 V for a Darlington). The rest of the supply stays across the transistor and heats it.",
+                                    "Put the load between the supply and the collector with the emitter on ground, or use a P-channel MOSFET or a high-side switch.", [legs["B"], legs["E"]], False,
+                                    "The load gets too little voltage and the transistor overheats", [chip["reference"]]))
+        elif w.level(legs["E"]) == GND and not any(c["type"] in ("resistor", "resistor_network") and w.level(w.far(c["reference"], legs["B"])) != GND for c in base):
+            out.append(_finding(ctx, "SP-003", comp, f"the base of {_label(comp)} is on {chip['reference']} without a resistor",
+                                "The base of a bipolar transistor is a diode to its emitter. Without a resistor it pulls the pin down to about 0.7 V (1.4 V for a Darlington) and draws all the current that the pin can give.",
+                                f"Put a resistor between {_name(legs['B'])} and the base; about 1 kΩ is usual.", [legs["B"]], False, "The processor's pin is overloaded", [chip["reference"]]))
+    return out
+
+
+def check_battery_switch(ctx, w):
+    """The usual switch between USB and a battery is a P-channel MOSFET with its gate on VBUS and a pull-down: it conducts while USB is away. An N-channel one conducts while USB is there."""
+    from gate_checks import _finding, _label, _name
+    out = []
+    for comp in _each(ctx, "transistor"):
+        legs = _legs_by_name(w, comp)
+        text = f"{comp.get('value')} {comp.get('lib_id')} {comp.get('mpn')}"
+        if not {"G", "S", "D"} <= set(legs) or _P_TYPE.search(text) or not _N_FET.search(text):
+            continue
+        g, s, d = legs["G"], legs["S"], legs["D"]
+        if not (g and s and d) or len({g, s, d}) < 3 or not _FROM_USB.fullmatch(net_leaf(g).upper()) or GND in (w.level(s), w.level(d)):
+            continue
+        battery = next((n for n in (s, d) if _FROM_CELL.fullmatch(net_leaf(n).upper()) or any(c["type"] == "battery" for c, _, _ in w.on(n))), None)
+        down = any(c["type"] == "resistor" and w.level(w.far(c["reference"], g)) == GND for c, _, _ in w.on(g))
+        if battery and down:
+            out.append(_finding(ctx, "PO-009", comp, f"{_label(comp)} is an N-channel MOSFET between {_name(battery)} and {_name(d if battery == s else s)} with its gate on {_name(g)}; this switch needs a P-channel one",
+                                "With the gate on the USB supply and pulled down, the battery should be connected while USB is away. An N-channel MOSFET does the opposite: without USB it is off, and only its body diode may conduct.",
+                                "Use a P-channel MOSFET (for example DMG2305UX or AO3401A), drain to the battery and source to the load.", [g, s, d], False, "The board does not run from its battery"))
+    return out
+
+
+def check_programming_header(ctx, w):
+    from gate_checks import _finding, _name
+    out, plugs = [], [c for c in ctx.components if c["type"] == "connector" and is_fitted(c)]
+    for comp in plugs:
+        pins = w.pins(comp["reference"])
+        nets = [n for _, n in pins.values()]
+        if not 3 <= len(pins) <= 8 or any(w.level(n) == GND for n in nets) or not re.search(r"Conn_0[12]x|PinHeader|PinSocket|JST|UART|SWD|PROG|DEBUG", f"{comp.get('lib_id')} {comp.get('footprint')} {comp.get('value')}", re.I):
+            continue
+        lines = [n for n in nets if n and not w.level(n) and _logic_pin(ctx, w, n, comp["reference"])]
+        names = {n: re.sub(r"[{}~\s]", "", net_leaf(n)).upper() for n in lines}
+        serial = any(re.search(r"(?<![A-Z])U?TXD?\d?(?![A-Z])", x) for x in names.values()) and any(re.search(r"(?<![A-Z])U?RXD?\d?(?![A-Z])", x) for x in names.values())
+        swd = any("SWDIO" in x for x in names.values()) and any("SWCLK" in x for x in names.values())
+        if not serial and not swd:
+            continue
+        beside = [c["reference"] for c in plugs if c is not comp and len(w.pins(c["reference"])) <= 2 and any(w.level(n) == GND for _, n in w.pins(c["reference"]).values())]
+        out.append(_finding(ctx, "XP-010", comp, f"{comp['reference']} carries {'the serial lines' if serial else 'SWDIO and SWCLK'} but no ground",
+                            "The programmer and the board need a common ground, or the signals have no return path." + (f" {', '.join(beside[:3])} may serve for it." if beside else ""),
+                            f"Add a ground pin to {comp['reference']}.", lines, False, "The adapter cannot talk to the board when it is the only connection", severity="info" if beside else "warning"))
+    return out
+
+
+def check_battery_plug(ctx, w):
+    """KiCad's AMASS footprints XT30, XT60 and XT90 print "-" beside pad 1 and "+" beside pad 2 (Connector_AMASS library, KiCad 10)."""
+    from gate_checks import _finding, _name
+    out = []
+    for comp in ctx.components:
+        if comp["type"] != "connector" or not is_fitted(comp) or not re.search(r"AMASS_XT(?:30|60|90)", str(comp.get("footprint"))):
+            continue
+        nets = {num: net for num, (_, net) in w.pins(comp["reference"]).items()}
+        one, two = nets.get("1"), nets.get("2")
+        if not one or not two or one == two:
+            continue
+        plus, minus = (bool(_PLUS_WIRE.fullmatch(net_leaf(one).upper())) or w.level(one) == POS), (bool(_MINUS_WIRE.fullmatch(net_leaf(two).upper())) or w.level(two) == GND)
+        if plus and (minus or not _PLUS_WIRE.fullmatch(net_leaf(two).upper()) and w.level(two) != POS):
+            out.append(_finding(ctx, "PO-010", comp, f"{comp['reference']} has {_name(one)} on pad 1 and {_name(two)} on pad 2, and KiCad's footprint for this plug marks pad 1 as minus",
+                                "The XT plugs only fit one way round, so the battery arrives with plus and minus exchanged.",
+                                f"Exchange the two nets of {comp['reference']}.", [one, two], minus and w.level(two) == GND, "The battery is connected backwards", severity="error"))
+    return out
+
+
+COMMON_MISTAKES = (check_surge_rating, check_shared_fault_line, check_bipolar_drive, check_battery_switch, check_programming_header, check_battery_plug,
+                   check_coil_diodes, check_bridged_parts, check_usb_backfeed, check_module_without_supply, check_auto_reset, check_series_pairs, check_split_grounds,
                    check_divider_over_supply)

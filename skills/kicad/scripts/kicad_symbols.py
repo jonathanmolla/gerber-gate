@@ -6,7 +6,9 @@ GERBER_GATE_SYMBOLS names another folder; empty turns the comparison off.
 """
 from __future__ import annotations
 
+import copy
 import fnmatch
+import functools
 import glob
 import os
 import re
@@ -49,13 +51,19 @@ def _fits(name: str, wanted: str) -> "int | None":
 def find(wanted: "set[str]", where: "str | None" = None) -> "dict[str, list[dict]]":
     """{part number: [KiCad symbols that fit it, the closest name first]}, each with name, pins {number: name},
     alternates {number: [names]} and footprints (patterns)."""
-    where = where or folder()
+    return copy.deepcopy(_find(frozenset(wanted), where or folder()))
+
+
+@functools.lru_cache(maxsize=64)
+def _find(wanted, where):
     wanted = {w for w in wanted if w and len(w) >= 5}
     if not where or not wanted:
         return {}
     firsts = {w[:2] for w in wanted}
     hits: "dict[str, list]" = {}
-    for path in sorted(glob.glob(os.path.join(glob.escape(where), "**", "*.kicad_sym"), recursive=True)):
+    for path, begins in _first_letters(where):
+        if begins is not None and not firsts & begins:
+            continue
         try:
             with open(path, "rb") as f:
                 data = f.read()
@@ -72,6 +80,20 @@ def find(wanted: "set[str]", where: "str | None" = None) -> "dict[str, list[dict
                 if (rest := _fits(name, w)) is not None and (sym := _symbol(data, at, name)):
                     hits.setdefault(w, []).append((rest, name.count("x"), {"name": name, "library": os.path.basename(path)[:-10], **sym}))
     return {w: [s for *_, s in sorted(rows, key=lambda r: r[:2])] for w, rows in hits.items()}
+
+
+@functools.lru_cache(maxsize=4)
+def _first_letters(where):
+    """[(library file, the first two letters of its symbols)], None when a name begins with a placeholder, which fits any search."""
+    out = []
+    for path in sorted(glob.glob(os.path.join(glob.escape(where), "**", "*.kicad_sym"), recursive=True)):
+        try:
+            with open(path, "rb") as f:
+                names = [m[1].decode("utf-8", "replace")[:2] for m in _HEAD.finditer(f.read())]
+        except OSError:
+            continue
+        out.append((path, None if any("x" in n for n in names) else {n.upper() for n in names}))
+    return out
 
 
 def _symbol(data: bytes, at: dict, name: str) -> "dict | None":

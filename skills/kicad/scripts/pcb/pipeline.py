@@ -28,6 +28,7 @@ from kicad_core.project import (load_kicad_pro, extract_pro_net_classes,
                                 parse_input_problem)
 from kicad_core.diagnostics import record
 from kicad_core.model import PcbReaderState
+from pcb.paths import analyze_clock_paths, analyze_protection_paths
 from pcb import reader
 from pcb.geometry import ZoneFills, outline_board_area, outline_loops
 from pcb.reader import (
@@ -593,7 +594,8 @@ def run_checks(board: BoardData, facts: PcbFacts, *, include_trace_segments: boo
             edge_via = analyze_board_edge_via_clearance(vias, outline)
         # cut copper is a fault whatever the board's settings ignore
         over_holes = (analyze_copper_over_holes(footprints, tracks, net_names, vias) + analyze_drill_over_pad(footprints)
-                      + analyze_bare_mask(reader.extract_mask_areas(board.root), footprints))
+                      + analyze_bare_mask(reader.extract_mask_areas(board.root), footprints)
+                      + analyze_protection_paths(footprints, tracks, vias, net_names) + analyze_clock_paths(footprints, tracks, vias, net_names))
 
     return PcbChecks(
         decoupling=decoupling,

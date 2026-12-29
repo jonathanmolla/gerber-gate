@@ -1128,6 +1128,19 @@ _OSC_WORDS = ("oscillator", "tcxo", "vcxo", "mems_osc", "abracon")
 _OSC_PART = re.compile(r"(?<![a-z0-9])(?:sit[28]|dsc[16]|sg-[2-9]|asfl|asco|asdm|fox\d|ecs-)")
 
 
+# Load capacitance by part number: LCSC C70590 (YXC, 12 pF)
+_CRYSTAL_LOADS = {"X322524MOB4SI": 12.0}
+
+
+def crystal_load_by_part(text: str) -> float | None:
+    """The load in pF that a part number states. Abracon writes it after the frequency
+    (ABM8G-14.7456MHZ-18-D2Y-T is 18 pF, ABM8-13.000MHZ-10-1-U-T is 10 pF); one digit is another code."""
+    m = re.search(r"\bAB[A-Z]*\d?[A-Z]*-\d+(?:\.\d+)?MHZ-(\d\d)-", text.upper())
+    if m:
+        return float(m[1])
+    return next((v for k, v in _CRYSTAL_LOADS.items() if k in text.upper()), None)
+
+
 def detect_crystal_circuits(ctx: AnalysisContext) -> list[dict]:
     """Detect crystal oscillator circuits."""
     crystal_circuits: list[dict] = []
@@ -1225,6 +1238,10 @@ def detect_crystal_circuits(ctx: AnalysisContext) -> list[dict]:
             if load_match:
                 target_load_pF = float(load_match.group(1))
                 target_load_source = "parsed_from_value"
+        if target_load_pF is None:
+            target_load_pF = crystal_load_by_part(f"{xtal.get('mpn') or ''} {xtal_value}")
+            if target_load_pF is not None:
+                target_load_source = "part_number"
         # Frequency-based defaults — use granular lookup table
         if target_load_pF is None:
             freq = xtal_entry.get("frequency")

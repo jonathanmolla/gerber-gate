@@ -27,6 +27,13 @@ class Pads(unittest.TestCase):
         board = {r: {k: "/x/" + n for k, n in p.items()} for r, p in SCH.items()}
         self.assertEqual(both(SCH, board, KIND), [])
 
+    def test_the_same_name_decides_a_tie(self):                       # ring: the LED, not the resistors, is wired differently
+        sch = {**SCH, "D2": {"1": "RED", "2": "RED_A"}, "R6": {"1": "X", "2": "RED"}, "R7": {"1": "Y", "2": "RED_A"}}
+        board = {**sch, "D2": {"1": "RED_A", "2": "RED"}}
+        said = both(sch, board, {**KIND, "D2": "ic", "R6": "resistor", "R7": "resistor"})[0]["summary"]
+        self.assertIn("D2.1", said)
+        self.assertNotIn("R6", said)
+
     def test_one_pad_on_another_net(self):
         got = both(SCH, {**SCH, "U3": {"1": "A", "2": "GND", "3": "GND"}}, KIND)
         self.assertEqual([(f["rule_id"], f["severity"], f["components"]) for f in got], [("XV-006", "error", ["U3"])])

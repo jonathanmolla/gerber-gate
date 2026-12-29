@@ -5,6 +5,8 @@ KD-001  what KiCad found against the board's own rules, one finding per kind of 
         other copper, a hole or the edge is an error, one finding per pair of nets and parts, or per hole;
         a distance or size that is only under the board's own limit is a warning.
 KD-002  the board's own settings switch off a check that matters (info)
+KD-003  the copper areas as saved in the file are out of date and touch or crowd other copper. KD-001 looks at
+        the refilled areas; Gerber files can be made from the saved ones.
 RT-001  corrected from KiCad's list of unconnected items, which counts refilled copper areas.
 HC-001  (pcb/copper.py) copper across an unplated hole; only kept when KiCad did not check it.
 
@@ -92,6 +94,21 @@ def run_drc(pcb_path: str, cli: str | None = None, limit: float = TIME_LIMIT) ->
     cli = cli or find_cli()
     if not cli:
         return None, "KiCad's command line program (kicad-cli, KiCad 8 or newer) was not found"
+    def ask(extra):
+        """(KiCad's report or None, what it said); raises when it cannot run."""
+        if os.path.exists(out):
+            os.remove(out)
+        p = subprocess.run([*base, *extra, board], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=limit, stdin=subprocess.DEVNULL)
+        try:
+            with open(out, encoding="utf-8") as f:
+                report = json.load(f)
+            if isinstance(report, dict) and isinstance(report.get("violations"), list):
+                return report, p
+        except (OSError, ValueError):
+            pass
+        return None, p
+
     with tempfile.TemporaryDirectory(prefix="gerber-gate-", ignore_cleanup_errors=True) as tmp:
         out = os.path.join(tmp, "drc.json")
         board = os.path.join(tmp, "board.kicad_pcb")
@@ -108,26 +125,63 @@ def run_drc(pcb_path: str, cli: str | None = None, limit: float = TIME_LIMIT) ->
         # KiCad 8 cannot refill copper areas from the command line and refuses the option
         for extra in (["--refill-zones"], []):
             try:
-                p = subprocess.run([*base, *extra, board], capture_output=True, text=True, encoding="utf-8",
-                                   errors="replace", timeout=limit, stdin=subprocess.DEVNULL)
+                report, p = ask(extra)
             except subprocess.TimeoutExpired:
                 return None, f"it took longer than {limit:g} s"
             except OSError as e:
                 return None, f"it could not be started ({e.strerror or e})"
-            try:
-                with open(out, encoding="utf-8") as f:
-                    report = json.load(f)
-                if isinstance(report, dict) and isinstance(report.get("violations"), list):
-                    report["_refilled"] = bool(extra)
-                    report["_own_rules"] = any(os.path.isfile(stem + e) for e in (".kicad_pro", ".kicad_dru"))
-                    return report, ""
-            except (OSError, ValueError):
-                pass
+            if report:
+                report["_refilled"] = bool(extra)
+                report["_own_rules"] = any(os.path.isfile(stem + e) for e in (".kicad_pro", ".kicad_dru"))
+                if extra and _has_filled_areas(board):
+                    try:
+                        report["_saved"] = (ask([])[0] or {}).get("violations")
+                    except (subprocess.TimeoutExpired, OSError):
+                        pass
+                return report, ""
             said = [s for s in (p.stderr + "\n" + p.stdout).splitlines() if s.strip()]
             why = said[-1].strip()[:200] if said else f"exit code {p.returncode}"
             if "refill" not in (p.stderr + p.stdout).lower():
                 break
         return None, f"it gave no report: {why}"
+
+
+def _has_filled_areas(board: str) -> bool:
+    with open(board, encoding="utf-8", errors="replace") as f:
+        return any("(filled_polygon" in line for line in f)
+
+
+def stale_copper(report: dict) -> dict | None:
+    """What the saved copper areas do that the refilled ones do not."""
+    def bad(violations):
+        out = {}
+        for v in violations or []:
+            if not isinstance(v, dict) or v.get("type") not in ("clearance", "hole_clearance", "shorting_items", "copper_edge_clearance"):
+                continue
+            items = [i for i in v.get("items") or [] if isinstance(i, dict)]
+            names = [re.sub(r", length [\d.]+ mm", "", str(i.get("description") or "")) for i in items]
+            limit, actual = _numbers(v.get("description") or "")
+            if any(n.startswith("Zone [") for n in names):
+                out.setdefault((v["type"], *sorted(names), _spot(items)), (limit, actual, v))
+        return out
+    if not report.get("_saved"):
+        return None
+    now = bad(report["violations"])
+    new = {k: x for k, x in bad(report["_saved"]).items() if k not in now}
+    touch = [v for _, a, v in new.values() if v["type"] != "copper_edge_clearance" and len(_nets(v["items"])) > 1 and (v["type"] == "shorting_items" or a is not None and a <= 0.001)]
+    close = [v for l, a, v in new.values() if a is not None and l and a < l / 2]
+    if not touch and not close:
+        return None
+    vs = touch or close
+    nets = list(dict.fromkeys(_name(n) for v in vs for n in _nets(v["items"])))
+    what = f"joins {_some(nets, 4).replace(';', ',')}" if touch else f"comes too close to other copper ({len(close)} place{'s' * (len(close) > 1)})"
+    return make_finding(
+        detector="kicad_drc", schema_era="v3.0", rule_id="KD-003", category="design_rules", severity="error" if touch else "warning",
+        confidence="deterministic", evidence_source="geometry", nets=nets,
+        summary=f"The copper areas saved in the board file are out of date: the saved copper {what}",
+        description=f"KiCad refills the areas before its check, and then this is gone. In the file as it is saved: {_some([_where(v) for v in vs])}. "
+                    "Gerber files made from the saved areas carry this fault.",
+        recommendation="In KiCad, press B to refill all areas, save the board, and make the Gerber files again. Check any Gerber files you already have.")
 
 
 def _name(text: str) -> str:
@@ -383,6 +437,9 @@ def add_kicad_drc(result: dict, pcb_path: str, wanted: bool = True) -> None:
             recommendation="In KiCad, open Board Setup, Violation Severity, and set them to warning or error."))
     new, left_out = findings_from(report, findings)
     findings.extend(new)
+    old = stale_copper(report)
+    if old:
+        findings.append(old)
     _correct_routing(result, report)
     result["kicad_drc"] = {"ran": True, "kicad_version": report.get("kicad_version"), "zones_refilled": report["_refilled"],
                            "violations": len(report["violations"]), "unconnected": len(report.get("unconnected_items") or []),
