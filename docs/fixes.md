@@ -1,6 +1,6 @@
-# Fixes to kicad-happy
+# Fixes to the original engine
 
-What Gerber Gate changed after importing kicad-happy 84dd153, in the order of `gaps.md`. The code is in `skills/`, our tests in `tests/`.
+What Gerber Gate changed after importing the original engine 84dd153, in the order of `gaps.md`. The code is in `skills/`, our tests in `tests/`.
 
 ## Result
 
@@ -120,7 +120,7 @@ Two Sonnet testers ran about 830 made-up cases, then about 150 new ones in one r
 
 | Gap | What changed | Rules | Tests |
 |---|---|---|---|
-| 22 | No built-in manufacturer limits. Only `fab_limits` in `.kicad-happy.json` count; without them one note lists the board's smallest sizes. An IPC class that nobody named gives a note | DFM-001, DFM-002 | `test_fab_limits` |
+| 22 | No built-in manufacturer limits. Only `fab_limits` in the project's settings file count; without them one note lists the board's smallest sizes. An IPC class that nobody named gives a note | DFM-001, DFM-002 | `test_fab_limits` |
 | 24 | Parts marked "exclude from board", logos beside the board and half-holes are notes. For each pair of grounds it says what joins them: one joint, a shield or isolation is a note; none, a ring, or isolation that is bridged is a warning | XV-001, PM-002, GP-005 | `test_deliberate_choices` |
 | 26 | A supply is followed through fuses, coils, diodes, transistors and jumpers to where it comes in. "Possible" when only a small header reaches a 3.3 V supply on a board powered elsewhere | RS-001 | `test_supply_source` |
 | 23 | Selector switches, links to a supply pin, other chips and timing pins can hold a pin. A push button cannot | PU-001 | `test_pull_ups` |
@@ -390,7 +390,7 @@ Sources: TL431 input current 2 µA, at most 4 µA (TI SLVS543S, 6.5); DMG3415U c
 - GP-001: a gap matters from a sixth of the distance that the signal's edge spans, at 5.6 ps/mm: 9 mm for USB, SPI and clocks, 1.2 mm for the very fast ones; half of it is a warning. The sixth is a common rule of thumb and our choice. Edge times: 300 ps (USB-IF, USB 2.0 Electrical Compliance Test Specification v1.08) and 42.5 ps (Diodes, HDMI 2.0 compliance report of the PI3HDX1204B1), both read from search results.
 
 - HP-002's 33 pF is our choice, not a datasheet figure. Most crystals ask for 6 to 20 pF, so the finding says "Possible" and sends the reader to the crystal's datasheet.
-- DC-010 and DC-002 keep kicad-happy's 10 mm.
+- DC-010 and DC-002 keep the original engine's 10 mm.
 
 ## How it was checked
 

@@ -4,7 +4,7 @@ None was used to build or tune Gerber Gate. Sources, commits and licences: `stud
 
 **The figures here are from before gaps 12 to 33 were fixed. Now: 464 errors and warnings, 31 real, none known to be false (`fixes.md`).**
 
-| Errors and warnings | Original kicad-happy | Gerber Gate |
+| Errors and warnings | Original engine | Gerber Gate |
 |---|---|---|
 | 27 boards | 1936 | 1079 (44% fewer) |
 | without OpenFC-Lite, the noisiest | 1634 | 798 (51% fewer) |

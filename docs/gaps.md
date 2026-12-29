@@ -1,4 +1,4 @@
-# Gaps in kicad-happy, ranked
+# Gaps in the original engine, ranked
 
 **Status 2026-12-26: gaps 1 to 11 and 18 to 20 are fixed (`fixes.md`). So are 12 to 17 and 21 to 61, as far as files alone allow; 62 to 65 are instructions for the written review. The limits that remain are listed in `fixes.md`.** The text below describes the unmodified version.
 

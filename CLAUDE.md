@@ -29,5 +29,5 @@ It runs every test file, three processes at a time. Give parts of file names to 
 
 ## Where things are
 
-- The skill: `skills/`. Our tests: `tests/`. The tests that came with kicad-happy: `tools/tests/`.
+- The skill: `skills/`. Our tests: `tests/`. The tests that came with the original engine: `tools/tests/`.
 - Notes, gaps, fixes and results: `docs/`.
