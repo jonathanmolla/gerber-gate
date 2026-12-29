@@ -120,24 +120,26 @@ def board(c):
         yield text(out - (4 if side == "left" else -4), line - 1, head, c["ink"], 16, edge, 700) + text(out - (4 if side == "left" else -4), line + 18, more, c["soft"], 13, edge)
 
 
-# The 6,130 projects were run by the author of the engine on the original code, not by us on ours: the caption has to keep saying so.
-NUMBERS = [("280 of 306", "findings confirmed", "by hand, and just", "one was false"),
-           ("6,130", "KiCad projects", "tested on the open-source", "engine it's built on"), ("232", "real boards", "used to build", "and test it"),
-           ("4,500+", "automated tests", "all passing", "")]
+# The published test figures of the open source engine (version 3.0.3, run by its author on the original code) plus our own, so the title has to keep naming both.
+# Engine + ours (2026-12-29): projects 6,130 + 232, of which 43 are in both lists; parts 1,554,985 + 24,632; nets 2,186,450 + 26,059; schematics 42,100 + 232; boards 21,224 + 210;
+# problems solved 1,060 + the gaps in docs/gaps.md. Engine only: Gerber folders 6,067, EMC 42,100, comparisons 3,380,568, guards 176. Ours only: 280 of 306, and the tests of this repository.
+# Totals are rounded down, so that a board in both lists is not counted twice. Its circuit simulation runs are left out: Gerber Gate has no such script.
+NUMBERS = [("1.57 million", "parts read"), ("2.2 million", "connections traced"), ("3.38 million", "automatic checks passed"), ("6,300+", "KiCad projects"),
+           ("42,200+", "schematics checked"), ("21,300+", "board layouts checked"), ("42,000+", "interference checks"), ("6,000+", "Gerber sets checked"),
+           ("4,500+", "automated tests passing"), ("280 of 306", "findings confirmed by hand"), ("1,100+", "problems solved"), ("176", "old bugs kept from returning")]
 
 
 def numbers(c):
-    for i, (big, *lines) in enumerate(NUMBERS):
-        x = 4 + 200 * i
-        yield f'<rect x="{x}" y="8" width="192" height="120" rx="10" fill="{c["main"]}" opacity="0.1"/>'
-        yield text(x + 96, 48, big, c["main"], 30, "middle", 700)
-        for k, words in enumerate(lines):
-            yield text(x + 96, (74, 95, 111)[k], words, c["soft"] if k else c["ink"], 12 if k else 13, "middle", 400 if k else 600)
+    yield text(400, 28, "Gerber Gate and the open source engine it's built on: test figures together", c["soft"], 14, "middle")
+    for i, (big, words) in enumerate(NUMBERS):
+        x, y = 4 + 200 * (i % 4), 44 + 88 * (i // 4)
+        yield f'<rect x="{x}" y="{y}" width="192" height="80" rx="10" fill="{c["main"]}" opacity="0.1"/>'
+        yield text(x + 96, y + 39, big, c["main"], 27, "middle", 700) + text(x + 96, y + 62, words, c["ink"], 13, "middle")
 
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     picture("progress", 760, 326, "Better with every test on boards it had never seen", progress)
     picture("board", 800, 360, "Six mistakes it caught on real boards", board, heading=False)
-    picture("numbers", 800, 136, "Gerber Gate in numbers", numbers, heading=False)
+    picture("numbers", 800, 312, "Gerber Gate in numbers", numbers, heading=False)
     picture("compare", 800, 420, "What each tool looks at", compare)

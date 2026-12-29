@@ -13,7 +13,7 @@ A free Claude plugin that checks your finished KiCad board against how its parts
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/numbers-dark.svg">
-  <img alt="280 of 306 findings confirmed by hand, and just one was false. 6,130 KiCad projects tested on the open-source engine it's built on. 232 real boards used to build and test it. More than 4,500 automated tests, all passing." src="docs/images/numbers-light.svg">
+  <img alt="Gerber Gate and the open source engine it is built on, test figures together: 1.57 million parts read; 2.2 million connections traced; 3.38 million automatic checks passed; more than 6,300 KiCad projects; more than 42,200 schematics; more than 21,300 board layouts; more than 42,000 interference checks; more than 6,000 Gerber sets; more than 4,500 automated tests passing; 280 of 306 findings confirmed by hand; more than 1,100 problems solved; 176 old bugs kept from returning." src="docs/images/numbers-light.svg">
 </picture>
 
 ## Try it in two minutes
