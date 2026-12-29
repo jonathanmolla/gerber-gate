@@ -19,6 +19,14 @@ description: >-
 
 # KiCad Project Analysis Skill
 
+## Before the first command
+
+- `<skill-path>` is this folder: `${CLAUDE_SKILL_DIR}`. The `emc` and `datasheets` skills of Gerber Gate lie next to it (`<skill-path>/../emc`, `<skill-path>/../datasheets`). Put every path in quotes.
+- The scripts need Python 3.10 or newer and no packages. The commands below say `python3`. On Windows that name often opens the Microsoft Store instead: try `python3 --version` once, and use `python` or `py -3` when it does not answer with a version.
+- Write results into `analysis/` in the user's project, never into this folder: an update replaces it. Never change the user's KiCad files.
+- **Only `kicad`, `emc` and `datasheets` belong to Gerber Gate.** The other skills named below (`bom`, `digikey`, `mouser`, `lcsc`, `element14`, `jlcpcb`, `pcbway`, `spice`) are extras that the user may or may not have. When one is missing, do not send the user to it and do not run its commands. Look the datasheet up yourself: the `Datasheet` link of the symbol, then a web search for the maker's PDF of the exact part number.
+- **No verdict.** Never call a board passed, failed, approved or ready to order. List what can be fixed, how serious it is, and what was not checked.
+
 ## Related Skills
 
 | Skill | Purpose |
@@ -79,7 +87,7 @@ These are the failure modes this contract is meant to prevent:
 - Reporting analyzer findings without checking whether they are expected layout artifacts
 - Claiming "verified" without direct datasheet evidence or structured extraction evidence
 - Omitting thermal, lifecycle, prior-review delta, or gerber checks without disclosure
-- Writing a report that lacks a verdict, blockers table, verification basis, or skipped-analysis notes
+- Writing a report that calls the board passed or failed, or that lacks a blockers table, verification basis, or skipped-analysis notes
 - Reading only the first part of this skill and missing the design-review workflow later in the file
 
 ## PDF Schematic Analysis

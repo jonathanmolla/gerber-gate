@@ -76,23 +76,17 @@ Then Claude used it to review thirty boards it had never seen, without being tol
 
 ## Try it in two minutes
 
-You need [Claude Code](https://code.claude.com), Python 3.10 or newer, and a KiCad project. There is nothing else to install.
-
-macOS or Linux:
+You need [Claude Code](https://code.claude.com), Python 3.10 or newer, and a KiCad project. Type these two lines in Claude Code, one after the other:
 
 ```
-git clone https://github.com/jonathanmolla/gerber-gate
-mkdir -p ~/.claude/skills
-cp -r gerber-gate/skills/* ~/.claude/skills/
+/plugin marketplace add jonathanmolla/gerber-gate
 ```
 
-Windows (PowerShell):
-
-```powershell
-git clone https://github.com/jonathanmolla/gerber-gate
-New-Item -ItemType Directory -Force $HOME\.claude\skills
-Copy-Item gerber-gate\skills\* $HOME\.claude\skills -Recurse -Force
 ```
+/plugin install gerber-gate@gerber-gate
+```
+
+That works the same on Windows, macOS and Linux. To get the newest checks later, type `/plugin marketplace update gerber-gate` and then `/plugin update gerber-gate@gerber-gate`.
 
 Then open your KiCad project folder in Claude Code and ask:
 

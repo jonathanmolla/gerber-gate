@@ -18,6 +18,8 @@ description: >-
 
 # EMC Pre-Compliance Skill
 
+`<skill-path>` is this folder: `${CLAUDE_SKILL_DIR}`. The `kicad` skill lies next to it (`<skill-path>/../kicad`). Where `python3` does not answer with a version, as often on Windows, use `python` or `py -3`.
+
 Automated EMC risk analysis for KiCad PCB designs. Identifies the most common causes of EMC test failures using geometric rule checks, analytical emission formulas, and optional SPICE simulation.
 
 **This is a risk analyzer, not a compliance predictor.** It catches ~70% of common EMC design mistakes before fabrication. It cannot guarantee FCC/CISPR compliance — only a calibrated measurement in an accredited lab can do that. But it can reduce the first-spin failure rate from ~50% toward ~20-30%, potentially saving $5K-$50K per avoided board respin.

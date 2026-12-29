@@ -1,0 +1,14 @@
+{
+  "name": "gerber-gate",
+  "description": "Gerber Gate, a free check for finished KiCad boards.",
+  "owner": {"name": "Jonathan Molla", "url": "https://github.com/jonathanmolla"},
+  "plugins": [
+    {
+      "name": "gerber-gate",
+      "source": "./",
+      "description": "Find the mistake before you pay for the board. Checks a finished KiCad design and tells you how to fix what it finds.",
+      "category": "development",
+      "tags": ["kicad", "pcb", "electronics"]
+    }
+  ]
+}

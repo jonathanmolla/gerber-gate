@@ -1,0 +1,10 @@
+{
+  "name": "gerber-gate",
+  "displayName": "Gerber Gate",
+  "description": "Find the mistake before you pay for the board. Checks a finished KiCad design for wiring, part and layout mistakes, and tells you how to fix each one.",
+  "author": {"name": "Jonathan Molla", "url": "https://github.com/jonathanmolla"},
+  "homepage": "https://github.com/jonathanmolla/gerber-gate",
+  "repository": "https://github.com/jonathanmolla/gerber-gate",
+  "license": "MIT",
+  "keywords": ["kicad", "pcb", "electronics", "schematic", "design-review", "gerber", "emc"]
+}

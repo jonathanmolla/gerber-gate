@@ -35,7 +35,7 @@ These sections are expected in a complete design review unless genuinely not app
 - Manufacturing / DFM / testability
 - False Positives / reviewer overrides
 - Not Performed / Review Limits
-- Final verdict / readiness statement
+- Closing summary: what to fix first, what was not checked. No verdict: never call the board passed, failed or ready
 
 ## Evidence Basis Rules
 

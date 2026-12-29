@@ -5,6 +5,8 @@ description: Extract structured specifications from electronic component datashe
 
 # Datasheets Skill
 
+`<datasheets-skill-path>` is this folder: `${CLAUDE_SKILL_DIR}`. The `kicad` skill lies next to it (`<datasheets-skill-path>/../kicad`). Where `python3` does not answer with a version, as often on Windows, use `python` or `py -3`.
+
 ## Related Skills
 
 | Skill | Relationship |
