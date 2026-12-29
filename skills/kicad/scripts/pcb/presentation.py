@@ -4,6 +4,7 @@ intermediates computed by pcb.pipeline.run_analyses into the analyzer output dic
 
 import math
 import re
+from collections import Counter
 from typing import TYPE_CHECKING
 
 from kicad_core.diagnostics import record
@@ -133,6 +134,12 @@ def _routing_from_graph(connectivity: dict, graph: dict, *,
             continue
         # graph keys are REF:NUMBER, later pads with the same pair add #n
         names = [re.sub(r"#\d+$", "", k).replace(":", ".", 1) for k in pads]
+        # the pads that do not hang on the largest piece are the ones to look at
+        size = Counter(comps[k] for k in pads)
+        main = max(size, key=lambda i: (size[i], str(i)))
+        alone = list(dict.fromkeys(n for k, n in zip(pads, names) if comps[k] != main))
+        alone = [n for n in alone if n not in {m for k, m in zip(pads, names) if comps[k] == main}] or alone
+        far = f": {', '.join(alone[:6])}{f' and {len(alone) - 6} more' if len(alone) > 6 else ''} not joined to the rest" if size[main] > 1 else ""
         unrouted.append({
             "net_number": (net_ids or {}).get(net, 0),
             "net_name": net,
@@ -144,8 +151,9 @@ def _routing_from_graph(connectivity: dict, graph: dict, *,
             "severity": "error",
             "confidence": "deterministic",
             "evidence_source": "topology",
-            "summary": f"Incompletely routed net {net} ({islands} copper islands hold its {len(pads)} pads)",
+            "summary": f"Incompletely routed net {net} ({islands} copper islands hold its {len(pads)} pads){far}",
             "description": (f"Net {net} has {len(pads)} pads on {islands} separate copper islands."
+                            + (f" Not on the largest one: {', '.join(alone[:40])}." if far else "")
                             + (" Its zones are not filled in the saved file: refill zones before "
                                "trusting this count." if net in unfilled_zone_nets else "")),
             "components": sorted({n.split(".", 1)[0] for n in names}),
@@ -274,6 +282,7 @@ def assemble_result(board: "BoardData", analyses: "PcbAnalyses", *, proximity: b
                 pad_nets[pad["number"]] = entry
         fp_summary["pad_nets"] = pad_nets
         fp_summary["pads_without_net"] = sorted({str(p.get("number") or "") for p in fp.get("pads", [])} - {"", *map(str, pad_nets)})
+        fp_summary["pad_at"] = {str(p["number"]): [round(p["abs_x"], 2), round(p["abs_y"], 2)] for p in fp["pads"] if p.get("number") and p.get("abs_x") is not None}
         fp_summary["connected_nets"] = sorted(fp_nets)
         footprint_summary.append(fp_summary)
 

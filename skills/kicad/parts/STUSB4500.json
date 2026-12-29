@@ -1,0 +1,33 @@
+{
+ "part": "STUSB4500",
+ "match": ["STUSB4500*"],
+ "package": "QFN-24",
+ "source": "ST STUSB4500, DS12499 rev. 8",
+ "url": "https://www.st.com/resource/en/datasheet/stusb4500.pdf",
+ "pins": [
+  {"number": "1", "name": "CC1DB", "page": 4, "on": ["ground", "signal"], "why": "it goes to CC1, or to ground when the board does not start from USB alone"},
+  {"number": "2", "name": "CC1", "page": 4},
+  {"number": "4", "name": "CC2", "page": 4},
+  {"number": "5", "name": "CC2DB", "page": 4, "on": ["ground", "signal"], "why": "it goes to CC2, or to ground when the board does not start from USB alone"},
+  {"number": "6", "name": "RESET", "page": 5, "start": "low", "volts": {"absolute": 6, "page": 27}, "why": "RESET is active high: held high, the chip never starts and asks for no voltage"},
+  {"number": "7", "name": "SCL", "page": 4},
+  {"number": "8", "name": "SDA", "page": 4},
+  {"number": "9", "name": "DISCH", "page": 4},
+  {"number": "10", "name": "GND", "page": 4, "on": ["ground"]},
+  {"number": "11", "name": "ATTACH", "page": 4},
+  {"number": "12", "name": "ADDR0", "page": 4, "on": ["ground", "supply", "signal"], "why": "the address pins go to ground when no processor is connected"},
+  {"number": "13", "name": "ADDR1", "page": 4, "on": ["ground", "supply", "signal"], "why": "the address pins go to ground when no processor is connected"},
+  {"number": "14", "name": "POWER_OK3", "page": 25},
+  {"number": "15", "name": "GPIO", "page": 25},
+  {"number": "16", "name": "VBUS_EN_SNK", "page": 3},
+  {"number": "17", "name": "A_B_SIDE", "page": 3},
+  {"number": "18", "name": "VBUS_VS_DISCH", "page": 4, "on": ["supply", "signal"], "why": "the chip measures here whether USB is connected, and discharges the line"},
+  {"number": "19", "name": "ALERT", "page": 25},
+  {"number": "20", "name": "POWER_OK2", "page": 3},
+  {"number": "21", "name": "VREG_1V2", "page": 9, "makes": 1.2, "needs": [{"part": "capacitor", "to": "ground", "min": "0.5u", "max": "10u"}], "why": "only for the capacitor of the internal 1.2 V regulator"},
+  {"number": "22", "name": "VSYS", "page": 28, "on": ["ground", "supply", "signal"], "volts": {"max": 5.5, "absolute": 6, "page": 27}, "why": "ground when it is not used"},
+  {"number": "23", "name": "VREG_2V7", "page": 9, "makes": 2.7, "needs": [{"part": "capacitor", "to": "ground", "min": "0.5u", "max": "10u"}], "why": "only for the capacitor of the internal 2.7 V regulator"},
+  {"number": "24", "name": "VDD", "page": 28, "volts": {"max": 22, "absolute": 28, "page": 27}},
+  {"number": "25", "name": "EP", "page": 4, "on": ["ground"]}
+ ]
+}

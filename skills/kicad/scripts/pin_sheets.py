@@ -25,6 +25,7 @@ A sheet is one JSON file. Common parts are in skills/kicad/parts/; the reviewer 
            or the name of another pin
   makes    the chip makes a voltage of its own at this pin: how many volts, or true when the datasheet gives none, or "output" when other
            parts may use it. Such a net can have a supply's name (VREG, +1V8) and is no board supply
+  reset    {"ms": 3, "page": 15}: how long the pin has to stay low after the supply is there. A resistor and a capacitor that let it rise sooner are reported
   start    "high" or "low": the level the pin must have at power-up
   why      one short sentence for the finding
   page     page of the datasheet, for every pin. A sheet without source or page is not used: nothing here may come from memory.
@@ -50,10 +51,11 @@ from kicad_core.diagnostics import record
 from kicad_core.values import parse_value
 
 SHIPPED = Path(__file__).resolve().parents[1] / "parts"
+_CLOCK_CHIP = re.compile(r"(?<![A-Z0-9])(?:SiT[1-9]\d{3}|ASE[A-Z]*-|ASDMB|DSC1\d{3}|SG-?\d{3,4}|ECS-\d{4}MV)|Oscillator:|crystal oscillator|MEMS oscillator", re.I)
 _STATES = ("ground", "supply", "signal", "open")
 _KINDS = ("capacitor", "resistor", "inductor")
 _UNIT = {"capacitor": "F", "resistor": "Ω", "inductor": "H"}
-_PIN_KEYS = {"number", "name", "page", "on", "volts", "high", "needs", "makes", "start", "why"}
+_PIN_KEYS = {"number", "name", "page", "on", "volts", "high", "needs", "makes", "reset", "start", "why"}
 # Processors and modules whose pins give 3.3 V, whatever their supply is
 _THREE_VOLTS = re.compile(r"ESP32|ESP8266|ESP-?12|RP2040|RP2350|(?<![A-Z])PICO|STM32|NRF5\d|XIAO|SAMD\d|TEENSY ?[34]", re.I)
 _LINKS = ("ferrite_bead", "fuse", "net_tie", "jumper", "inductor")
@@ -153,6 +155,9 @@ def problems(sheet):
         if (high := pin.get("high")) is not None and (not isinstance(high, dict) or set(high) != {"of", "share", "page"} or not _good_text(high["of"], 40)
                 or isinstance(high["share"], (bool, str)) or not 0 < (_number(high["share"]) or 0) < 1 or type(high["page"]) is not int or high["page"] < 1):
             out.append(f"{at}: high takes of (the supply pin), share (a number between 0 and 1) and page")
+        if (reset := pin.get("reset")) is not None and (not isinstance(reset, dict) or set(reset) != {"ms", "page"} or isinstance(reset["ms"], (bool, str))
+                or not 0 < (_number(reset["ms"]) or 0) < 1e5 or type(reset["page"]) is not int or reset["page"] < 1):
+            out.append(f"{at}: reset takes ms (how long the pin stays low) and page")
         if pin.get("start") not in (None, "high", "low"):
             out.append(f"{at}: start is high or low")
         for need in needs if isinstance(needs, list) else [] if needs is None else [None]:
@@ -220,12 +225,28 @@ def _behind(w, net, ref, depth=2):
     return out
 
 
+def _inverts(w, net, ref):
+    """A buck chip used to make a negative supply: its ground pin sits on that supply and its coil goes to the real ground (TI LM2596, SNVS124, inverting regulator)."""
+    pins = w.pins(ref).values()
+    return any(n == net and re.fullmatch(r"P?A?GND|VSS|G", _plain(name)) for name, n in pins) and any(
+        c["type"] == "inductor" and w.level(w.far(c["reference"], n)) == "ground" for _, n in pins if n and n != net for c, _, _ in w.on(n, ref))
+
+
 def _states(w, net, ref):
     if not net:
         return {"open"}
     nets = _behind(w, net, ref)
     levels = {w.level(n) for n in nets}
     if "ground" in levels:
+        # a reference pin whose net is called AGND and holds nothing but its own capacitors to the real ground
+        own = [c for c, _, _ in w.on(net, ref)]
+        if own and all(c["type"] == "capacitor" and (far := w.far(c["reference"], net)) and w.level(far) == "ground" for c in own) and not any(w.level(n) == "ground" for n in nets if n != net) \
+                and sum(n == net for _, n in w.pins(ref).values()) == 1:
+            return {"signal"}
+        if any(n and w.level(n) == "negative" and _inverts(w, n, ref) for _, n in w.pins(ref).values()):
+            return {"signal", "supply"}                                 # seen from such a chip, ground is its positive output
+        return {"ground"}
+    if "negative" in levels and _inverts(w, net, ref):
         return {"ground"}
     if levels & {"positive", "negative"}:
         return {"supply"}
@@ -362,7 +383,7 @@ class _Board:
                         wrong.setdefault(net, []).append(at)
                     continue
                 if states != {"open"}:
-                    out += self.voltage(pin, at, net) + self.start(pin, at, net) + self.level_high(pin, at, net)
+                    out += self.voltage(pin, at, net) + self.start(pin, at, net) + self.level_high(pin, at, net) + self.reset_time(pin, at, net)
                 if (states != {"open"} or "on" not in pin) and net not in supplied:
                     supplied.add(net)                                   # two pins on one net share the capacitor
                     out += self.needs(pin, at, net, states)
@@ -430,6 +451,11 @@ class _Board:
         if not most or self.w.level(net):
             return []
         ends = [(c, self.w.far(c["reference"], net)) for c, _, _ in self.w.on(net, self.ref) if c["type"] in ("resistor", "diode")]
+        for hi, severity, why, impact in most:
+            clock = severity == "error" and not why.startswith("The pin may be") and self.clock(net)
+            if clock and clock[1] > hi * 1.001:
+                return [self.said("DT-003", severity, False, f"{self.label}: {at} gets the clock of {clock[0]}, which swings up to its supply of {clock[1]:g} V, and takes at most {hi:g} V", why,
+                                  f"Run {clock[0]} from a supply of at most {hi:g} V, or choose a clock with a lower output.", impact, [net], page[severity], [clock[0]])]
         if any(self.w.level(n) == "ground" for _, n in ends):               # a divider or a zener keeps it lower
             return []
         for c, far in ends:
@@ -468,6 +494,53 @@ class _Board:
         return [self.said("DT-003", "warning", False, f"{self.label}: {at} gets {volts:g} V from {ref}, and counts as high from {high['share'] * rail[1]:g} V",
                           f"The maker gives {high['share']:g} times {_short(high['of'], 24)} as the lowest high level, and {self.net_name(rail[0])} is {rail[1]:g} V. It often works on the bench and fails with another part or temperature.",
                           "Put a level shifter such as 74AHCT125 in the line, or lower the supply of this part.", "Data can be read wrongly", [net, rail[0]], high["page"], [ref])]
+
+    def clock(self, net):
+        """(oscillator, its supply in volts) when a clock chip drives the net and nothing on the way makes the swing smaller. A "clipped sine" part gives less than its supply."""
+        from gate_checks import _named_volts
+        nets = [net] + [far for c, _, _ in self.w.on(net, self.ref) if c["type"] == "resistor" and (self.ctx.parsed_values.get(c["reference"]) or 1e9) <= 100
+                        and (far := self.w.far(c["reference"], net)) and not self.w.level(far)]
+        if any(c["type"] == "resistor" and self.w.level(self.w.far(c["reference"], n)) == "ground" for n in nets for c, _, _ in self.w.on(n, self.ref)):
+            return None
+        for n in nets:
+            for c, name, _ in self.w.on(n, self.ref):
+                if not (c["type"] in ("oscillator", "crystal") or c["type"] == "ic" and _CLOCK_CHIP.search(f"{c.get('value')} {c.get('lib_id')} {c.get('description')}")) or not re.fullmatch(r"OUT(?:PUT)?|CLK(?:_?OUT)?|FOUT|Q", _plain(name)) or re.search(r"TCXO|clipped", f"{c.get('value')} {c.get('description')} {c.get('lib_id')}", re.I):
+                    continue
+                volts = []
+                for pin, m in self.w.pins(c["reference"]).values():
+                    if m and not self.w.level(m) and re.fullmatch(r"V(?:CC|DD|S|IN)?\+?|VDDO?|VCCO?", _plain(pin)):        # behind a bead or a small resistor
+                        m = next((far for b, _, _ in self.w.on(m, c["reference"]) if (b["type"] in ("ferrite_bead", "inductor") or b["type"] == "resistor" and (self.ctx.parsed_values.get(b["reference"]) or 1e9) <= 100)
+                                  and (far := self.w.far(b["reference"], m)) and self.w.level(far) == "positive"), m)
+                    if m and self.w.level(m) == "positive" and (v := _named_volts(self.w, m)):
+                        volts.append(v[1])
+                if volts:
+                    return c["reference"], max(volts)
+        return None
+
+    def reset_time(self, pin, at, net):
+        """A resistor to the supply and a capacitor to ground hold a reset pin low after power-up. A logic input counts as high from about 60 % of the supply, after one R times C."""
+        wanted = pin.get("reset")
+        if not wanted or self.w.level(net):
+            return []
+        parts = self.w.on(net, self.ref)
+        if len(parts) == 1 and parts[0][0]["type"] == "resistor" and (self.ctx.parsed_values.get(parts[0][0]["reference"]) or 1e9) <= 10e3 and (far := self.w.far(parts[0][0]["reference"], net)) and not self.w.level(far):
+            net, parts = far, [p for p in self.w.on(far) if p[0]["reference"] != parts[0][0]["reference"]]        # a resistor before the pin
+        # with nothing plugged in, a header leaves the time to the resistor and the capacitor
+        if any(c["type"] not in ("resistor", "capacitor", "switch", "test_point", "diode", "connector") for c, _, _ in parts):
+            return []                                                   # another chip or a transistor holds it
+        def value(kind, level):
+            return [(c["reference"], self.ctx.parsed_values.get(c["reference"])) for c, _, _ in parts if c["type"] == kind and self.w.level(self.w.far(c["reference"], net)) == level]
+        up, down = value("resistor", "positive"), value("capacitor", "ground")
+        if not up or not down or not all(v for _, v in up + down) or sum(v for _, v in down) < 1e-9 and any(c["type"] == "connector" for c, _, _ in parts):
+            return []                                                   # below 1 nF at a plug it is there against static, and the other board resets
+        ms = 1000 * sum(v for _, v in down) / sum(1 / v for _, v in up)
+        if ms * 1.5 >= wanted["ms"]:
+            return []
+        refs = [r for r, _ in up + down]
+        ohms = 1 / sum(1 / v for _, v in up)
+        return [self.said("DT-005", "warning", False, f"{self.label}: {at} is low for only about {ms:.2g} ms after power-up, and needs {wanted['ms']:g} ms",
+                          f"{', '.join(refs)} give {_amount(ohms, 'resistor')} times {_amount(sum(v for _, v in down), 'capacitor')}. The supply has to be steady before this time counts, so a slow supply makes it shorter still.",
+                          f"Use a capacitor of at least {_amount(2 * wanted['ms'] / 1000 / ohms, 'capacitor')} or a reset chip.", "The chip may start in an undefined state", [net], wanted["page"], refs)]
 
     def start(self, pin, at, net):
         want = pin.get("start")

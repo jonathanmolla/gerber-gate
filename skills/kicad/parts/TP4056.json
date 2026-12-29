@@ -10,6 +10,8 @@
   {"number": "3", "name": "GND", "page": 2, "on": ["ground"]},
   {"number": "4", "name": "VCC", "page": 3, "volts": {"min": 4, "max": 8, "absolute": 8}, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the supply needs a capacitor"},
   {"number": "5", "name": "BAT", "page": 2, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the maker shows a 10 µF capacitor at the battery"},
+  {"number": "6", "name": "STDBY", "page": 2},
+  {"number": "7", "name": "CHRG", "page": 2},
   {"number": "8", "name": "CE", "page": 2, "on": ["supply", "signal"], "volts": {"absolute": 10}, "why": "low turns the charger off"}
  ]
 }

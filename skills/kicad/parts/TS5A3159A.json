@@ -1,0 +1,15 @@
+{
+ "part": "TS5A3159A",
+ "match": ["TS5A3159A*"],
+ "package": "SOT-23-6|SOT-363|SC-70-6",
+ "source": "TI TS5A3159A, SCDS200F, rev. January 2018",
+ "url": "https://www.ti.com/lit/ds/symlink/ts5a3159a.pdf",
+ "pins": [
+  {"number": "1", "name": "NO", "page": 3},
+  {"number": "2", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "3", "name": "NC", "page": 3},
+  {"number": "4", "name": "COM", "page": 3, "on": ["ground", "supply", "signal"], "why": "COM is the common side of the switch: open, neither position connects anything"},
+  {"number": "5", "name": "V+", "page": 3, "volts": {"absolute": 6.5, "page": 4}},
+  {"number": "6", "name": "IN", "page": 3, "on": ["ground", "supply", "signal"], "volts": {"absolute": 6.5, "page": 4}, "why": "the level at IN chooses the position of the switch"}
+ ]
+}

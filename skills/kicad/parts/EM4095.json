@@ -1,0 +1,25 @@
+{
+ "part": "EM4095",
+ "match": ["EM4095*"],
+ "package": "SO(IC|P)-16",
+ "source": "EM Microelectronic EM4095, version 4.2",
+ "url": "https://www.emmicroelectronic.com/sites/default/files/products/datasheets/4095-ds.pdf",
+ "pins": [
+  {"number": "1", "name": "VSS", "page": 9, "on": ["ground"]},
+  {"number": "2", "name": "RDY/CLK", "page": 9},
+  {"number": "3", "name": "ANT1", "page": 9},
+  {"number": "4", "name": "DVDD", "page": 3, "volts": {"min": 4.1, "max": 5.5, "absolute": 6}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "each supply pin needs 100 nF close to the chip"},
+  {"number": "5", "name": "DVSS", "page": 9, "on": ["ground"]},
+  {"number": "6", "name": "ANT2", "page": 9},
+  {"number": "7", "name": "VDD", "page": 3, "volts": {"min": 4.1, "max": 5.5, "absolute": 6}, "needs": [{"part": "capacitor", "to": "ground", "min": "100n"}], "why": "each supply pin needs 100 nF close to the chip"},
+  {"number": "8", "name": "DEMOD_IN", "page": 9, "on": ["signal"]},
+  {"number": "9", "name": "CDEC_OUT", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "CDEC_IN", "min": "100n", "max": "100n"}], "why": "the capacitor between the two CDEC pins carries the signal"},
+  {"number": "10", "name": "CDEC_IN", "page": 9, "on": ["signal"]},
+  {"number": "11", "name": "AGND", "page": 4, "on": ["signal"], "needs": [{"part": "capacitor", "to": "ground", "min": "100n", "max": "220n"}], "why": "AGND is the chip's own 2.5 V reference and may only have its capacitor; on ground the chip can fail"},
+  {"number": "12", "name": "MOD", "page": 9},
+  {"number": "13", "name": "DEMOD_OUT", "page": 9},
+  {"number": "14", "name": "SHD", "page": 9},
+  {"number": "15", "name": "FCAP", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "ground", "min": "10n", "max": "10n"}], "why": "the filter of the chip's oscillator"},
+  {"number": "16", "name": "DC2", "page": 3, "on": ["signal"], "needs": [{"part": "capacitor", "to": "ground", "min": "6.8n", "max": "6.8n"}], "why": "the filter of the received signal"}
+ ]
+}

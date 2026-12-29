@@ -1,0 +1,25 @@
+{
+ "part": "ET6226",
+ "match": ["ET6226*"],
+ "package": "SO(IC|P)-16|DIP-16",
+ "source": "Etek ET6226, rev. 1.4",
+ "url": "https://www.lcsc.com/datasheet/lcsc_datasheet_ETEK-ET6226M.pdf",
+ "pins": [
+  {"number": "4", "name": "GND", "page": 2, "on": ["ground"]},
+  {"number": "10", "name": "VCC", "page": 2, "volts": {"min": 3, "max": 5.5}, "needs": [{"part": "capacitor", "to": "ground"}]},
+  {"number": "2", "name": "CLK", "page": 2, "on": ["signal"]},
+  {"number": "3", "name": "DAT", "page": 2, "on": ["signal"]},
+  {"number": "1", "name": "GR1", "page": 2},
+  {"number": "5", "name": "GR2", "page": 2},
+  {"number": "6", "name": "GR3", "page": 2},
+  {"number": "7", "name": "GR4", "page": 2},
+  {"number": "8", "name": "SG1", "page": 2},
+  {"number": "9", "name": "SG2", "page": 2},
+  {"number": "11", "name": "SG3", "page": 2},
+  {"number": "12", "name": "SG4", "page": 2},
+  {"number": "13", "name": "SG5", "page": 2},
+  {"number": "14", "name": "SG6", "page": 2},
+  {"number": "15", "name": "SG7", "page": 2},
+  {"number": "16", "name": "DP", "page": 2}
+ ]
+}

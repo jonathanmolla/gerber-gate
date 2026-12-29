@@ -35,10 +35,11 @@ From the test before: a smart ring whose motion sensor cannot work, a motor boar
 ## What has been built
 
 - **Checks shaped by 307 real mistakes** that makers found and fixed in their own boards.
-- **Datasheet figures for 153 common parts**, so that the scripts know their pins and limits.
+- **Datasheet figures for 159 common parts**, so that the scripts know their pins and limits.
 - **Checks for the classic mistakes:** missing diodes on relays, reversed protection chips, too much voltage on a transistor's gate, processor pins that cannot do their job, and more.
 - **Checks of the wiring on the board itself:** clock tracks that are too long, tracks that go round a protection chip, shorts in the copper as it is saved, and pads whose wiring differs from the schematic.
 - **Checks added after the second blind test:** missing I2C pull-ups, crystals with the wrong capacitors, capacitors rated below what a surge lets through, battery plugs the wrong way round.
+- **Checks added after the third blind test:** processor modules, chips and headers whose footprint is mirrored; part numbers that come in another package; displays that do not match their driver; clocks and resets outside a chip's limits; and what a module's own USB supply does to the rest of the board.
 - **Standard questions for every review**, such as "what happens to each input when the board is off?"
 - **Reports that get to the point:** about a dozen errors and warnings on a typical board.
 - **More than 4,700 automatic tests**, all passing.
@@ -48,7 +49,7 @@ From the test before: a smart ring whose motion sensor cannot work, a motor boar
 
 The goal is 70 to 80 % of the mistakes on unseen boards, and the latest test reached 71 %. Next:
 
-1. **New checks from the third test:** mirrored footprints, packages that do not match the part number, displays and their drivers, two supplies on one rail, and more.
+1. **A fourth blind test** on new boards, now that the checks from the third one are in.
 2. **Easy installation** as a Claude plugin.
 3. **High-speed boards**, then radio boards.
 

@@ -14,6 +14,11 @@ RV-011  a bipolar transistor that drives a load from its emitter, with a base th
 SP-003  a bipolar base on a processor's pin without a resistor
 PO-009  an N-channel MOSFET with its source towards the load on the plus side and a gate that cannot rise above it
 XP-010  a programming header without ground
+RV-012  a TL431 whose own input current moves the voltage at which it trips
+RV-013  a P-channel MOSFET that a diode has to switch off, with less left at its gate than it needs
+PW-016  the USB supply of a plug-in module reaches the output of the board's own converter through a diode
+PW-017  a logic chip whose inputs a module drives while the module runs from its own USB and the chip has no supply
+XP-011  a common-anode display on a driver for common-cathode displays, or the other way round
 PO-010  a battery plug (AMASS XT30, XT60, XT90) with plus on the pad that is minus on KiCad's footprint
 """
 
@@ -62,6 +67,10 @@ _FROM_USB = re.compile(r"\+?(?:USB_?)?(?:VBUS|VUSB|USB_?5V|5V_?USB)(?:_?IN)?|NET
 _FROM_CELL = re.compile(r"\+?(?:V?BATT?(?:ERY)?|BAT_?P|LIPO|V_?CELL)\+?")
 _PLUS_WIRE = re.compile(r"(?:V?_?BATT?(?:ERY)?(?:_?IN)?|PACK|B|P|V|VIN|LIPO)_?(?:\+|P|POS)|\+?V?_?BATT?(?:ERY)?(?:_?(?:IN|RAW))?|\+BATT|VIN|\+\d.*")
 _MINUS_WIRE = re.compile(r"(?:V?_?BATT?(?:ERY)?(?:_?IN)?|PACK|B|P)_?(?:-|M|N|NEG)")
+# drivers that source the segments and sink the digits (Etek ET6226 rev. 1.4 p. 2, Titan Micro TM1650 and TM1640, Maxim MAX7219, ams AS1107), and the TM1637 family, which does the opposite
+_FOR_CATHODE = re.compile(r"(?<![A-Z0-9])(?:ET6226|TM16(?:50|40|52|38)|MAX72(?:19|21)|AS1107)", re.I)
+_FOR_ANODE = re.compile(r"(?<![A-Z0-9])TM1637", re.I)
+_ANODE_DISPLAY, _CATHODE_DISPLAY = (re.compile(rf"common[-_ ]?{name}|(?<![A-Z0-9])(?:{parts})", re.I) for name, parts in (("anode", r"[CSD]A\d\d-\d\d|[2-8]\d[1-6]1B[A-Z]"), ("cathode", r"[CSD]C\d\d-\d\d|[2-8]\d[1-6]1A[A-Z]")))
 _LEG = re.compile(r"([EBCGDS])(\d?)")
 
 
@@ -649,6 +658,218 @@ def check_battery_plug(ctx, w):
     return out
 
 
-COMMON_MISTAKES = (check_surge_rating, check_shared_fault_line, check_bipolar_drive, check_battery_switch, check_programming_header, check_battery_plug,
+_TL431 = re.compile(r"(?<![A-Z0-9])(?:TL432|(?!AZ431L)[A-Z]{2}431)(?!\d)", re.I)
+
+
+def _chain(ctx, w, comp, net, stop=()):
+    """(names, sum, net at the end) of a resistor and those in series behind it. A resistor to one of the stop nets does not count."""
+    names, ohms = [comp["reference"]], ctx.parsed_values.get(comp["reference"])
+    net = w.far(comp["reference"], net)
+    while net and ohms and not w.level(net) and len(names) < 5:
+        others = [c for c, _, _ in w.on(net, names[-1]) if c["type"] not in ("test_point", "capacitor")]
+        if len(others) != 1 or others[0]["type"] != "resistor" or not _two_ends(w, others[0]) or others[0]["reference"] in names or w.far(others[0]["reference"], net) in stop:
+            break
+        more = ctx.parsed_values.get(others[0]["reference"])
+        names, ohms, net = [*names, others[0]["reference"]], more and ohms + more, w.far(others[0]["reference"], net)
+    return " + ".join(names), ohms, net
+
+
+def check_shunt_trip(ctx, w):
+    """V = 2.495 V x (1 + R1/R2) + Iref x R1, with Iref 2 uA typical and 4 uA at most (TI TL431, SLVS543S, 6.5 and 7.3)."""
+    from gate_checks import _finding, _label, _name
+    out = []
+    for comp in ctx.components:
+        if comp["type"] not in ("ic", "transistor", "diode", "other") or not is_fitted(comp) or not _TL431.search(f"{comp.get('value')} {comp.get('mpn')}"):
+            continue
+        pins = {_plain(name): net for name, net in w.pins(comp["reference"]).values()}
+        ref = pins.get("REF") or pins.get("R") or pins.get("ADJ")
+        if not ref or w.level(ref):
+            continue
+        ends = [_chain(ctx, w, c, ref, [n for n in pins.values() if n and not w.level(n)]) for c, _, _ in w.on(ref) if c["type"] == "resistor" and _two_ends(w, c)]
+        down, up = [e for e in ends if e[2] and w.level(e[2]) == GND], [e for e in ends if e[2] and w.level(e[2]) != GND]
+        if len(up) > 1:                                                 # a resistor and a capacitor to the cathode keep the loop stable: no direct current
+            up = [e for e in up if {c["type"] for c, _, _ in w.on(e[2], e[0].split(" + ")[-1])} - {"test_point"} != {"capacitor"}]
+        if not down or len(up) != 1 or not all(e[1] for e in down + up) or up[0][2] in (pins.get("K"), pins.get("C"), pins.get("CATHODE")) and len(ends) > 2:
+            continue
+        (r1, high, top), low, r2 = up[0], 1 / sum(1 / e[1] for e in down), " and ".join(e[0] for e in down)
+        plain, more = 2.495 * (1 + high / low), 2e-6 * high
+        if more < 0.03 * plain:
+            continue
+        out.append(_finding(ctx, "RV-012", comp, f"{_label(comp)} trips at about {plain + more:.2f} V and not at {plain:.2f} V, because its input current flows through {r1}",
+                            f"{r1} and {r2} alone give {plain:.2f} V. The reference input takes 2 µA, and up to 4 µA, through {r1} ({high / 1000:g} kΩ), which adds {more:.2f} V and up to {2 * more:.2f} V (TI TL431, SLVS543S, 6.5). "
+                            f"The part's own tolerance comes on top. This matters when {_name(top)} has to be told apart from a voltage close by.",
+                            f"Make both resistors smaller, so that {r1} is at most about {0.01 * plain / 4e-6 / 1000:.0f} kΩ, and work the trip point out again.", [ref, top], False, "The circuit switches at another voltage than intended", re.findall(r"[^\s+]+(?<!and)", f"{r1} {r2}")))
+    return out
+
+
+_SILICON = re.compile(r"(?<![A-Z0-9])(?:1N4148|1N914|LL4148|BAS16|BAV\d\d|1N400\d|M7(?!\d)|S1[A-M](?![A-Z0-9]))", re.I)
+# P-channel types for 10 V at the gate: they begin to conduct at 1 to 4 V
+_HIGH_THRESHOLD = re.compile(r"(?<![A-Z0-9])(?:IRF9Z\d\d|IRF[A-Z]{0,2}\d{4}|IRF49\d\d|FQ[PDB]|NDP|SUP|BSS84|AO4407|AOD4\d\d|TP0610)", re.I)
+_SCHOTTKY = re.compile(r"schottky|(?<![A-Z0-9])(?:SS[1-5]\d|SK\d\d|B58\d\d|B\d\d0|1N58\d\d|MBR|BAT\d\d|PMEG|RB\d\d\d|SL\d\d)", re.I)
+
+
+def _anode_side(w, net, kind):
+    """[(diode, net at its anode)] for the diodes of this kind that point at the net."""
+    out = []
+    for c, pin, _ in w.on(net):
+        if c["type"] == "diode" and _plain(pin) in ("K", "C") and _two_ends(w, c) and kind.search(f"{c.get('value')} {c.get('mpn')} {c.get('lib_id')} {c.get('description')}") and (far := w.far(c["reference"], net)):
+            out.append((c["reference"], far))
+    return out
+
+
+def check_gate_left_low(ctx, w):
+    """A supply that is plugged in feeds the source through a Schottky diode and has to lift the gate as well. Through a silicon diode the gate stays 0.2 to 0.4 V lower."""
+    from gate_checks import _finding, _label, _name
+    out = []
+    for comp in _each(ctx, "transistor"):
+        legs = _legs_by_name(w, comp)
+        if not {"G", "S", "D"} <= set(legs) or not legs["G"] or not legs["S"] or not _P_TYPE.search(f"{comp.get('value')} {comp.get('lib_id')} {comp.get('mpn')} {comp.get('description')}"):
+            continue
+        if _HIGH_THRESHOLD.search(f"{comp.get('value')} {comp.get('mpn')}"):
+            continue
+        gates = [legs["G"], *(far for c, _, _ in w.on(legs["G"]) if c["type"] == "resistor" and _two_ends(w, c) and (ctx.parsed_values.get(c["reference"]) or 1e9) <= 10e3 and (far := w.far(c["reference"], legs["G"])) and not w.level(far))]
+        gate, source = [d for g in gates for d in _anode_side(w, g, _SILICON)], _anode_side(w, legs["S"], _SCHOTTKY)
+        pair = next(((a, b, n) for a, n in gate for b, m in source if n == m), None)
+        if pair:
+            a, b, rail = pair
+            out.append(_finding(ctx, "RV-013", comp, f"{_label(comp)} may stay partly on: {a} lifts its gate to about 0.7 V below {_name(rail)}, and {b} lifts its source to about 0.35 V below it",
+                                f"To switch off, the gate of a P-channel MOSFET has to be as high as its source. Here it stays about 0.3 to 0.4 V lower, and some small MOSFETs begin to conduct at such a voltage (DMG3415U: from 0.3 V, Diodes DS31735).",
+                                f"Use a Schottky diode with a low drop for {a} (for example a BAT54 or BAT85) and check the lowest threshold in the datasheet of {comp['reference']}, or drive the gate from {_name(rail)} without a diode.",
+                                [legs["G"], legs["S"], rail], False, "The two supplies are not separated", [a, b]))
+    return out
+
+
+_USB_MODULE = re.compile(r"xiao|(?<![a-z])pico(?!f)|(?<![a-z])nano(?!s)|super[-_ ]?mini|d1[-_ ]?mini|pro[-_ ]?micro|dev[-_ ]?kit|nodemcu|c[36][-_ ]?zero|s3[-_ ]?zero|rp2040[-_ ]?zero|blue[-_ ]?pill|feather|qt[-_ ]?py|teensy", re.I)
+_NOT_DRIVING = re.compile(r"N?RST|N?RESET|RUN|EN|BOOT0?|MISO|CIPO|(?:U?\d?_?)RXD?\d?|AREF|VREF|ADC_?VREF|NC|3V3_?EN|SW(?:CLK|DIO)")
+_VIN_IS_USB = re.compile(r"dev[-_ ]?kit[-_ ]?v1|nodemcu", re.I)          # USB reaches their VIN pin through a diode
+_USB_5V = re.compile(r"\+?5V|VBUS|USB|VUSB|5V0|VIN5V")
+
+
+# these keep a current from running back, or are no supply at all
+_BLOCKS_BACK = re.compile(r"(?<![A-Z0-9])(?:TPS211\d|TPS2121|TPS212\d|LM66[12]\d\d|LTC44\d\d|MAX4040\d|SiP32431|TPS2051|AP22\d\d\d)", re.I)
+_SIGNAL_INPUT = re.compile(r"\d?(?:IN)?[+-]|IN\d?[+-]|\+IN|-IN")
+
+
+def _supplier(w, rail):
+    """The converter whose output the rail is, straight or behind its coil."""
+    from gate_checks import _name
+    def makes(c, name, pattern):
+        return c["type"] == "ic" and pattern.fullmatch(_plain(name)) and not _MODULE.search(f"{c.get('value')} {c.get('lib_id')}") and (
+            not any(_SIGNAL_INPUT.fullmatch(_plain(n)) for n, _ in w.pins(c["reference"]).values()) or any(re.fullmatch(r"V?OUT?-", _plain(n)) for n, _ in w.pins(c["reference"]).values()))
+    return next((c for c, name, _ in w.on(rail) if makes(c, name, _OUTPUT_PIN)), None) or next(
+        (chip for coil, _, _ in w.on(rail) if coil["type"] == "inductor" and _two_ends(w, coil) for chip, name, _ in w.on(w.far(coil["reference"], rail) or "") if makes(chip, name, _SWITCH_OR_OUT)
+         and not any(_OUTPUT_PIN.fullmatch(_plain(n)) and m not in (None, rail, w.far(coil["reference"], rail)) for n, m in w.pins(chip["reference"]).values())), None)          # a boost converter's coil is at its input
+
+
+def _usb_modules(ctx, w):
+    """[(module, its pins)] for the plug-in processor modules that have a USB socket of their own."""
+    return [(c, pins) for c in ctx.components if c["type"] not in ("connector", "resistor", "capacitor") and is_fitted(c) and _USB_MODULE.search(text := f"{c.get('value')} {c.get('lib_id')}") and not re.search("jetson", text, re.I)
+            and len(pins := w.pins(c["reference"])) >= 14]
+
+
+def check_module_usb(ctx, w):
+    from gate_checks import _finding, _label, _name
+    out = []
+    for module, pins in _usb_modules(ctx, w):
+        fives = {n for name, n in pins.values() if n and (_USB_5V.fullmatch(_plain(name)) or _plain(name) == "VIN" and _VIN_IS_USB.search(f"{module.get('value')} {module.get('lib_id')}")) and w.level(n) != GND}
+        for net in sorted(fives):
+            for d, pin, _ in w.on(net, module["reference"]):
+                if d["type"] != "diode" or _plain(pin) != "A" or not _two_ends(w, d) or not (rail := w.far(d["reference"], net)):
+                    continue
+                source = _supplier(w, rail)
+                if source and not _BLOCKS_BACK.search(f"{source.get('value')} {source.get('mpn')}") and rail not in {n for name, n in w.pins(source["reference"]).values() if _INPUT_PIN.fullmatch(_plain(name))}:
+                    out.append(_finding(ctx, "PW-016", source, f"the USB supply of {_label(module)} feeds the output of {_label(source)} through {d['reference']}",
+                                        f"With only USB plugged in, the 5 V of {module['reference']} go through {d['reference']} to {_name(rail)}, which is the output of {source['reference']}. Most converters let a current run back to their input, so USB feeds everything on that side too. "
+                                        f"And with {_name(rail)} on, {d['reference']} blocks: {module['reference']} gets nothing from it.",
+                                        f"Turn {d['reference']} round if {module['reference']} is to run from {_name(rail)}, or put a diode or power switch behind {source['reference']} as well.", [net, rail], False,
+                                        "USB feeds the converter from behind", [module["reference"], d["reference"]]))
+    return out
+
+
+_OWN_SUPPLY = re.compile(r"\+?5V|VBUS|USB|VUSB|5V0|VIN5V|\+?3V3|3\.3V|\+?3\.3V|3V3OUT|VSYS")
+
+
+def _fed_by(ctx, w, module):
+    """The nets that get a supply from the module: its own supply pins and what follows them through switches, jumpers, fuses, coils, forward diodes, transistors, regulators and load switches."""
+    text = f"{module.get('value')} {module.get('lib_id')}"
+    seen = {n for name, n in w.pins(module["reference"]).values() if n and w.level(n) != GND and (_OWN_SUPPLY.fullmatch(_plain(name)) or _plain(name) == "VIN" and _VIN_IS_USB.search(text))}
+    queue = list(seen)
+    while queue and len(seen) < 40:
+        net = queue.pop()
+        for c, pin, _ in w.on(net, module["reference"]):
+            name, others = _plain(pin), [(_plain(p), n) for p, n in w.pins(c["reference"]).values() if n and n != net and w.level(n) != GND]
+            if c["type"] in ("capacitor", "connector", "led") or c["type"] == "diode" and name != "A" or c["type"] == "resistor" and (ctx.parsed_values.get(c["reference"]) or 0) > 1:
+                continue
+            if c["type"] == "transistor":
+                others = [] if name in ("G", "B") else [(p, n) for p, n in others if p not in ("G", "B")]
+            elif c["type"] == "ic":
+                others = [(p, n) for p, n in others if _INPUT_PIN.fullmatch(name) and (_OUTPUT_PIN.fullmatch(p) or _SWITCH_OR_OUT.fullmatch(p))]
+            elif c["type"] not in ("diode", "resistor", "inductor", "ferrite_bead", "fuse", "jumper", "switch", "net_tie") and len(w.pins(c["reference"])) > 3:
+                continue
+            for _, n in others:
+                if n not in seen:
+                    seen.add(n)
+                    queue.append(n)
+    return seen
+
+
+def check_unpowered_logic(ctx, w):
+    """Inputs of a 74HC or 74HCT chip have a diode to its supply pin. Driven high while the supply is off, they feed the chip (TI SN74HC and SN74HCT datasheets: inputs above VCC + 0.5 V draw clamp current)."""
+    from gate_checks import _finding, _label, _name
+    out = []
+    for module, pins in _usb_modules(ctx, w):
+        own = {n for _, n in pins.values() if n}
+        for chip in ctx.components:
+            if chip["type"] != "ic" or not is_fitted(chip) or not re.search(r"74HCT?\d", f"{chip.get('value')} {chip.get('mpn')}", re.I):
+                continue
+            supply = next((n for name, n in w.pins(chip["reference"]).values() if _plain(name) in ("VCC", "VDD") and n), None)
+            if not supply or supply in own or supply in _fed_by(ctx, w, module):
+                continue                                                # the module's USB feeds the chip too
+            maker = _supplier(w, supply) or next((c for c, _, _ in w.on(supply) if c["type"] == "connector" and any(w.level(n) == GND for _, n in w.pins(c["reference"]).values()) and len(w.pins(c["reference"])) <= 4), None)
+            driven = set()
+            for name, n in w.pins(chip["reference"]).values():
+                if not n or w.level(n) or re.fullmatch(r"\d?(?:Y|Q|QH|O|OUT)\d*'?|Q[A-HPS]\d?'?", _plain(name)) or any(c is chip and kind in ("output", "tri_state") for c, _, kind in w.on(n)):
+                    continue
+                near = [n, *(far for c, _, _ in w.on(n, chip["reference"]) if c["type"] == "resistor" and _two_ends(w, c) and (ctx.parsed_values.get(c["reference"]) or 1e9) <= 1000 and (far := w.far(c["reference"], n)) and not w.level(far))]
+                driven |= {n for m in near if any(k == m and not _NOT_DRIVING.fullmatch(_plain(p)) for p, k in pins.values())}
+            driven = sorted(driven)
+            if maker and driven:
+                out.append(_finding(ctx, "PW-017", chip, f"{_label(chip)} gets signals from {_label(module)} while its own supply {_name(supply)} is off, when only the module's USB is plugged in",
+                                    f"{_name(supply)} comes from {maker['reference']}, not from {module['reference']}. The high outputs of {module['reference']} then feed {chip['reference']} through the protection diodes at its inputs, and its outputs can switch what follows.",
+                                    f"Use a chip whose inputs may be high without supply (74LVC, 74AHCT), hold the lines low in the program until {_name(supply)} is there, or feed {_name(supply)} from the module as well.", [supply, *driven[:6]], False,
+                                    "The chip is half on while the board is off", [module["reference"]]))
+    return out
+
+
+def check_display_polarity(ctx, w):
+    """The driver's digit pins sink the current of a whole digit: they fit the cathodes of a common-cathode display. With a common-anode display every LED is the wrong way round."""
+    from gate_checks import _finding, _label
+    out = []
+    for comp in ctx.components:
+        text = f"{comp.get('value')} {comp.get('mpn')} {comp.get('lib_id')} {comp.get('description')}"
+        anode, cathode = bool(_ANODE_DISPLAY.search(text)), bool(_CATHODE_DISPLAY.search(text))
+        if comp["type"] in ("resistor", "capacitor", "connector", "transistor") or not is_fitted(comp) or anode == cathode or not re.search(r"digit|segment|display|(?<![A-Z0-9])(?:[SCD][AC]\d\d-|[2-8]\d[1-6]1[AB][A-Z])", text, re.I):
+            continue
+        mine = {n for _, n in w.pins(comp["reference"]).values() if n and not w.level(n)}
+        for n in list(mine):                                            # through the resistors of the segments
+            mine |= {far for c, _, _ in w.on(n) if c["type"] == "resistor" and _two_ends(w, c) and (far := w.far(c["reference"], n)) and not w.level(far)}
+        for chip in ctx.components:
+            wrong = _FOR_CATHODE if anode else _FOR_ANODE
+            if chip["type"] != "ic" or not is_fitted(chip) or not wrong.search(f"{chip.get('value')} {chip.get('mpn')} {chip.get('lib_id')}"):
+                continue
+            shared = sorted(mine & {n for _, n in w.pins(chip["reference"]).values() if n})
+            if len(shared) < 6:
+                continue
+            digits = {n for name, n in w.pins(chip["reference"]).values() if re.fullmatch(r"(?:DIG|GRID|GR)_?\d+", _plain(name))}
+            if sum(bool(re.fullmatch(r"(?:SEG)?_?[A-G]|SEG_?\d", _plain(name))) and n in digits for name, n in w.pins(comp["reference"]).values()) >= 6:
+                continue                                                # segments on the digit pins: turned on purpose, and the program turns the data
+            has, wants = ("anode", "cathode") if anode else ("cathode", "anode")
+            out.append(_finding(ctx, "XP-011", comp, f"{_label(comp)} is a common-{has} display, and {_label(chip)} drives common-{wants} displays",
+                                f"{chip['reference']} gives the current at its segment pins and takes it at its digit pins" + (", so" if anode else " the other way round, so") + f" the LEDs of {comp['reference']} are the wrong way round between them.",
+                                f"Use the common-{wants} version of the display, or a driver for common-{has} displays.", shared[:8], False, "The display stays dark", [chip["reference"]], severity="error"))
+    return out
+
+
+COMMON_MISTAKES = (check_shunt_trip, check_gate_left_low, check_module_usb, check_unpowered_logic, check_display_polarity, check_surge_rating, check_shared_fault_line, check_bipolar_drive, check_battery_switch, check_programming_header, check_battery_plug,
                    check_coil_diodes, check_bridged_parts, check_usb_backfeed, check_module_without_supply, check_auto_reset, check_series_pairs, check_split_grounds,
                    check_divider_over_supply)

@@ -349,6 +349,39 @@ The search in KiCad's symbol libraries is kept for the run and skips libraries t
 
 Sources: clamping voltages from Littelfuse's SMAJ, SMBJ and SMCJ tables; polarity from KiCad 10's Connector_AMASS footprints; crystal C70590 from LCSC's page; Abracon's code from distributor listings (ABM8G-14.7456MHZ-18-D2Y-T is 18 pF).
 
+## Gaps 89 to 100 (2026-12-28)
+
+These rules were written with the faults of the sixth list in view, so what they catch there is no fair score. That one stays as it was measured.
+
+| Gap | What is new | What it now finds |
+|---|---|---|
+| 89 | XV-007: eleven processor modules (`module_layouts.json`) against the pads on the board. XV-008: chips and headers numbered as a mirror image | dcprot 1, the module of autofeeder; not on any list: solar J3, spf U1 and U2, bldcesp Q2 to Q4 |
+| 90 | PN-007: the package that the part number stands for | o2probe 2, solar 4; bldcesp U2 |
+| 91 | RV-012: input current of a TL431 | hyperosci 1 |
+| 92 | RV-013: gate behind a silicon diode | hyperosci 2 |
+| 93 | PW-016, PW-017: a module's own USB supply | microwave 1, ioboard 1; also emup U3 and U4 |
+| 94 | RT-001 names the pads that are cut off | soundboard 1 |
+| 95 | Six new pin sheets (159 now) and two more pins of the TP4056 | autofeeder U2, digifant 1, zudopd 1 |
+| 96 | XP-011: display and driver of opposite polarity | microwave |
+| 97, 98 | DT-003 for the level of a clock, DT-005 for the time of a reset | ampminer 1 and 3 |
+| 89, 99, 100 | Instructions for the review: places of numbered pads, KiCad's two-row sockets, calculations that belong in section 1, bodies of another width | for the review |
+
+An older false alarm is gone as well: a buck chip that makes a negative supply (zudopd U4, LM2596) was reported for its ground pin.
+
+**The makers' repaired versions:** of the listed mistakes above, all but three are gone from the results after the maker's repair. Autofeeder (module mirrored, wrong charger pins), microwave (display) and rfid (reference pin on ground, capacitor values) still have them in the repaired files, and zudopd still has its open VBUS_VS_DISCH pin, which was on no list.
+
+**Noise:** on 403 stored schematics the six new schematic rules give 13 lines, and on 348 boards the two footprint rules give 15. None is clearly false.
+
+**Independent test (2026-12-28):** a new tester built 411 cases: 364 judged rightly, 35 mistakes missed, 12 right circuits reported, no crash. After the repairs the same cases stand at 401 of 411.
+
+**Recheck (2026-12-28):** the 33 kinds of errors were run again and none was still wrong, apart from four left on purpose. 167 new cases: 137 judged rightly, 10 mistakes missed, 18 right circuits reported (most by PW-017, which had just been widened), no crash. After the last repairs the same cases stand at 166 of 167. These last repairs have tests of their own but were not checked by a third tester.
+
+Left as they are: a clock line with only a 1 kΩ resistor in it, a clipped-sine oscillator by name only, a reset time within a third of the limit, a feedback resistor from the cathode of a TL431, diodes whose pins are called 1 and 2, a chip's supply behind its own bead, and a Feather footprint with both rows starting level.
+
+Not covered by a script: a switch whose rows are exchanged (lpgmix 1) and a socket wired from the other board's top view (f7comp 1, phantom 1). They need the drawing of the other part, so they are questions for the review. A cell that a module's USB charges through a switch (hyperosci) is left to it too.
+
+Sources: TL431 input current 2 µA, at most 4 µA (TI SLVS543S, 6.5); DMG3415U can begin to conduct at 0.3 V, 0.55 V typical (Diodes DS31735 Rev. 12); BAT54-7-F in SOT-23 (Diodes DS11005 Rev. 25-2). The source of each module's pin order is in `module_layouts.json`, that of each pin in its sheet.
+
 ## Limits we chose
 
 - ES-003's 5 mm, CL-001's 25 mm (10 mm with two vias) and CL-002's 30 mm (three vias) are our choices, set so that ordinary boards stay quiet: 11 lines on 107 boards.

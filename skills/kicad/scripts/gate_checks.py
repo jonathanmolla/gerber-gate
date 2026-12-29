@@ -7,7 +7,7 @@ PO-006  chip supplied backwards                XP-002  USB-C contacts on the wro
 XP-005  surge part that protects nothing
 XP-003  antenna connector without a ground     XP-004  data and clock swapped at a processor's pins
 PW-001  enable fed by the output it switches   PW-002  chip whose supply inputs reach nothing
-XP-006  send and receive exchanged (serial_lines.py)   PN-004 to PN-006, XP-007  pins against pads, Qwiic pin order (missing_pads.py)
+XP-006  send and receive exchanged (serial_lines.py)   PN-004 to PN-006, XP-007  pins against pads, Qwiic pin order (missing_pads.py)   PN-007  part number made in another package (packages.py)
 PW-007 to PW-011  well-known parts outside their limits (part_limits.py)
 PW-003 to PW-006  supply chips wired so that they cannot work (supply_wiring.py)
 HP-004  bootstrap capacitor far too small      HP-005  gate resistor far too large
@@ -33,6 +33,7 @@ from esp_pins import check_esp_pins
 from processor_pins import check_pin_abilities
 from joined_nets import check_joined_nets
 from missing_pads import check_missing_pads
+from packages import check_packages
 from common_mistakes import COMMON_MISTAKES
 from part_limits import check_part_limits
 from pin_sheets import check_pin_sheets
@@ -1368,7 +1369,7 @@ def run_gate_checks(ctx: AnalysisContext, regulators: list[dict] = (), crystals:
                   check_idle_protection, check_processor_pins, check_bare_supply_nets):
         out += check(ctx, w, regulators, crystals)
     for check in (check_capacitor_polarity, check_diode_polarity, check_diode_footprints, check_transistor_polarity, check_chip_supply, check_usb_c_contacts, check_swapped_signals, check_esp_pins, check_pin_abilities,
-                  note_parts_left_out, check_transistor_pins, check_joined_nets, check_supply_wiring, check_serial_lines, check_missing_pads, check_part_limits, *COMMON_MISTAKES, check_pin_sheets):
+                  note_parts_left_out, check_transistor_pins, check_joined_nets, check_supply_wiring, check_serial_lines, check_missing_pads, check_packages, check_part_limits, *COMMON_MISTAKES, check_pin_sheets):
         out += check(ctx, w)
     return _once(out)
 

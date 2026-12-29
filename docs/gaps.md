@@ -137,6 +137,8 @@ Gaps 77 to 88 were fixed on 2026-12-28 and 29, with an independent test and a re
 
 ## New gaps from the third blind test and the sixth fault list (2026-12-29)
 
+Fixed on 2026-12-28, with an independent test and a recheck (`fixes.md`). What needs the drawing of another part (lpgmix 1, f7comp 1, phantom 1) and gaps 99 and 100 are instructions for the review.
+
 "Seen by the review" means that Claude found it and the scripts did not; a check in the scripts would find it every time.
 
 | # | Gap | Type | Proof | Size |
@@ -146,13 +148,15 @@ Gaps 77 to 88 were fixed on 2026-12-28 and 29, with an independent test and a re
 | 91 | Trip point of a shunt reference (TL431, AZ431) with its reference current and spread, against the supply that it has to tell apart | missed | hyperosci 1 | Small |
 | 92 | What a diode's drop leaves for a MOSFET's gate: is it off or on for certain with the diode that is fitted | missed | hyperosci 2 (the review even advises keeping the 1N4148) | Medium |
 | 93 | Two supplies on one rail with nothing between them (a module's USB 5 V and the board's own converter or battery), and a chip that is fed through its inputs while its rail is off | seen by the review | microwave 1, hyperosci's cell charged from USB, ioboard 1 | Medium |
-| 94 | Wires that end next to a pin, and ground pins of a chip left open on the board: the scripts say nothing | missed | opamp 1, soundboard 1 | Small |
+| 94 | Ground pins of a chip left open on the board: the script says that the ground is in pieces, but not which pins are cut off | unclear | soundboard 1 | Small |
 | 95 | Pins of common parts against their sheet: TP4056, DW01A, FS8205A, TS5A3159A, STUSB4500 (RESET is active high) | seen by the review | autofeeder, digifant 1, zudopd 1 | Small (pin sheets) |
 | 96 | A common-anode display on a driver for common cathode | seen by the review | microwave | Small |
 | 97 | An oscillator's output against the limit of the clock input that it drives | seen by the review | ampminer 1 | Small |
 | 98 | Reset time from its resistor and capacitor against what the chip needs | seen by the review | ampminer 3 | Small |
 | 99 | Review: a calculation that shows a circuit cannot do its job belongs in section 1, not under small points | missed | hyperosci 1; before it einkbox | Small (instructions) |
 | 100 | Review: a footprint with another body width is no fault when the leads land on its pads; compare lead span and pads | false entry | microwave U5: leads end 2.9 to 3.1 mm from the middle, pads reach from 2.2 to 4.0 mm | Small (instructions) |
+
+Corrected on 2026-12-28: opamp 1 was listed under 94 as well (wires that end next to a pin). In the file that we have, KiCad's own netlist shows every one of those pins connected, so there is nothing for a script to find.
 
 Left out: digifant 2 (R10 should be 220 ohm), because the value follows from the maker's car and not from the files.
 

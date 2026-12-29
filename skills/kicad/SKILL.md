@@ -255,7 +255,7 @@ python3 <skill-path>/scripts/cross_analysis.py \
     --schematic schematic.json --pcb pcb.json --output cross_analysis.json
 ```
 
-Checks: CC-001 connector current capacity, EG-001 ESD protection gaps, DA-001 decoupling adequacy, XV-001..004 schematic/PCB sync (parts paired by schematic path; XV-003 footprint, XV-004 MPN, compared where both sides carry one). PCB JSON optional. Pad nets and pin / pad numbers are not compared with the schematic; for that, run KiCad's DRC with schematic parity (`kicad-cli pcb drc --schematic-parity`).
+Checks: CC-001 connector current capacity, EG-001 ESD protection gaps, DA-001 decoupling adequacy, XV-001..004 schematic/PCB sync (parts paired by schematic path; XV-003 footprint, XV-004 MPN, compared where both sides carry one), XV-005 symbol pins without a pad, XV-006 pads on another net than in the schematic, XV-007 processor modules (Blue Pill, SuperMini, XIAO, Pico, ...) whose footprint is mirrored, has a row turned round or its rows at the wrong distance, XV-008 chips and pin headers whose pads are numbered as a mirror image. PCB JSON optional.
 
 Mechanical cross-verify (PCB vs schematic geometry): `python3 <skill-path>/scripts/cross_verify.py --help`.
 
@@ -686,10 +686,11 @@ All schematic rule findings appear in `findings[]`. The following rule IDs are p
 | DT-002 | `check_pin_sheets` | A pin is open, on ground, on a supply or on a signal where the datasheet does not allow that. |
 | DT-003 | `check_pin_sheets` | A pin gets more or less voltage than it takes: an error above the absolute maximum, a warning outside the recommended range. |
 | DT-004 | `check_pin_sheets` | A capacitor, resistor or coil that the datasheet asks for at a pin is missing, or its value is outside the datasheet's. |
-| DT-005 | `check_pin_sheets` | A pin that is read at power-up, such as a boot pin, is held at the wrong level. |
+| DT-005 | `check_pin_sheets` | A pin that is read at power-up, such as a boot pin, is held at the wrong level, or a resistor and capacitor release a reset pin sooner than the chip allows. |
 | DT-006 | `check_pin_sheets` | Information: the chips without a pin sheet, for the reviewer to fill in. |
 | PN-005 | `check_missing_pads` | Pins called D, G and S on a footprint with numbered pads: nothing gets connected | error |
 | PN-006 | `check_missing_pads` | Diode symbol with two pins on a footprint with three pads | error, warning |
+| PN-007 | `check_packages` | Part number that is made in another package than the footprint is drawn for (TI's package letters, BAT54 order codes, KiCad's library) | error, warning |
 | PO-007 | `check_transistor_pins` | Transistor turned round: PNP collector on the supply, reversed P-channel load sharing | error, warning |
 | EP-001 to EP-004 | `check_esp_pins`, `check_pin_abilities` | ESP32 pins that belong to the memory, can only read, or are held wrong at start-up. EP-002 also knows A6 and A7 of the Arduino Nano and ATmega328P. EP-004 (info) lists the start-up pins in use | error, warning, info |
 | EP-005 | `check_pin_abilities` | Button or open transistor on a pin without a pull-up inside (GPIO34 to 39 of the ESP32, A6 and A7 of the Nano), and no resistor on the board | error |
@@ -713,6 +714,11 @@ All schematic rule findings appear in `findings[]`. The following rule IDs are p
 | SP-003 | `check_bipolar_drive` | Bipolar base on a processor's pin without a resistor | warning |
 | PO-009 | `check_battery_switch` | N-channel MOSFET where the switch between USB and battery needs a P-channel one | warning |
 | PO-010 | `check_battery_plug` | XT30, XT60 or XT90 with plus on pad 1, which KiCad's footprint marks as minus | error |
+| XP-011 | `check_display_polarity` | Common-anode display on a driver for common-cathode displays (ET6226, TM1650, MAX7219, ...), or a common-cathode one on a TM1637 | error |
+| RV-012 | `check_shunt_trip` | TL431 whose input current, through a large resistor, moves its trip point by 3 % or more | warning |
+| RV-013 | `check_gate_left_low` | P-channel MOSFET whose gate is lifted through a silicon diode and its source through a Schottky diode: it may stay partly on | warning |
+| PW-016 | `check_module_usb` | USB supply of a plug-in module that reaches the output of the board's own converter through a diode | warning |
+| PW-017 | `check_unpowered_logic` | 74HC or 74HCT chip driven by a module that runs from its own USB while the chip's supply is off | warning |
 | XP-006 | `check_serial_lines` | Send and receive exchanged | error |
 | XP-007 | `check_missing_pads` | Pin order of a Qwiic or STEMMA QT connector | error |
 | RS-001 | `audit_rail_sources` | Rail has no declared source (no power_out pin, no PWR_FLAG, no bridged-jumper or regulator output; a power mux's output counts only through a sourced input) | warning |
@@ -766,7 +772,9 @@ For each IC in the design:
   cable plugged in under power.
 
 A danger that needs a condition is still a finding: write the condition into it. "Small points" is only for things that cannot stop the
-board from working and cannot damage anything.
+board from working and cannot damage anything. **When your own calculation shows that a circuit cannot do its job** (a trip point that lies outside
+the window it has to tell apart, a reset that ends too soon, a MOSFET that stays partly on), it is a finding with that number in it, never a small
+point, even when the board seems to work on the bench.
 
 Then check interacting pairs: shared rails (sequencing, combined load), bus partners (voltage levels, pull-up ownership), thermal neighbors. Freestyle digging is encouraged — follow what looks wrong.
 

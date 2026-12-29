@@ -1,0 +1,20 @@
+{
+ "part": "TUSB4041I",
+ "match": ["TUSB4041*"],
+ "package": "QFP-64",
+ "source": "TI TUSB4041I, SLLSEK3F, rev. June 2026",
+ "url": "https://www.ti.com/lit/ds/symlink/tusb4041i.pdf",
+ "pins": [
+  {"number": "16", "name": "USB_VBUS", "page": 5, "on": ["signal"], "volts": {"max": 1.155, "absolute": 1.4, "page": 9}, "needs": [{"part": "resistor", "to": "ground", "min": "9k", "max": "11k"}], "why": "the hub sees the computer through a divider here: 90.9 kΩ to VBUS and 10 kΩ to ground"},
+  {"number": "18", "name": "GRSTz", "page": 5, "reset": {"ms": 3, "page": 15}},
+  {"number": "30", "name": "XI", "page": 5, "on": ["signal"], "volts": {"absolute": 2.45, "page": 9}, "why": "the clock input is a 1.8 V input"},
+  {"number": "29", "name": "XO", "page": 5},
+  {"number": "32", "name": "USB_R1", "page": 5, "on": ["signal"], "needs": [{"part": "resistor", "to": "ground", "min": "9.4k", "max": "9.7k"}], "why": "the reference resistor of the USB drivers, 9.53 kΩ 1 %"},
+  {"number": "21", "name": "USB_DP_UP", "page": 5},
+  {"number": "22", "name": "USB_DM_UP", "page": 5},
+  {"number": ["19", "25", "37", "45", "53", "60", "63"], "name": "VDD", "page": 8, "volts": {"min": 0.99, "max": 1.26, "absolute": 1.4, "page": 9}, "needs": [{"part": "capacitor", "to": "ground"}]},
+  {"number": ["2", "20", "31", "48"], "name": "VDD33", "page": 8, "volts": {"min": 3, "max": 3.6, "absolute": 3.8, "page": 9}, "needs": [{"part": "capacitor", "to": "ground"}]},
+  {"number": ["23", "24", "26", "27", "35", "36", "38", "39", "43", "44", "46", "47", "51", "52", "54", "55", "58", "59", "61", "62"], "name": "RSVD", "page": 8, "on": ["open"], "why": "for the maker's own use, to be left open"},
+  {"number": ["28", "40"], "name": "NC", "page": 8, "on": ["open"], "why": "to be left open"}
+ ]
+}

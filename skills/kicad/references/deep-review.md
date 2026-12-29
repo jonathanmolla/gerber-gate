@@ -86,6 +86,13 @@ Ask each one on every board and write the answer down, also when it is "fine". M
    capacitance from its exact part number against its two capacitors.
 5. **Symbols with names instead of pad numbers**, and parts from home-made libraries: compare the net of every pad on the board with the pin table
    of the datasheet, pad by pad. XV-005 on such a part is a reason to do this, not an answer.
+   For a switch, a display, a two-row connector and a plug-in module, compare the *places* of the numbered pads as well, seen from the side the
+   part sits on: is pad 1 where the maker's drawing has it, and is pad 2 beside it or below it? Rules XV-007 and XV-008 know the common modules and
+   the direction in which chips are numbered, and nothing about switches. KiCad's `PinSocket_2x..` counts the other way than `PinHeader_2x..`: pad 2 lies to the
+   *left* of pad 1. A schematic that copies the pin numbers of a Nucleo, a Raspberry Pi or another board onto such a socket has odd and even exchanged unless the
+   socket really mates with a header of that board from below. Work it out for one odd and one even pin with the drawing of the other board.
+   **A body of another width is no fault by itself.** Compare the span of the leads in the package drawing with the inner and outer edge of the pads.
+   When the leads land on the pads, say nothing, or put it under small points.
 6. **Shared lines.** Who pulls each open-drain line (fault, interrupt, I2C) high, on this board or on the other one?
 
 ## Interacting-pair checks

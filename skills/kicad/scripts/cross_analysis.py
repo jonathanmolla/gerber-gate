@@ -909,6 +909,29 @@ def check_pad_nets(schematic: dict, pcb: dict | None, recorder=None) -> list[dic
     return findings
 
 
+def check_footprint_layout(schematic: dict, pcb: dict | None, recorder=None) -> list[dict]:
+    """XV-007 and XV-008 (footprint_layout.py): where the pads lie, against the module or package that has to fit on them."""
+    from footprint_layout import check_modules, check_numbering
+    if not pcb or not any(fp.get('pad_at') for fp in pcb.get('footprints', [])):
+        _record(recorder, 'XV-007..008', False, 'no pad positions in the PCB data', 0, [])
+        return []
+    pairs, _, _ = pair_by_path(schematic, pcb)
+    units, names = _units_by_ref(schematic), {}
+    for net in (schematic.get('nets') or {}).values():
+        for p in net.get('pins') or []:
+            names.setdefault(p.get('component'), {})[str(p.get('pin_number'))] = p.get('pin_name') or ''
+    parts, once = [], collections.Counter(ref for ref, _ in pairs)
+    for ref, fp in pairs:
+        if once[ref] > 1 or not units.get(ref):
+            continue
+        comp = units[ref][0]
+        own = {n: v.get('pin') or '' for n, v in (fp.get('pad_nets') or {}).items()} | {n: v for n, v in names.get(ref, {}).items() if v not in ('', '~')}
+        parts.append((ref, ' '.join(str(x or '') for x in (comp.get('value'), comp.get('lib_id'), comp.get('mpn'), comp.get('description'), fp.get('library'))), own, fp))
+    findings = check_modules(parts) + check_numbering(parts)
+    _record(recorder, 'XV-007..008', True, None, len(parts), findings)
+    return findings
+
+
 def check_mpn_parity(schematic: dict, pcb: dict | None, recorder=None, notes=None) -> list[dict]:
     """XV-004: a footprint's MPN differs from its symbol's (both non-blank; Update PCB
     copies symbol fields to the footprint exactly). With a *notes* list, a line counting the
@@ -1521,6 +1544,7 @@ def run_all_checks(schematic: dict, pcb: dict | None, notes=None) -> tuple[list[
     findings.extend(check_cross_validation(schematic, pcb, recorder=recorder))
     findings.extend(check_mpn_parity(schematic, pcb, recorder=recorder, notes=notes))
     findings.extend(check_pad_nets(schematic, pcb, recorder=recorder))
+    findings.extend(check_footprint_layout(schematic, pcb, recorder=recorder))
     # PCB intelligence checks
     findings.extend(check_critical_net_routing(schematic, pcb, recorder=recorder))
     findings.extend(check_return_path_enhanced(schematic, pcb, recorder=recorder))

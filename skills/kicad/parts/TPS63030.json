@@ -1,0 +1,20 @@
+{
+ "part": "TPS63030",
+ "match": ["TPS63030*", "TPS63031*"],
+ "package": "SON-10",
+ "source": "TI TPS63030/TPS63031, SLVS696D",
+ "url": "https://www.ti.com/lit/ds/symlink/tps63030.pdf",
+ "pins": [
+  {"number": "1", "name": "VOUT", "page": 3, "needs": [{"part": "capacitor", "to": "ground", "min": "10u"}]},
+  {"number": "2", "name": "L2", "page": 11, "on": ["signal"], "needs": [{"part": "inductor", "to": "L1"}], "why": "the maker's example uses 1.5 µH from L1 to L2"},
+  {"number": "3", "name": "PGND", "page": 3, "on": ["ground"]},
+  {"number": "4", "name": "L1", "page": 3, "on": ["signal"]},
+  {"number": "5", "name": "VIN", "page": 4, "volts": {"min": 1.8, "max": 5.5, "absolute": 7}, "needs": [{"part": "capacitor", "to": "ground", "min": "4.7u"}]},
+  {"number": "6", "name": "EN", "page": 3, "on": ["ground", "supply", "signal"], "why": "1 turns it on and 0 off"},
+  {"number": "7", "name": "PS/SYNC", "page": 3, "on": ["ground", "supply", "signal"], "why": "1 turns the power save mode off and 0 on"},
+  {"number": "8", "name": "VINA", "page": 12, "needs": [{"part": "capacitor", "to": "ground"}], "why": "the control stage needs its own 0.1 µF"},
+  {"number": "9", "name": "GND", "page": 3, "on": ["ground"]},
+  {"number": "10", "name": "FB", "page": 3, "on": ["supply", "signal"], "why": "it measures the output"},
+  {"number": "11", "name": "EP", "page": 3, "on": ["ground"]}
+ ]
+}
