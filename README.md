@@ -6,9 +6,9 @@ KiCad checks that your board matches your schematic. It doesn't know what your c
 
 It is a free plugin for Claude. Ask it "check my board before I order it", and it does the rest.
 
-| **389** | **232** | **100,340** | **7 of 10** | **1 in 306** |
+| **4,769** | **232** | **100,340** | **7 of 10** | **1 in 306** |
 |:---:|:---:|:---:|:---:|:---:|
-| real mistakes it learned from | real boards it was built and tested on | pin connections read | known mistakes found in the latest blind test | findings that turned out false |
+| automated tests, all passing | real boards it was built and tested on | pin connections read | known mistakes found in the latest blind test | findings that turned out false |
 
 ## The kind of mistake it finds
 
@@ -112,14 +112,33 @@ And it finds more than the makers did. In the latest test alone it reported **43
 
 Gerber Gate was developed and tested on **232 real KiCad boards** that people shared, from small sensor boards to motor controllers and flight electronics. Together they hold **24,632 parts and 100,340 pin connections**.
 
-What sets it apart is what it learned from: **389 mistakes that makers found and fixed in their own boards**.
+It also knows the pins and limits of **159 common parts** by heart, and looks up the rest in their datasheets.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/learned-dark.svg">
-  <img alt="Real mistakes it has learned from, added up over six rounds: 17, 62, 204, 307, 352 and 389." src="docs/images/learned-light.svg">
-</picture>
+## Tested 4,769 times before it reaches you
 
-It also knows the pins and limits of **159 common parts** by heart, and looks up the rest in their datasheets. More than **4,700 automated tests** make sure that what it has learned stays learned.
+Before a new version goes out, **4,769 automated tests** in 375 files have to pass, and they all do. More than 560 of them were written for Gerber Gate: wrong circuits that it has to catch, and right ones that it has to leave alone. The others came with the open-source project it is built on.
+
+After that, separate AI testers try to fool it with circuits of their own. In the latest round they built **578 new cases**, and almost everything they found was repaired before release.
+
+## Standing on strong shoulders
+
+Gerber Gate is built on [kicad-happy](https://github.com/aklofas/kicad-happy) by Andrew Klofas, an open-source project that reads KiCad files. Its author has tested it on thousands of real projects. These are kicad-happy's own published figures, for version 3.0.3, the one Gerber Gate started from:
+
+| kicad-happy's own tests | |
+|---|---:|
+| Open-source KiCad projects | 6,130 |
+| Schematic files analysed | 42,100 |
+| Board files analysed | 21,224 |
+| Gerber folders analysed | 6,067 |
+| Radio interference (EMC) analyses | 42,100 |
+| Circuit simulation (SPICE) runs | 42,100 |
+| Parts read | 1,554,985 |
+| Nets traced | 2,186,450 |
+| Automatic comparisons with earlier results | 3,380,568, all passed |
+| Guards against old bugs coming back | 176, all passed |
+| Reported problems solved | 1,060 |
+
+They make sure that the reading of a board stays steady from version to version. How it is done is described in [its validation report](https://github.com/aklofas/kicad-happy/blob/main/VALIDATION.md). On top of that, Gerber Gate adds its own checks, the figures for common parts, and the blind tests above.
 
 ## How it compares
 

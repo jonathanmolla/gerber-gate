@@ -10,7 +10,6 @@ LOOKS = {"light": dict(page="#ffffff", ink="#191919", soft="#666666", line="#e4e
          "dark": dict(page="#0d1117", ink="#efefef", soft="#9c9c9c", line="#30363d", main="#338ced", second="#e76624", rest="#5a5f66")}
 
 TESTS = [("First test", 11, 18), ("Second test", 14, 21), ("Third test", 12, 17)]
-LEARNED = [17, 62, 204, 307, 352, 389]
 FINDINGS = [("confirmed by hand", 280, "main"), ("could not be settled from the files", 25, "rest"), ("false", 1, "second")]
 TOOLS = [("Gerber Gate",), ("KiCad's", "own checks"), ("JLCPCB's", "DFM check"), ("Traceformer",), ("PCBSignoff",)]
 YES, PART, NO = 2, 1, 0
@@ -60,11 +59,6 @@ def progress(c):
     yield from columns(c, [round(100 * a / b) for _, a, b in TESTS], [(n, f"{a} of {b}") for n, a, b in TESTS], 100, (0, 25, 50, 75, 100), " %", 70)
 
 
-def learned(c):
-    yield text(24, 56, "Mistakes that makers found in their own boards, after each of six rounds.", c["soft"], 13)
-    yield from columns(c, LEARNED, [(f"Round {i}", "") for i in range(1, 7)], 400, (0, 100, 200, 300, 400))
-
-
 def findings(c):
     whole, x, wide = sum(n for _, n, _ in FINDINGS), 24.0, 712 - 4
     yield text(24, 56, f"All {whole} findings of the three tests, checked one by one.", c["soft"], 13)
@@ -111,6 +105,5 @@ def mark(x, y, how, c):
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     picture("progress", 760, 326, "Better with every test on boards it had never seen", progress)
-    picture("learned", 760, 306, "What it has learned from: 389 real mistakes", learned)
     picture("findings", 760, 152, "When it speaks up, it has a reason", findings)
     picture("compare", 800, 420, "What each tool looks at", compare)
