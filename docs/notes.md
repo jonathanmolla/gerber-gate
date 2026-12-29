@@ -86,6 +86,8 @@ Planted mistakes, as proposed to the owner (not yet approved): the skill is froz
 
 ## Where things are
 
+- The plugin: `.claude-plugin/plugin.json` and `marketplace.json`. The repository is its own marketplace. There is no version number on purpose: every commit on `main` is an update. Tried on 2026-12-29 with an empty configuration folder (`CLAUDE_CONFIG_DIR`): `claude plugin marketplace add`, `install`, a board checked with the installed copy (the same findings as here), `update`, `uninstall`. Others can install it only when the repo is public.
+
 - The skill: `skills/kicad`, `skills/emc`, `skills/datasheets`. Tests: `python run_tests.py`; ours are in `tests/`, kicad-happy's in `tools/tests/`.
 - This repo held an app until 2026-12-25, which is dropped. Its last full version is commit d402166. Gerber Gate was in `gerber-gate/` until then, its notes in `docs/gerber-gate/`.
 - A fair test: write the faults down from the makers' words and commit the list, then `study/fetch_faults.py`, `study/score.py`, `study/judge_faults.py` (each fault next to what the skill said) and `study/netlist_check.py` (our wiring against KiCad's netlist). `real_faults.txt`, `real_faults2.txt` and `real_faults3.txt` are used up: they are learning boards now.
