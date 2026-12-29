@@ -92,19 +92,20 @@ def board(c):
 
 # The published test figures of the open source engine (version 3.0.3, run by its author on the original code) plus our own, so the title has to keep naming both.
 # Engine + ours (2026-12-29): projects 6,130 + 232, of which 43 are in both lists; parts 1,554,985 + 24,632; nets 2,186,450 + 26,059; schematics 42,100 + 232; boards 21,224 + 210;
-# problems solved 1,060 + the gaps in docs/gaps.md. Engine only: Gerber folders 6,067, EMC 42,100, comparisons 3,380,568, guards 176. Ours only: 280 of 306, and the tests of this repository.
+# problems solved 1,060 + the gaps in docs/gaps.md. Engine only: Gerber folders 6,067, EMC 42,100, comparisons 3,380,568, guards 176. Ours only: the tests of this repository.
 # Totals are rounded down, so that a board in both lists is not counted twice. Its circuit simulation runs are left out: Gerber Gate has no such script.
 NUMBERS = [("1.57 million", "parts read"), ("2.2 million", "connections traced"), ("3.38 million", "automatic checks passed"), ("6,300+", "KiCad projects"),
            ("42,200+", "schematics checked"), ("21,300+", "board layouts checked"), ("42,000+", "interference checks"), ("6,000+", "Gerber sets checked"),
-           ("4,500+", "automated tests passing"), ("280 of 306", "findings confirmed by hand"), ("1,100+", "problems solved"), ("176", "old bugs kept from returning")]
+           ("4,500+", "automated tests passing"), ("1,100+", "problems solved"), ("176", "old bugs kept from returning")]
 
 
 def numbers(c):
     yield text(400, 28, "Gerber Gate and the open source engine it's built on: test figures together", c["soft"], 14, "middle")
     for i, (big, words) in enumerate(NUMBERS):
-        x, y = 4 + 200 * (i % 4), 44 + 88 * (i // 4)
-        yield f'<rect x="{x}" y="{y}" width="192" height="80" rx="10" fill="{c["main"]}" opacity="0.1"/>'
-        yield text(x + 96, y + 39, big, c["main"], 27, "middle", 700) + text(x + 96, y + 62, words, c["ink"], 13, "middle")
+        wide = 192 if i < 8 else 792 / 3 - 16 / 3           # the last row has three
+        x, y = 4 + (wide + 8) * (i % 4), 44 + 88 * (i // 4)
+        yield f'<rect x="{x:g}" y="{y}" width="{wide:g}" height="80" rx="10" fill="{c["main"]}" opacity="0.1"/>'
+        yield text(x + wide / 2, y + 39, big, c["main"], 27, "middle", 700) + text(x + wide / 2, y + 62, words, c["ink"], 13, "middle")
 
 
 STEPS = [("1", "Read", ("every part, pin,", "wire and track")), ("2", "Check", ("fixed rules, the same", "result every time")),
