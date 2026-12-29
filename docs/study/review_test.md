@@ -161,3 +161,13 @@ Fifteen of the 43 tell the known faults. The other 28 are not in our list, for e
 **How far to trust this.** 21 faults on ten boards: the true figure can be anywhere from about 45 to 85 %. The one who builds the skill also judged the entries, against the netlist and board file; not every datasheet figure in them was looked up again. Whether the skill got better since the first test (61 %) cannot be told from these numbers.
 
 **What the misses have in common.** Four are about where the copper runs or what it touches, two about pins and chips that nobody looked up (the panel's unused pins, an ESD part's place in the line), one about what happens when the board is off. The skill itself hid one: it lets KiCad refill the copper areas before the check, so a short in the saved copper cannot be seen (gap 77).
+
+# Third blind test (2026-12-29)
+
+Same question again, after gaps 77 to 88 were fixed, with the skill frozen at `cfaed00`. Written down and committed before any of the boards was downloaded.
+
+**Boards.** Ten of the 20 boards of `real_faults6.txt`, drawn with `sorted(random.Random(20261229).sample(sorted(names), 10))`: b01 ampminer, b02 autofeeder, b03 digifant, b04 f7comp, b05 hyperosci, b06 lpgmix, b07 microwave, b08 o2probe, b09 pn5180, b10 rfid. They hold 17 faults. A board whose files cannot be read, or whose version before the fix does not show the fault, is reported as such and stays in the list.
+
+**Reviewers, counting and instructions** as in the first two tests: one new Sonnet agent for each board, two at a time, not told that this is a test or that faults are known. The scripts alone are measured on all 20 boards.
+
+**Aim.** 70 to 80 % of the faults caught by the scripts and the review together, with the false entries reported next to it.
