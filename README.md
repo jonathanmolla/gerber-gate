@@ -16,6 +16,8 @@ A free Claude plugin that checks your finished KiCad board against how its parts
   <img alt="Gerber Gate and the open source engine it is built on, test figures together: 1.57 million parts read; 2.2 million connections traced; 3.38 million automatic checks passed; more than 6,300 KiCad projects; more than 42,200 schematics; more than 21,300 board layouts; more than 42,000 interference checks; more than 6,000 Gerber sets; more than 4,500 automated tests passing; 280 of 306 findings confirmed by hand; more than 1,100 problems solved; 176 old bugs kept from returning." src="docs/images/numbers-light.svg">
 </picture>
 
+### [👉 How does it do that? See how it works, in depth](#how-it-works-in-depth)
+
 ## Try it in two minutes
 
 In [Claude Code](https://code.claude.com), with Python 3.10 or newer:
@@ -84,15 +86,6 @@ The full list has six more points. It also says what was fine (all 40 pins of th
 
 </details>
 
-## Better with every test
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
-  <img alt="Known mistakes found on boards it had never seen: 61 percent in the first test, 67 percent in the second, 71 percent in the third. The goal is 70 percent." src="docs/images/progress-light.svg">
-</picture>
-
-Each time: ten boards it had never seen, and no hint that anything was wrong. [See the results](docs/real-faults.md)
-
 ## How it compares
 
 <picture>
@@ -110,6 +103,55 @@ Each time: ten boards it had never seen, and no hint that anything was wrong. [S
 - **Honest.** What it can't prove, it calls "possible".
 - **Hands off.** It never changes your design.
 - **Quick.** About seven minutes for a full review.
+
+## How it works, in depth
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/steps-dark.svg">
+  <img alt="Four steps. 1 Read: every part, pin, wire and track. 2 Check: fixed rules, the same result every time. 3 Think: Claude compares chips with their datasheets. 4 Report: worst first, with proof and a fix." src="docs/images/steps-light.svg">
+</picture>
+
+The idea: **scripts do the measuring, Claude does the judging.** Scripts never get tired or skip a pin. Claude can read a datasheet and understand what your board is for. Each does what it's good at.
+
+### 1. Read
+
+Scripts open your KiCad files directly and rebuild the whole circuit: which pin is on which net, through every sheet, label and wire. From the board they take each pad, track, via and copper area. Nothing is guessed from a picture, and nothing in your design is changed.
+
+### 2. Check
+
+Fixed rules then go over everything. The same board always gives the same alerts.
+
+| Area | The kind of question it asks |
+|---|---|
+| **Pins** | Does the symbol have the same pin numbers as the datasheet? Is a ground pad missing? |
+| **Power** | Does each supply have a source? Does a pin get more voltage than it takes? |
+| **Direction** | Is a diode, transistor, battery plug or display the wrong way round? |
+| **Start-up** | Is a boot or reset pin held at the wrong level when the power comes on? |
+| **Layout** | Do tracks touch? Is a footprint mirrored? Is a capacitor too far from its chip? |
+| **Heat and interference** | Which part gets too hot? Where can fast signals radiate? |
+
+For **159 common parts**, the pins and limits are already stored, each with its source in the maker's datasheet.
+
+### 3. Think
+
+Rules only find what somebody wrote a rule for. So Claude goes through the board chip by chip:
+
+- It opens the datasheet and compares **the maker's own circuit** with yours, part by part.
+- It follows the power **from the plug to every chip**.
+- It asks what happens **at start-up**, with a nearly empty battery, or when a cable is pulled out.
+- Where a limit matters, it **calculates** instead of guessing.
+
+*An example:* on one board it worked out that the supply would get stuck at about **2.6 V** after USB is unplugged, so the board could hang. The maker's own figure was **2.57 V**.
+
+### 4. Report
+
+A finding only counts with **proof**: the place on your board, and the datasheet line or calculation behind it. What can't be proven is marked "possible". You get one list, worst first, and for each point what is wrong, what would happen and how to fix it.
+
+You won't get a "passed" stamp. No check can promise that, and you should know what only a prototype can show.
+
+### How we know it works
+
+We take boards whose makers later fixed a mistake, and go back to the version **before** the fix. Claude reviews that version without being told that anything is wrong. Then every finding is checked by hand. The [test results](docs/real-faults.md) are open for anyone to read.
 
 ---
 

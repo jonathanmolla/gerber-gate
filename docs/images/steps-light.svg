@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 140" width="800" height="140" role="img" aria-label="How Gerber Gate works: read, check, think, report" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="800" height="140" rx="8" fill="#ffffff"/>
+
+<rect x="4" y="8" width="180" height="124" rx="10" fill="#257de0" opacity="0.1"/><circle cx="94" cy="34" r="14" fill="#257de0"/>
+<text x="94" y="39" fill="#ffffff" font-size="14" text-anchor="middle" font-weight="700">1</text><text x="94" y="72" fill="#191919" font-size="18" text-anchor="middle" font-weight="700">Read</text>
+<text x="94" y="96" fill="#666666" font-size="13" text-anchor="middle" font-weight="400">every part, pin,</text><text x="94" y="114" fill="#666666" font-size="13" text-anchor="middle" font-weight="400">wire and track</text>
+<path d="M191 64l8 6l-8 6" fill="none" stroke="#666666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="208" y="8" width="180" height="124" rx="10" fill="#257de0" opacity="0.1"/><circle cx="298" cy="34" r="14" fill="#257de0"/>
+<text x="298" y="39" fill="#ffffff" font-size="14" text-anchor="middle" font-weight="700">2</text><text x="298" y="72" fill="#191919" font-size="18" text-anchor="middle" font-weight="700">Check</text>
+<text x="298" y="96" fill="#666666" font-size="13" text-anchor="middle" font-weight="400">fixed rules, the same</text><text x="298" y="114" fill="#666666" font-size="13" text-anchor="middle" font-weight="400">result every time</text>
+<path d="M395 64l8 6l-8 6" fill="none" stroke="#666666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="412" y="8" width="180" height="124" rx="10" fill="#257de0" opacity="0.1"/><circle cx="502" cy="34" r="14" fill="#257de0"/>
+<text x="502" y="39" fill="#ffffff" font-size="14" text-anchor="middle" font-weight="700">3</text><text x="502" y="72" fill="#191919" font-size="18" text-anchor="middle" font-weight="700">Think</text>
+<text x="502" y="96" fill="#666666" font-size="13" text-anchor="middle" font-weight="400">Claude compares chips</text><text x="502" y="114" fill="#666666" font-size="13" text-anchor="middle" font-weight="400">with their datasheets</text>
+<path d="M599 64l8 6l-8 6" fill="none" stroke="#666666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="616" y="8" width="180" height="124" rx="10" fill="#257de0" opacity="0.1"/><circle cx="706" cy="34" r="14" fill="#257de0"/>
+<text x="706" y="39" fill="#ffffff" font-size="14" text-anchor="middle" font-weight="700">4</text><text x="706" y="72" fill="#191919" font-size="18" text-anchor="middle" font-weight="700">Report</text>
+<text x="706" y="96" fill="#666666" font-size="13" text-anchor="middle" font-weight="400">worst first, with</text><text x="706" y="114" fill="#666666" font-size="13" text-anchor="middle" font-weight="400">proof and a fix</text>
+</svg>

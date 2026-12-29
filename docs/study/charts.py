@@ -9,7 +9,6 @@ OUT = Path(__file__).resolve().parents[1] / "images"
 LOOKS = {"light": dict(page="#ffffff", ink="#191919", soft="#666666", line="#e4e4e4", main="#257de0", second="#f47230", rest="#c4c4c4"),
          "dark": dict(page="#0d1117", ink="#efefef", soft="#9c9c9c", line="#30363d", main="#338ced", second="#e76624", rest="#5a5f66")}
 
-TESTS = [("First test", 11, 18), ("Second test", 14, 21), ("Third test", 12, 17)]
 TOOLS = [("Gerber Gate",), ("KiCad's", "own checks"), ("JLCPCB's", "DFM check"), ("Traceformer",), ("PCBSignoff",)]
 YES, PART, NO = 2, 1, 0
 CHECKS = [("Wiring rules in the schematic", (YES, YES, NO, NO, YES)), ("Parts compared with their datasheets", (YES, NO, NO, YES, PART)),
@@ -21,41 +20,12 @@ def text(x, y, words, colour, size=14, anchor="start", weight=400):
     return f'<text x="{x:g}" y="{y:g}" fill="{colour}" font-size="{size}" text-anchor="{anchor}" font-weight="{weight}">{escape(words)}</text>'
 
 
-def column(x, y, wide, base, colour):
-    return f'<path d="M{x:g} {base}V{y + 4:.1f}q0-4 4-4h{wide - 8:g}q4 0 4 4V{base}z" fill="{colour}"/>'
-
-
 def picture(name, wide, high, title, draw, heading=True):
     for look, c in LOOKS.items():
         body, head = "\n".join(draw(c)), text(24, 34, title, c["ink"], 17, weight=600) if heading else ""
         (OUT / f"{name}-{look}.svg").write_text(
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {wide} {high}" width="{wide}" height="{high}" role="img" aria-label="{escape(title)}" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">\n'
             f'<rect width="{wide}" height="{high}" rx="8" fill="{c["page"]}"/>\n{head}\n{body}\n</svg>\n', encoding="utf-8", newline="\n")
-
-
-def columns(c, values, labels, top, ticks, unit="", goal=None):
-    left, right, base, high = 64, 736, 270, 190
-    at = lambda v: base - v / top * high
-    for t in ticks:
-        yield f'<line x1="{left}" x2="{right}" y1="{at(t):.1f}" y2="{at(t):.1f}" stroke="{c["line"]}"/>'
-        yield text(left - 10, at(t) + 4, f"{t}{unit}", c["soft"], 12, "end")
-    step = (right - left - (120 if goal else 0)) / len(values)
-    for i, (v, (one, two)) in enumerate(zip(values, labels)):
-        x = left + step * (i + 0.5)
-        yield column(x - 12, at(v), 24, base, c["main"])
-        yield text(x, base + 22, one, c["ink"], 13, "middle")
-        if two:
-            yield text(x, base + 40, two, c["soft"], 12, "middle")
-    if goal:
-        yield f'<line x1="{left}" x2="{right}" y1="{at(goal):.1f}" y2="{at(goal):.1f}" stroke="{c["soft"]}" stroke-width="1.5" stroke-dasharray="6 4"/>'
-        yield text(right, at(goal) - 10, f"Our goal: {goal}{unit}", c["soft"], 12, "end")
-    for i, v in enumerate(values):                                      # last, on a rim of the page's colour, so that no line runs through a number
-        yield text(left + step * (i + 0.5), at(v) - 9, f"{v}{unit}", c["ink"], 16, "middle", 600).replace("<text ", f'<text stroke="{c["page"]}" stroke-width="6" paint-order="stroke" ')
-
-
-def progress(c):
-    yield text(24, 56, "Mistakes that the makers fixed later. Ten new boards in each test.", c["soft"], 13)
-    yield from columns(c, [round(100 * a / b) for _, a, b in TESTS], [(n, f"{a} of {b}") for n, a, b in TESTS], 100, (0, 25, 50, 75, 100), " %", 70)
 
 
 def compare(c):
@@ -137,9 +107,23 @@ def numbers(c):
         yield text(x + 96, y + 39, big, c["main"], 27, "middle", 700) + text(x + 96, y + 62, words, c["ink"], 13, "middle")
 
 
+STEPS = [("1", "Read", ("every part, pin,", "wire and track")), ("2", "Check", ("fixed rules, the same", "result every time")),
+         ("3", "Think", ("Claude compares chips", "with their datasheets")), ("4", "Report", ("worst first, with", "proof and a fix"))]
+
+
+def steps(c):
+    for i, (number, head, lines) in enumerate(STEPS):
+        x = 4 + 204 * i
+        yield f'<rect x="{x}" y="8" width="180" height="124" rx="10" fill="{c["main"]}" opacity="0.1"/><circle cx="{x + 90}" cy="34" r="14" fill="{c["main"]}"/>'
+        yield text(x + 90, 39, number, "#ffffff", 14, "middle", 700) + text(x + 90, 72, head, c["ink"], 18, "middle", 700)
+        yield "".join(text(x + 90, 96 + 18 * k, words, c["soft"], 13, "middle") for k, words in enumerate(lines))
+        if i < 3:
+            yield f'<path d="M{x + 187} 64l8 6l-8 6" fill="none" stroke="{c["soft"]}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    picture("progress", 760, 326, "Better with every test on boards it had never seen", progress)
     picture("board", 800, 360, "Six mistakes it caught on real boards", board, heading=False)
     picture("numbers", 800, 312, "Gerber Gate in numbers", numbers, heading=False)
+    picture("steps", 800, 140, "How Gerber Gate works: read, check, think, report", steps, heading=False)
     picture("compare", 800, 420, "What each tool looks at", compare)
