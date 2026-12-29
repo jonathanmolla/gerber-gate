@@ -166,8 +166,28 @@ Fifteen of the 43 tell the known faults. The other 28 are not in our list, for e
 
 Same question again, after gaps 77 to 88 were fixed, with the skill frozen at `cfaed00`. Written down and committed before any of the boards was downloaded.
 
-**Boards.** Ten of the 20 boards of `real_faults6.txt`, drawn with `sorted(random.Random(20261229).sample(sorted(names), 10))`: b01 ampminer, b02 autofeeder, b03 digifant, b04 f7comp, b05 hyperosci, b06 lpgmix, b07 microwave, b08 o2probe, b09 pn5180, b10 rfid. They hold 17 faults. A board whose files cannot be read, or whose version before the fix does not show the fault, is reported as such and stays in the list.
+**Boards.** Ten of the 20 boards of `real_faults6.txt`, drawn with `sorted(random.Random(20261229).sample(sorted(names), 10))`: b01 ampminer, b02 autofeeder, b03 digifant, b04 f7comp, b05 hyperosci, b06 lpgmix, b07 microwave, b08 o2probe, b09 pn5180, b10 rfid. They hold 17 faults. The maker of ampminer has another board in an earlier set (`third_set.txt`); this one is another design. A board whose files cannot be read, or whose version before the fix does not show the fault, is reported as such and stays in the list.
 
 **Reviewers, counting and instructions** as in the first two tests: one new Sonnet agent for each board, two at a time, not told that this is a test or that faults are known. The scripts alone are measured on all 20 boards.
 
 **Aim.** 70 to 80 % of the faults caught by the scripts and the review together, with the false entries reported next to it.
+
+## Interim result (2026-12-28, paused at the owner's request)
+
+**Nine of ten reviews are in: 11 of 16 known faults caught (69 %).** b10 (rfid, one fault) was stopped before it was finished, to save usage, and has to be run again with the same instructions. The final figure will be 11 or 12 of 17 (65 or 71 %).
+
+| Board | Caught | Missed | Tokens | Minutes |
+|---|---|---|---|---|
+| b01 ampminer | 3.3 V clock on XI; USB_VBUS without divider; reset too short | | 220,000 | 6 |
+| b02 autofeeder | battery shorted at J1; OD_GATE crosses BATT_N | | 238,000 | 7 |
+| b03 digifant | U6 to U8 on the wrong pin | value of R10 | 169,000 | 7 |
+| b04 f7comp | mirrored Nucleo connectors (J1 not named) | | 171,000 | 4 |
+| b05 hyperosci | | TL431 trip point: described correctly, but under small points; D1 1N4148 (the review advises keeping it) | 178,000 | 6 |
+| b06 lpgmix | | SW5 mirrored | 204,000 | 6 |
+| b07 microwave | USB feeds back into the converter through D17 | | 171,000 | 5 |
+| b08 o2probe | D8 reversed | package of D8 | 244,000 | 7 |
+| b09 pn5180 | 3.3 V data for a 5 V LED; no 100 nF | | 162,000 | 3 |
+
+Scripts alone, all 20 boards, first look: 5 of 37 (14 %): teslaseat 1, solar 3, autofeeder 1 and 2, and rfid 1 make 5. Phantom 1 is a borderline case that is not counted: the scripts report that J2 pins 1 and 2 differ between schematic and board, but not which is right.
+
+**Still to do:** run b10 again; finish judging the other entries (the wiring claims checked so far hold, none is shown to be false yet); check the reviewers' logs; judge the borderline cases; write down the gaps. The nine reports are kept in the shared session notes, folder `blind-test-3`.
