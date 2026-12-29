@@ -1,29 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 136" width="800" height="136" role="img" aria-label="Gerber Gate in numbers" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
 <rect width="800" height="136" rx="8" fill="#ffffff"/>
 
-<rect x="4" y="8" width="152" height="120" rx="10" fill="#257de0" opacity="0.1"/>
-<text x="80" y="48" fill="#257de0" font-size="27" text-anchor="middle" font-weight="700">7 of 10</text>
-<text x="80" y="74" fill="#191919" font-size="13" text-anchor="middle" font-weight="600">known mistakes found</text>
-<text x="80" y="95" fill="#666666" font-size="12" text-anchor="middle" font-weight="400">in the latest</text>
-<text x="80" y="111" fill="#666666" font-size="12" text-anchor="middle" font-weight="400">blind test</text>
-<rect x="164" y="8" width="152" height="120" rx="10" fill="#257de0" opacity="0.1"/>
-<text x="240" y="48" fill="#257de0" font-size="27" text-anchor="middle" font-weight="700">280 of 306</text>
-<text x="240" y="74" fill="#191919" font-size="13" text-anchor="middle" font-weight="600">findings confirmed</text>
-<text x="240" y="95" fill="#666666" font-size="12" text-anchor="middle" font-weight="400">by hand, and just</text>
-<text x="240" y="111" fill="#666666" font-size="12" text-anchor="middle" font-weight="400">one was false</text>
-<rect x="324" y="8" width="152" height="120" rx="10" fill="#257de0" opacity="0.1"/>
-<text x="400" y="48" fill="#257de0" font-size="27" text-anchor="middle" font-weight="700">6,130</text>
-<text x="400" y="74" fill="#191919" font-size="13" text-anchor="middle" font-weight="600">KiCad projects</text>
-<text x="400" y="95" fill="#666666" font-size="12" text-anchor="middle" font-weight="400">tested on the open-source</text>
-<text x="400" y="111" fill="#666666" font-size="12" text-anchor="middle" font-weight="400">engine it&#x27;s built on</text>
-<rect x="484" y="8" width="152" height="120" rx="10" fill="#257de0" opacity="0.1"/>
-<text x="560" y="48" fill="#257de0" font-size="27" text-anchor="middle" font-weight="700">232</text>
-<text x="560" y="74" fill="#191919" font-size="13" text-anchor="middle" font-weight="600">real boards</text>
-<text x="560" y="95" fill="#666666" font-size="12" text-anchor="middle" font-weight="400">used to build</text>
-<text x="560" y="111" fill="#666666" font-size="12" text-anchor="middle" font-weight="400">and test it</text>
-<rect x="644" y="8" width="152" height="120" rx="10" fill="#257de0" opacity="0.1"/>
-<text x="720" y="48" fill="#257de0" font-size="27" text-anchor="middle" font-weight="700">4,500+</text>
-<text x="720" y="74" fill="#191919" font-size="13" text-anchor="middle" font-weight="600">automated tests</text>
-<text x="720" y="95" fill="#666666" font-size="12" text-anchor="middle" font-weight="400">all passing</text>
-<text x="720" y="111" fill="#666666" font-size="12" text-anchor="middle" font-weight="400"></text>
+<rect x="4" y="8" width="192" height="120" rx="10" fill="#257de0" opacity="0.1"/>
+<text x="100" y="48" fill="#257de0" font-size="30" text-anchor="middle" font-weight="700">280 of 306</text>
+<text x="100" y="74" fill="#191919" font-size="13" text-anchor="middle" font-weight="600">findings confirmed</text>
+<text x="100" y="95" fill="#666666" font-size="12" text-anchor="middle" font-weight="400">by hand, and just</text>
+<text x="100" y="111" fill="#666666" font-size="12" text-anchor="middle" font-weight="400">one was false</text>
+<rect x="204" y="8" width="192" height="120" rx="10" fill="#257de0" opacity="0.1"/>
+<text x="300" y="48" fill="#257de0" font-size="30" text-anchor="middle" font-weight="700">6,130</text>
+<text x="300" y="74" fill="#191919" font-size="13" text-anchor="middle" font-weight="600">KiCad projects</text>
+<text x="300" y="95" fill="#666666" font-size="12" text-anchor="middle" font-weight="400">tested on the open-source</text>
+<text x="300" y="111" fill="#666666" font-size="12" text-anchor="middle" font-weight="400">engine it&#x27;s built on</text>
+<rect x="404" y="8" width="192" height="120" rx="10" fill="#257de0" opacity="0.1"/>
+<text x="500" y="48" fill="#257de0" font-size="30" text-anchor="middle" font-weight="700">232</text>
+<text x="500" y="74" fill="#191919" font-size="13" text-anchor="middle" font-weight="600">real boards</text>
+<text x="500" y="95" fill="#666666" font-size="12" text-anchor="middle" font-weight="400">used to build</text>
+<text x="500" y="111" fill="#666666" font-size="12" text-anchor="middle" font-weight="400">and test it</text>
+<rect x="604" y="8" width="192" height="120" rx="10" fill="#257de0" opacity="0.1"/>
+<text x="700" y="48" fill="#257de0" font-size="30" text-anchor="middle" font-weight="700">4,500+</text>
+<text x="700" y="74" fill="#191919" font-size="13" text-anchor="middle" font-weight="600">automated tests</text>
+<text x="700" y="95" fill="#666666" font-size="12" text-anchor="middle" font-weight="400">all passing</text>
+<text x="700" y="111" fill="#666666" font-size="12" text-anchor="middle" font-weight="400"></text>
 </svg>

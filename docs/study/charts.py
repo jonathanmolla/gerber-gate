@@ -121,18 +121,18 @@ def board(c):
 
 
 # The 6,130 projects were run by the author of the engine on the original code, not by us on ours: the caption has to keep saying so.
-NUMBERS = [("7 of 10", "known mistakes found", "in the latest", "blind test"), ("280 of 306", "findings confirmed", "by hand, and just", "one was false"),
+NUMBERS = [("280 of 306", "findings confirmed", "by hand, and just", "one was false"),
            ("6,130", "KiCad projects", "tested on the open-source", "engine it's built on"), ("232", "real boards", "used to build", "and test it"),
            ("4,500+", "automated tests", "all passing", "")]
 
 
 def numbers(c):
     for i, (big, *lines) in enumerate(NUMBERS):
-        x = 4 + 160 * i
-        yield f'<rect x="{x}" y="8" width="152" height="120" rx="10" fill="{c["main"]}" opacity="0.1"/>'
-        yield text(x + 76, 48, big, c["main"], 27, "middle", 700)
+        x = 4 + 200 * i
+        yield f'<rect x="{x}" y="8" width="192" height="120" rx="10" fill="{c["main"]}" opacity="0.1"/>'
+        yield text(x + 96, 48, big, c["main"], 30, "middle", 700)
         for k, words in enumerate(lines):
-            yield text(x + 76, (74, 95, 111)[k], words, c["soft"] if k else c["ink"], 12 if k else 13, "middle", 400 if k else 600)
+            yield text(x + 96, (74, 95, 111)[k], words, c["soft"] if k else c["ink"], 12 if k else 13, "middle", 400 if k else 600)
 
 
 if __name__ == "__main__":
