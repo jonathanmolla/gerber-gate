@@ -1,4 +1,4 @@
-# Judged findings: the original engine 84dd153, errors and warnings only
+# Judged findings: the open source engine 84dd153, errors and warnings only
 
 - **Real**: worth fixing or knowing. **False**: the statement is wrong, or the danger it names cannot apply to that net or part.
 - **Judgement**: true or arguable, but harmless, a matter of assembly or EMC taste, or paperwork.
@@ -45,7 +45,7 @@ Not judged: the 529 info findings (37, 125, 367). STM32H753 warnings were judged
 | CK-003, IO-001 J1 and J2, FD-001 | 6 | judgement | true, EMC or assembly taste |
 | DS-001, SS-001, TE-001, PM-002, GP-004, ES-002, ML-001 | 7 | judgement | one each; for ES-002, D6 is 10.7 mm from a ground via, but shares a ground pour with J3's plated pad 6.5 mm away |
 
-**Real fault that the original engine did not report:** motor drivers U1 and U2 have no 0.1 µF capacitor from supply to ground. The datasheet asks for one (SLVSF66A, external components table, CVM1; p. 10 in `references/rules.md`). The nearest supply-to-ground capacitors are 19.6 mm (U1) and 12.4 mm (U2) away. the original engine counts the charge-pump capacitors C25 and C7 as decoupling.
+**Real fault that the open source engine did not report:** motor drivers U1 and U2 have no 0.1 µF capacitor from supply to ground. The datasheet asks for one (SLVSF66A, external components table, CVM1; p. 10 in `references/rules.md`). The nearest supply-to-ground capacitors are 19.6 mm (U1) and 12.4 mm (U2) away. the open source engine counts the charge-pump capacitors C25 and C7 as decoupling.
 
 ## STM32H753
 
