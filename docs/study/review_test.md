@@ -172,14 +172,14 @@ Same question again, after gaps 77 to 88 were fixed, with the skill frozen at `c
 
 **Aim.** 70 to 80 % of the faults caught by the scripts and the review together, with the false entries reported next to it.
 
-## Interim result (2026-12-28, paused at the owner's request)
+## Result (2026-12-28)
 
-**Nine of ten reviews are in: 11 of 16 known faults caught (69 %).** b10 (rfid, one fault) was stopped before it was finished, to save usage, and has to be run again with the same instructions. The final figure will be 11 or 12 of 17 (65 or 71 %).
+**12 of 17 known faults caught (71 %). The scripts alone caught 3 of the same 17.** All three tests together: 37 of 56 (66 %).
 
 | Board | Caught | Missed | Tokens | Minutes |
 |---|---|---|---|---|
 | b01 ampminer | 3.3 V clock on XI; USB_VBUS without divider; reset too short | | 220,000 | 6 |
-| b02 autofeeder | battery shorted at J1; OD_GATE crosses BATT_N | | 238,000 | 7 |
+| b02 autofeeder | battery shorted at J1; OD_GATE crosses BATT_N (the scripts too) | | 238,000 | 7 |
 | b03 digifant | U6 to U8 on the wrong pin | value of R10 | 169,000 | 7 |
 | b04 f7comp | mirrored Nucleo connectors (J1 not named) | | 171,000 | 4 |
 | b05 hyperosci | | TL431 trip point: described correctly, but under small points; D1 1N4148 (the review advises keeping it) | 178,000 | 6 |
@@ -187,7 +187,40 @@ Same question again, after gaps 77 to 88 were fixed, with the skill frozen at `c
 | b07 microwave | USB feeds back into the converter through D17 | | 171,000 | 5 |
 | b08 o2probe | D8 reversed | package of D8 | 244,000 | 7 |
 | b09 pn5180 | 3.3 V data for a 5 V LED; no 100 nF | | 162,000 | 3 |
+| b10 rfid | no 100 nF at the EM4095 (the scripts too) | | 177,000 | 5 |
 
-Scripts alone, all 20 boards, first look: 5 of 37 (14 %): teslaseat 1, solar 3, autofeeder 1 and 2, and rfid 1 make 5. Phantom 1 is a borderline case that is not counted: the scripts report that J2 pins 1 and 2 differ between schematic and board, but not which is right.
+On average 193,000 tokens and 6 minutes for a board. The first run of b10 was stopped at the owner's request; a new reviewer started with an empty work folder and the same instructions.
 
-**Still to do:** run b10 again; finish judging the other entries (the wiring claims checked so far hold, none is shown to be false yet); check the reviewers' logs; judge the borderline cases; write down the gaps. The nine reports are kept in the shared session notes, folder `blind-test-3`.
+**Every entry under "Faults and possible faults", judged by hand:** 101 entries: 55 real, 45 true but depending on use or on an unfinished design, **1 false**.
+
+| Board | Entries | Real | Depends | False |
+|---|---|---|---|---|
+| ampminer | 9 | 6 | 3 | 0 |
+| autofeeder | 23 | 13 | 10 | 0 |
+| digifant | 9 | 5 | 4 | 0 |
+| f7comp | 14 | 5 | 9 | 0 |
+| hyperosci | 6 | 3 | 3 | 0 |
+| lpgmix | 8 | 3 | 5 | 0 |
+| microwave | 10 | 3 | 6 | 1 |
+| o2probe | 4 | 4 | 0 | 0 |
+| pn5180 | 3 | 2 | 1 | 0 |
+| rfid | 15 | 11 | 4 | 0 |
+
+The false one: the review says that U5 on microwave may not fit its SOP-16 footprint. The body is narrower than the footprint's name, but the leads end 2.9 to 3.1 mm from the middle and the pads reach from 2.2 to 4.0 mm, so it can be soldered.
+
+Twelve of the 55 tell the known faults. The other 43 are not in our list, for example:
+
+- rfid: the reader chip's reference pin is tied to ground, its signal input is not connected to the antenna, and the "data" pin of the plug goes to an internal node. The printed coil has about 50 uH, not the 560 uH that it is labelled with (calculated again here: 54 uH).
+- autofeeder: the charger's pins are on the wrong nets and it is not connected to the battery; the processor module does not fit its footprint (rows 17.78 mm apart, the maker's drawing says 15.24 mm). The maker's repaired version still has both.
+- microwave: a common-anode display on a driver for common-cathode displays. Still in the repaired version.
+- f7comp: four data lines of the display on the wrong Nucleo pins, one of them on ground. Still in the repaired version.
+- hyperosci: a socket stands about 5 mm in front of the module's USB port, so no plug fits while the sound module is in; and that USB port charges the battery with no charger in between, which the maker's own notes warn of.
+- o2probe: the last safety limit of the heater is 85 °C, the sensor beside it is rated for 60 °C.
+
+**Checked:** the logs of all ten reviewers. None opened the fault list, the fixed version, a repository of a board or another reviewer's board. One fetched a DW01 datasheet that lies in a stranger's repository, which the rules allow.
+
+**Scripts alone, all 20 boards, first look: 5 of 37 (14 %)**: teslaseat 1, solar 3, autofeeder 1 and 2, rfid 1. Phantom 1 is a borderline case that is not counted: the scripts report that J2 pins 1 and 2 differ between schematic and board, but not which is right.
+
+**How far to trust this.** 17 faults on ten boards: the true figure can be anywhere from about 47 to 87 %; for all 56 faults it is about 53 to 77 %. The builder judged the entries, against the netlist, the board file and for a part of them the datasheet. One of the ten boards comes from a maker whose other board was in an earlier set. The three results (61, 67, 71 %) go up, but the numbers are too small to prove that the skill got better.
+
+**What the misses have in common.** Two are about a small margin in volts around a diode or a reference, two about the part's drawing against the footprint, and one value follows only from the car it plugs into. On one the review had the right calculation and put it in the wrong section. Gaps 89 to 100 follow from this.

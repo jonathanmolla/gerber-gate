@@ -4,14 +4,14 @@
 
 ## In short
 
-Gerber Gate is a free add-on ("skill") for Claude that checks a finished KiCad board before you order it. On twenty boards it had never seen, it found **nearly two out of three mistakes that the makers later fixed themselves**, and not one of its 205 findings turned out to be false.
+Gerber Gate is a free add-on ("skill") for Claude that checks a finished KiCad board before you order it. On thirty boards it had never seen, it found **two out of three mistakes that the makers later fixed themselves**, and 71 % in the latest test. Of its 306 findings, only one turned out to be false.
 
-| | First blind test (26 Dec) | Second blind test (28 Dec) | Both |
-|---|---|---|---|
-| Boards | 10 | 10 | 20 |
-| Known mistakes found | 11 of 18 (61 %) | 14 of 21 (67 %) | **25 of 39 (64 %)** |
-| Findings confirmed by hand | 104 of 118 | 76 of 87 | **180 of 205** |
-| Findings that were false | 0 | 0 | **0** |
+| | First test (26 Dec) | Second test (28 Dec) | Third test (28 Dec) | All |
+|---|---|---|---|---|
+| Boards | 10 | 10 | 10 | 30 |
+| Known mistakes found | 11 of 18 (61 %) | 14 of 21 (67 %) | 12 of 17 (71 %) | **37 of 56 (66 %)** |
+| Findings confirmed by hand | 104 of 118 | 76 of 87 | 100 of 101 | **280 of 306** |
+| Findings that were false | 0 | 0 | 1 | **1** |
 
 The rest of the findings could not be settled either way from the files and datasheets.
 
@@ -24,12 +24,13 @@ Together they cover both the simple slips and the mistakes that need real unders
 
 ## What it found in the latest test
 
-- **A smart ring** whose motion sensor cannot work, because its data and clock lines are on the wrong pins. The maker repaired two other mistakes that Gerber Gate also found, but this one is still in the repaired version.
-- **A board that can hang after USB is unplugged.** The review worked out from datasheets that the supply would stick at about 2.6 V. The maker's own figure is 2.57 V.
-- **A motor board that ties its own 5 V to your computer's USB port**, which can damage the port.
-- **A synthesizer panel** with three knobs connected to nothing and switches whose positions never leave the board.
-- **A game controller board** with 3.3 V running straight across eight signals: eight short circuits.
-- **28 more real findings** that were not on our list of known mistakes.
+- **A pet feeder whose battery is shorted** by a track that touches its plug, ahead of the fuse. The review also found that the charger is not connected to the battery and that the processor module does not fit its footprint. Those two are still in the maker's repaired version.
+- **An RFID reader that could not have read a tag:** the signal input is not connected to the antenna, and the printed coil has about a tenth of the inductance that it needs.
+- **A USB hub that would never see the computer,** with a 3.3 V clock on a pin that takes 2.45 V at most.
+- **A display of the wrong polarity** for its driver chip, so that no digit can light. Also still in the repaired version.
+- **43 more real findings** that were not on our list of known mistakes.
+
+From the test before: a smart ring whose motion sensor cannot work, a motor board that ties its own 5 V to your computer's USB port, and a game controller board with 3.3 V across eight signals.
 
 ## What has been built
 
@@ -37,7 +38,7 @@ Together they cover both the simple slips and the mistakes that need real unders
 - **Datasheet figures for 153 common parts**, so that the scripts know their pins and limits.
 - **Checks for the classic mistakes:** missing diodes on relays, reversed protection chips, too much voltage on a transistor's gate, processor pins that cannot do their job, and more.
 - **Checks of the wiring on the board itself:** clock tracks that are too long, tracks that go round a protection chip, shorts in the copper as it is saved, and pads whose wiring differs from the schematic.
-- **Checks added after the latest blind test:** missing I2C pull-ups, crystals with the wrong capacitors, capacitors rated below what a surge lets through, battery plugs the wrong way round.
+- **Checks added after the second blind test:** missing I2C pull-ups, crystals with the wrong capacitors, capacitors rated below what a surge lets through, battery plugs the wrong way round.
 - **Standard questions for every review**, such as "what happens to each input when the board is off?"
 - **Reports that get to the point:** about a dozen errors and warnings on a typical board.
 - **More than 4,700 automatic tests**, all passing.
@@ -45,9 +46,9 @@ Together they cover both the simple slips and the mistakes that need real unders
 
 ## What comes next
 
-The goal is 70 to 80 % of the mistakes on unseen boards. Everything the latest test pointed to has been built. Next:
+The goal is 70 to 80 % of the mistakes on unseen boards, and the latest test reached 71 %. Next:
 
-1. **Another blind test on new boards**, to measure what the new checks add.
+1. **New checks from the third test:** mirrored footprints, packages that do not match the part number, displays and their drivers, two supplies on one rail, and more.
 2. **Easy installation** as a Claude plugin.
 3. **High-speed boards**, then radio boards.
 

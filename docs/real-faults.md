@@ -131,3 +131,11 @@ Ten boards of the third test drawn at random, one new agent each, nothing said a
 **Scripts alone: 7 of 45 (16 %).** Caught: flexgrid 1 (USBLC6 backwards), fsc 1 (source and drain exchanged), genesis 1 (3.3 V across eight nets), heat 4 (no bypass), vandimmer 2 (overlapping drills), airwriter 1 (nets not routed), hobo 3 (C8 too far). All fair tests of the scripts so far: 4 of 17, 12 of 45, 28 of 142, 13 of 103, 7 of 45; together 64 of 352, or 18 %.
 
 **Scripts and review together, on ten of them drawn at random: 14 of 21 (67 %), nothing false among 87 entries**; 11 of 18 (61 %) without a board that held only notes. Details and limits: `study/review_test.md`. What was missed is in gaps 77 to 88.
+
+## Sixth list, fifth fair test of the scripts, and the third blind test of the review (2026-12-28)
+
+20 new boards, 37 faults, written down from the makers' words before any download (`study/real_faults6.txt`; skill frozen at cfaed00).
+
+**Scripts alone: 5 of 37 (14 %).** All fair tests of the scripts so far: 69 of 389, or 18 %.
+
+**Scripts and review together, on ten of them drawn at random: 12 of 17 (71 %), one false entry among 101.** All three blind tests: 37 of 56 (66 %), one false among 306. Details and limits: `study/review_test.md`. What was missed is in gaps 89 to 100.

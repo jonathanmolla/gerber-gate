@@ -60,11 +60,11 @@ Its checks were developed and tested on **139 real KiCad boards** that people sh
 
 What sets it apart is what it learned from: **307 mistakes that makers found and fixed in their own boards**. They shaped the checks it runs today, and more than 4,700 automated tests make sure that what it has learned stays learned.
 
-Then Claude used it to review twenty boards it had never seen, without being told that anything was wrong:
+Then Claude used it to review thirty boards it had never seen, without being told that anything was wrong:
 
-- it caught **nearly two out of three mistakes** that the makers themselves later fixed (25 of 39)
+- it caught **two out of three mistakes** that the makers themselves later fixed (37 of 56)
 - it reported dozens of real ones that **no maker had listed**
-- of its 205 findings, we confirmed 180 by hand, and **not one turned out to be false**
+- of its 306 findings, we confirmed 280 by hand, and **only one turned out to be false**
 
 ## Why you'll want it next to KiCad
 
