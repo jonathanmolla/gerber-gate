@@ -42,7 +42,7 @@ From the test before: a smart ring whose motion sensor cannot work, a motor boar
 - **Checks added after the third blind test:** processor modules, chips and headers whose footprint is mirrored; part numbers that come in another package; displays that do not match their driver; clocks and resets outside a chip's limits; and what a module's own USB supply does to the rest of the board.
 - **Standard questions for every review**, such as "what happens to each input when the board is off?"
 - **Reports that get to the point:** about a dozen errors and warnings on a typical board.
-- **More than 4,700 automatic tests**, all passing.
+- **More than 4,500 automatic tests**, all passing.
 - **Installation in two lines**, as a Claude plugin, tested on Windows and Linux.
 - **A fair way to measure.** The known mistakes are written down from the makers' own words before a board is downloaded, and the reviewer is not told that anything is wrong.
 
