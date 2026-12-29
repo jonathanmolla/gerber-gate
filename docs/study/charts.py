@@ -10,7 +10,6 @@ LOOKS = {"light": dict(page="#ffffff", ink="#191919", soft="#666666", line="#e4e
          "dark": dict(page="#0d1117", ink="#efefef", soft="#9c9c9c", line="#30363d", main="#338ced", second="#e76624", rest="#5a5f66")}
 
 TESTS = [("First test", 11, 18), ("Second test", 14, 21), ("Third test", 12, 17)]
-FINDINGS = [("confirmed by hand", 280, "main"), ("could not be settled from the files", 25, "rest"), ("false", 1, "second")]
 TOOLS = [("Gerber Gate",), ("KiCad's", "own checks"), ("JLCPCB's", "DFM check"), ("Traceformer",), ("PCBSignoff",)]
 YES, PART, NO = 2, 1, 0
 CHECKS = [("Wiring rules in the schematic", (YES, YES, NO, NO, YES)), ("Parts compared with their datasheets", (YES, NO, NO, YES, PART)),
@@ -26,12 +25,12 @@ def column(x, y, wide, base, colour):
     return f'<path d="M{x:g} {base}V{y + 4:.1f}q0-4 4-4h{wide - 8:g}q4 0 4 4V{base}z" fill="{colour}"/>'
 
 
-def picture(name, wide, high, title, draw):
+def picture(name, wide, high, title, draw, heading=True):
     for look, c in LOOKS.items():
-        body = "\n".join(draw(c))
+        body, head = "\n".join(draw(c)), text(24, 34, title, c["ink"], 17, weight=600) if heading else ""
         (OUT / f"{name}-{look}.svg").write_text(
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {wide} {high}" width="{wide}" height="{high}" role="img" aria-label="{escape(title)}" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">\n'
-            f'<rect width="{wide}" height="{high}" rx="8" fill="{c["page"]}"/>\n{text(24, 34, title, c["ink"], 17, weight=600)}\n{body}\n</svg>\n', encoding="utf-8", newline="\n")
+            f'<rect width="{wide}" height="{high}" rx="8" fill="{c["page"]}"/>\n{head}\n{body}\n</svg>\n', encoding="utf-8", newline="\n")
 
 
 def columns(c, values, labels, top, ticks, unit="", goal=None):
@@ -57,20 +56,6 @@ def columns(c, values, labels, top, ticks, unit="", goal=None):
 def progress(c):
     yield text(24, 56, "Mistakes that the makers fixed later. Ten new boards in each test.", c["soft"], 13)
     yield from columns(c, [round(100 * a / b) for _, a, b in TESTS], [(n, f"{a} of {b}") for n, a, b in TESTS], 100, (0, 25, 50, 75, 100), " %", 70)
-
-
-def findings(c):
-    whole, x, wide = sum(n for _, n, _ in FINDINGS), 24.0, 712 - 4
-    yield text(24, 56, f"All {whole} findings of the three tests, checked one by one.", c["soft"], 13)
-    for i, (_, n, colour) in enumerate(FINDINGS):
-        w = n / whole * wide
-        yield f'<rect x="{x:.1f}" y="76" width="{w:.1f}" height="24" fill="{c[colour]}"/>'
-        x += w + 2
-    x = 24
-    for (words, n, colour), room in zip(FINDINGS, (210, 320, 0)):
-        yield f'<rect x="{x}" y="120" width="12" height="12" rx="3" fill="{c[colour]}"/>'
-        yield text(x + 20, 131, f"{n} {words}", c["ink"], 14)
-        x += room
 
 
 def compare(c):
@@ -102,8 +87,57 @@ def mark(x, y, how, c):
         yield f'<line x1="{x - 5}" x2="{x + 5}" y1="{y}" y2="{y}" stroke="{c["soft"]}" stroke-width="2"/>'
 
 
+# (headline, what follows from it, where it is on the drawing, side, height of the label); each was found on a real board, see docs/study/review_test.md and docs/fixes.md
+CAUGHT = [("Battery shorted", "by a track at the plug", (282, 96), "left", 96), ("MOSFET backwards", "charges with no control", (300, 186), "left", 186),
+          ("Clock too strong", "3.3 V on a 2.45 V pin", (352, 268), "left", 276), ("Module mirrored", "every pin on the wrong side", (500, 100), "right", 96),
+          ("Chip without ground", "its only ground pad is missing", (424, 186), "right", 186), ("Display stays dark", "wrong type for its driver", (478, 276), "right", 276)]
+
+
+def board(c):
+    green, copper, gold, black, red = "#0e6b4d", "#2f9c77", "#e0b04c", "#1d2321", "#e5383b"
+    yield f'<rect x="250" y="24" width="300" height="312" rx="14" fill="{green}"/>'
+    for x, y in ((266, 40), (534, 40), (266, 320), (534, 320)):
+        yield f'<circle cx="{x}" cy="{y}" r="6" fill="{c["page"]}" stroke="{gold}" stroke-width="3"/>'
+    for d in ("M282 104V146H300V170", "M316 186H372", "M352 254V216", "M396 160V120H456", "M424 216V246H440", "M448 186H520V148", "M400 216V262H424", "M372 200H340V240", "M380 160V60H456", "M282 120H330V160H372"):
+        yield f'<path d="{d}" fill="none" stroke="{copper}" stroke-width="4" stroke-linejoin="round"/>'
+    # battery plug, MOSFET, oscillator
+    yield f'<rect x="262" y="78" width="40" height="36" rx="3" fill="#f3f0e6"/><circle cx="273" cy="96" r="5" fill="{gold}"/><circle cx="291" cy="96" r="5" fill="{gold}"/>'
+    yield f'<rect x="286" y="174" width="28" height="22" rx="2" fill="{black}"/>' + "".join(f'<rect x="{x}" y="{y}" width="6" height="7" fill="{gold}"/>' for x, y in ((288, 196), (306, 196), (297, 167)))
+    yield f'<rect x="334" y="254" width="36" height="28" rx="4" fill="#c9ced1"/><rect x="339" y="259" width="26" height="18" rx="3" fill="#aab1b5"/>'
+    # chip with pins on four sides
+    yield "".join(f'<rect x="{378 + 12 * i}" y="{y}" width="5" height="9" fill="{gold}"/><rect x="{x}" y="{164 + 12 * i}" width="9" height="5" fill="{gold}"/>' for i in range(5) for x, y in ((364, 151), (443, 210)))
+    yield f'<rect x="372" y="159" width="72" height="54" rx="4" fill="{black}"/><circle cx="381" cy="168" r="3" fill="#59635f"/>'
+    # processor module with its two pin rows
+    yield f'<rect x="456" y="46" width="78" height="106" rx="5" fill="#25408f"/><rect x="474" y="52" width="42" height="42" rx="3" fill="#c9ced1"/>'
+    yield "".join(f'<circle cx="{x}" cy="{58 + 14 * i}" r="3.6" fill="{gold}"/>' for i in range(7) for x in (463, 527))
+    # four-digit display
+    yield f'<rect x="416" y="246" width="118" height="58" rx="4" fill="{black}"/>'
+    yield "".join(f'<path d="M{427 + 26 * i} 256h14M{427 + 26 * i} 275h14M{427 + 26 * i} 294h14M{425 + 26 * i} 258v15M{443 + 26 * i} 258v15M{425 + 26 * i} 277v15M{443 + 26 * i} 277v15" stroke="#4a2326" stroke-width="3" stroke-linecap="round"/>' for i in range(4))
+    for i, (head, more, (x, y), side, line) in enumerate(CAUGHT, 1):
+        out, edge = (236, "end") if side == "left" else (564, "start")
+        yield f'<path d="M{x} {y}L{250 if side == "left" else 550} {line}H{out + (4 if side == "left" else -4)}" fill="none" stroke="{red}" stroke-width="2"/>'
+        yield f'<circle cx="{x}" cy="{y}" r="11" fill="{red}" stroke="#ffffff" stroke-width="2"/>' + text(x, y + 4.5, str(i), "#ffffff", 13, "middle", 700)
+        yield text(out - (4 if side == "left" else -4), line - 1, head, c["ink"], 16, edge, 700) + text(out - (4 if side == "left" else -4), line + 18, more, c["soft"], 13, edge)
+
+
+# The 6,130 projects were run by the author of the engine on the original code, not by us on ours: the caption has to keep saying so.
+NUMBERS = [("7 of 10", "known mistakes found", "in the latest", "blind test"), ("280 of 306", "findings confirmed", "by hand, and just", "one was false"),
+           ("6,130", "KiCad projects", "tested on the open-source", "engine it's built on"), ("232", "real boards", "used to build", "and test it"),
+           ("4,769", "automated tests", "all passing", "")]
+
+
+def numbers(c):
+    for i, (big, *lines) in enumerate(NUMBERS):
+        x = 4 + 160 * i
+        yield f'<rect x="{x}" y="8" width="152" height="120" rx="10" fill="{c["main"]}" opacity="0.1"/>'
+        yield text(x + 76, 48, big, c["main"], 27, "middle", 700)
+        for k, words in enumerate(lines):
+            yield text(x + 76, (74, 95, 111)[k], words, c["soft"] if k else c["ink"], 12 if k else 13, "middle", 400 if k else 600)
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     picture("progress", 760, 326, "Better with every test on boards it had never seen", progress)
-    picture("findings", 760, 152, "When it speaks up, it has a reason", findings)
+    picture("board", 800, 360, "Six mistakes it caught on real boards", board, heading=False)
+    picture("numbers", 800, 136, "Gerber Gate in numbers", numbers, heading=False)
     picture("compare", 800, 420, "What each tool looks at", compare)
