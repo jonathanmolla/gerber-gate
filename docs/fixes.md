@@ -343,6 +343,10 @@ The search in KiCad's symbol libraries is kept for the run and skips libraries t
 
 **Independent test (2026-12-29):** a new tester built 285 circuits: 220 judged rightly, 55 mistakes missed, 9 right circuits reported, one crash (a transistor without a value). After the repairs its cases stand at 275 of 286. Left as they are: capacitors behind a MOSFET used as a diode, supplies of unknown voltage, surge diodes below 10 V, pull-downs in resistor arrays, a 10-pin SWD header without ground, a crystal behind a series resistor, pull-ups drawn but not fitted, and a pull-up behind an open jumper.
 
+**Recheck (2026-12-29):** 179 new circuits, 123 of them correct: 167 judged rightly, 3 mistakes missed, 9 right circuits reported, no crash. All twelve are repaired: transistors with a built-in base resistor by more names, a card reader on SPI, oscillators with a supply pin, a net called LED_ERR, two-digit load codes of ABM10 and ABM11, and a saved short that refilling turns into a small distance. These last repairs have tests of their own but were not checked by a third tester.
+
+**The makers' repaired versions:** of twelve boards with a new entry about the maker's known fault or wiring, eleven had none in the repaired version. The twelfth, meanwell, was reported wrongly after its repair: its pull-ups go to a sensor supply behind 47 Ω. That is repaired as well, and a supply behind up to 100 Ω, a bead or a fuse now counts.
+
 Sources: clamping voltages from Littelfuse's SMAJ, SMBJ and SMCJ tables; polarity from KiCad 10's Connector_AMASS footprints; crystal C70590 from LCSC's page; Abracon's code from distributor listings (ABM8G-14.7456MHZ-18-D2Y-T is 18 pF).
 
 ## Limits we chose

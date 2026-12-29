@@ -336,6 +336,8 @@ class FifthList(unittest.TestCase):
         mcu = esp(IO4="PWM", INT="nINT", TXD0="TX0", RXD0="RX0", GND="GND")
         self.assertEqual(said("SP-003", mcu, npn("Q1", "PWM", "GND", "LOAD", "PDTC114ET")), [])                      # a resistor inside
         self.assertEqual(len(said("RV-011", mcu, npn("Q1", "B", "OUT", "+12V"), R("R1", "1k", "PWM", "B"))), 1)
+        self.assertEqual([said("SP-003", mcu, npn("Q1", "PWM", "GND", "LOAD", v)) for v in ("MMUN2211LT1G", "DRC5114E0L", "KRC102S")], [[], [], []])
+        self.assertEqual(said("XP-009", esp(IO4="LED_ERR", GND="GND"), plug("J1", "LED_ERR"), plug("J2", "LED_ERR")), [])
         two = [plug("J1", "nINT"), plug("J2", "nINT")]
         self.assertEqual(len(said("XP-009", mcu, *two, cap("C1", "nINT", "100p"))), 1)
         self.assertEqual(said("XP-009", part("U3", "ic", {"4": ("Y", "nINT", "output")}, "74LVC1G125"), *two), [])
@@ -360,6 +362,14 @@ class FifthList(unittest.TestCase):
         self.assertEqual(len(run(out, R("R1", "4k7", "I2C_SDA", "+3V3"))), 1)
         self.assertEqual(run(out, R("R1", "4k7", "I2C_SDA", "+3V3"), R("R2", "4k7", "I2C_SCL", "+3V3")), [])
         self.assertEqual(run(), [])
+        own = [R("R1", "4k7", "I2C_SDA", "SENSOR_V"), R("R2", "4k7", "I2C_SCL", "SENSOR_V")]
+        self.assertEqual(run(out, own[0], own[1], R("R5", "47", "+3V3", "SENSOR_V")), [])      # meanwell's repair: a sensor supply behind 47 ohms
+        self.assertEqual(run(out, R("R1", "4k7", "I2C_SDA", "+3V3"), own[1], R("R5", "47", "+3V3", "SENSOR_V")), [])
+        self.assertEqual(len(run(out, own[0], own[1])), 1)
+        reader = [f for f in validate_i2c_bus(circuit(esp(IO5="RFID_SDA", IO6="RFID_SCK"), plug("J1", "RFID_SDA", "RFID_SCK", "SPI_COPI", "SPI_CIPO"), rails=RAILS))]
+        both = validate_i2c_bus(circuit(esp(IO5="ID_SDA", IO6="ID_SCL"), plug("J1", "ID_SDA", "ID_SCL", "SPI_MOSI", "SPI_MISO"), rails=RAILS))
+        self.assertEqual(len(both), 1)                                                 # teacup: I2C and SPI on one plug
+        self.assertEqual(reader, [])                                                   # an RC522, whose select pin is called SDA
 
 if __name__ == "__main__":
     unittest.main()

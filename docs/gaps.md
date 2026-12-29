@@ -133,6 +133,8 @@ Not possible from the files alone, or only with the documents of a module: conne
 | 87 | A programming header without a ground pin; plug polarity against the footprint (XT90, JST) | missed | nanoleaf 1, bms40 1, fsc 2 | Small |
 | 88 | The review does not ask: what drives this pin while the board is off, what the maker wants on unused pins, where the clock tracks run | missed | seed3 1, tome 3, ds2000 | Small (instructions) |
 
+Gaps 77 to 88 were fixed on 2026-12-28 and 29, with an independent test and a recheck (`fixes.md`, which also lists the rare cases still open).
+
 ## Recommended first five
 
 1. **Backwards parts (1)**, starting with polarity. Chip pin swaps come later, because they need datasheet data.

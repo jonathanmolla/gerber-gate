@@ -167,7 +167,8 @@ def stale_copper(report: dict) -> dict | None:
     if not report.get("_saved"):
         return None
     now = bad(report["violations"])
-    new = {k: x for k, x in bad(report["_saved"]).items() if k not in now}
+    zero = lambda x: x[1] is not None and x[1] <= 0.001
+    new = {k: x for k, x in bad(report["_saved"]).items() if k not in now or zero(x) and not zero(now[k])}
     touch = [v for _, a, v in new.values() if v["type"] != "copper_edge_clearance" and len(_nets(v["items"])) > 1 and (v["type"] in ("shorting_items", "zones_intersect") or a is not None and a <= 0.001)]
     close = [v for l, a, v in new.values() if a is not None and l and a < l / 2]
     if not touch and not close:

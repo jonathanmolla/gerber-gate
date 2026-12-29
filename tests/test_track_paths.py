@@ -91,6 +91,10 @@ class Clocks(unittest.TestCase):
         parts = [fp("Y1", "12MHz", pad(0, 0, "XIN")), self.chip("U1", 22, "XIN")]
         arc = {"start": [0, 0], "mid": [11, 11], "end": [22, 0], "width": 0.2, "layer": "F.Cu", "_net_name": "XIN"}
         self.assertIn("35 mm long", analyze_clock_paths(parts, {"segments": [], "arcs": [arc]}, {"vias": []})[0]["summary"])
+        grounded = [fp("Y1", "12MHz", pad(0, 0, "XIN"), pad(3, 3, "GND", "2")), parts[1]]
+        self.assertEqual(len(analyze_clock_paths(grounded, {"segments": [], "arcs": [arc]}, {"vias": []})), 1)
+        powered = [fp("Y1", "SiT8008 16MHz", pad(0, 0, "XIN"), pad(3, 3, "+3V3", "4")), parts[1]]
+        self.assertEqual(analyze_clock_paths(powered, {"segments": [], "arcs": [arc]}, {"vias": []}), [])
         parts[0].update(value="24MHz OSC", library="Oscillator:Oscillator_SMD")       # has a strong output
         self.assertEqual(analyze_clock_paths(parts, {"segments": [], "arcs": [arc]}, {"vias": []}), [])
 

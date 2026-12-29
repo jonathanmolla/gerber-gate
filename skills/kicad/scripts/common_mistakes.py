@@ -52,7 +52,7 @@ _PICO = re.compile(r"(?:raspberry ?pi|rpi|(?<![a-z])mcu_module:?)[-_ ]*(?:[a-z_]
 _SMJ = re.compile(r"(?<![A-Z0-9])(?:SM[ABCF]J|SMAF|P6SMBJ|1\.5SMCJ|5\.0SMDJ|SMDJ|SM8S)(\d+(?:\.\d+)?)C?A(?![0-9])", re.I)
 # these carry the breakdown voltage in their name, not the voltage they hold off
 _KE = re.compile(r"(?<![A-Z0-9])(?:1\.5KE|P6KE|P4KE|P6SMB|1\.5SMC|P4SMA)(\d+(?:\.\d+)?)C?A(?![0-9])", re.I)
-_HAS_RESISTORS = re.compile(r"(?<![A-Z0-9])(?:P?DT[ACD]\d|MUN[52]\d|RN[12]\d{3}|BCR[1-5]\d\d|UMH\d|UMD\d|EMH\d|FJ[VX]\d|NSBC|NSVMUN|ULN2)", re.I)
+_HAS_RESISTORS = re.compile(r"(?<![A-Z0-9])(?:P?DT[ACD]\d|[LMS]*MUN[52]\d|DR[AC][2359]\d{3}|KR[AC]\d{3}|RN[12]\d{3}|BCR[1-5]\d\d|UMH\d|UMD\d|EMH\d|FJ[VX]\d|NSBC|NSVMUN|ULN2)", re.I)
 _GATE_CHIP = re.compile(r"74[A-Z]{1,4}\d|SN74", re.I)
 _FAULT_LINE = re.compile(r"(?:[A-Z0-9]+_)?(?:[/!]|N_?)?(?:FAULT|FLT|IRQ|ALERT|INTR?|ERR(?:OR)?)\d?(?:_?[NBL]|#)?")
 _NPN = re.compile(r"NPN|(?<![A-Z0-9])(?:TIP12[012]|TIP3[13]|TIP41|2N2222|2N3904|MMBT3904|MMBT2222|BC547|BC337|BC817|BC847|S8050|SS8050|2SC\d|TIP102|BD13[579]|MPSA1[34]|MPSA42|2SD\d|D882|MMBTA|BCP5[46])", re.I)
@@ -495,7 +495,7 @@ def check_shared_fault_line(ctx, w):
     from gate_checks import _finding, _name
     out = []
     for net in ctx.nets:
-        if not _FAULT_LINE.fullmatch(_leaf(net)) or w.level(net):
+        if not _FAULT_LINE.fullmatch(_leaf(net)) or _leaf(net).startswith("LED_") or w.level(net):
             continue
         on = w.on(net)
         plugs = {c["reference"] for c, _, _ in on if c["type"] == "connector"}

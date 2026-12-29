@@ -183,8 +183,13 @@ def analyze_clock_paths(footprints, tracks, vias, names=None) -> list[dict]:
             continue
         crystal = [(ref, pad) for ref, fp, pad in x[2] if _CRYSTAL_REF.match(ref) and re.search(r"crystal|xtal|resonator|(?<![a-z])osc", f"{fp.get('library')} {fp.get('value')} {fp.get('footprint')}", re.I)
                    or _CRYSTAL_REF.match(ref) and re.search(r"\d ?[MK]Hz", str(fp.get("value")), re.I)]
-        if any(re.search(r"oscillator:|(?<![A-Z])(?:OSC|TCXO|VCXO|OCXO)(?![A-Z])", f"{fp.get('library')} {fp.get('value')}", re.I) for ref, fp, _ in x[2] if _CRYSTAL_REF.match(ref)):
-            continue                                                    # an oscillator has a strong output of its own
+        def on_supply(fp):
+            nets = (str(q.get("net_name") or q.get("_net_name") or (names or {}).get(q.get("net_number")) or "") for q in fp["pads"])
+            return any(n and not _GROUND.fullmatch(n) and _SUPPLY.fullmatch(_short(n).upper()) and not re.search(r"(?<![A-Z])GND", n.upper()) for n in nets)
+
+        if any(on_supply(fp)
+               or re.search(r"oscillator:|(?<![A-Z])(?:OSC|TCXO|VCXO|OCXO)(?![A-Z])", f"{fp.get('library')} {fp.get('value')}", re.I) for ref, fp, _ in x[2] if _CRYSTAL_REF.match(ref)):
+            continue                                                    # an oscillator, with a supply pin or by its name, has a strong output of its own
         fast = [(ref, pad) for ref, pad in chips if (clock.fullmatch(str(pad.get("pinfunction") or "").upper()) or re.search(rf"(?:^|[-/]){_FLASH_CLOCK}\)?$", net.upper()))]
         if not crystal and not (fast and len({r for r, _ in chips}) > 1):
             continue

@@ -185,6 +185,8 @@ class SavedCopper(unittest.TestCase):
         self.assertEqual(f[0]["nets"], ["/Q4_G", "GND"])
         self.assertEqual(self.got([short], [short]), [])        # still there after refilling: KD-001 says it
         self.assertEqual(self.got(None), [])
+        near = v("clearance", self.CLEAR.format("0.1900"), "Via [/Q4_G] on F.Cu - B.Cu", "Zone [GND] on In1.Cu, priority 0")
+        self.assertEqual(len(self.got([short], [near])), 1)     # refilling turns the short into a small distance
 
     def test_only_close_is_a_warning(self):
         near = lambda a: v("clearance", self.CLEAR.format(a), "Via [/A] on F.Cu - B.Cu", "Zone [GND] on In1.Cu, priority 0")

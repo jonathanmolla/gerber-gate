@@ -1135,7 +1135,7 @@ _CRYSTAL_LOADS = {"X322524MOB4SI": 12.0}
 def crystal_load_by_part(text: str) -> float | None:
     """The load in pF that a part number states. Abracon writes it after the frequency
     (ABM8G-14.7456MHZ-18-D2Y-T is 18 pF, ABM8-13.000MHZ-10-1-U-T is 10 pF); one digit is a load only in the W types."""
-    m = re.search(r"\bAB[A-Z]*\d?[A-Z]*-\d+(?:\.\d+)?MHZ-(\d\d)-", text.upper())
+    m = re.search(r"\bAB[A-Z]*\d*[A-Z]*-\d+(?:\.\d+)?MHZ-(\d\d)-", text.upper())
     if m:
         return float(m[1])
     m = re.search(r"\bABM\d+W-\d+(?:\.\d+)?MHZ-(\d)-", text.upper())            # the W types are made for small loads: ABM8W-24.0000MHZ-4-D1X-T3 is 4 pF

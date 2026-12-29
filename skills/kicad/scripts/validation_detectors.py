@@ -1732,6 +1732,19 @@ def _bus_pins_by_name(ctx: AnalysisContext, ic: dict) -> tuple | None:
     return pair if len(chips[0] & chips[1]) > 1 else None
 
 
+def _fed_from_rail(ctx: AnalysisContext, net: str) -> bool:
+    """True when a fitted resistor of 100 Ω or less, a bead or a fuse joins the net to a supply."""
+    for p in (ctx.nets.get(net) or {}).get('pins', []):
+        comp = ctx.comp_lookup.get(p['component'])
+        if not comp or not is_fitted(comp) or ctx.is_ground(net):
+            continue
+        ohms = ctx.parsed_values.get(p['component'])
+        if comp['type'] in ('ferrite_bead', 'fuse') or comp['type'] == 'resistor' and ohms is not None and ohms <= 100:
+            if any(n and n != net and ctx.is_power_net(n) and not ctx.is_ground(n) for n in ctx.get_two_pin_nets(p['component'])):
+                return True
+    return False
+
+
 def _bus_to_a_plug(ctx: AnalysisContext, known: set) -> list[tuple]:
     """(chip, SDA net, SCL net) of buses that only the net names show: a processor whose I2C pins are called IO8 and IO9, and a plug."""
     out = []
@@ -1739,7 +1752,7 @@ def _bus_to_a_plug(ctx: AnalysisContext, known: set) -> list[tuple]:
         if not re.search(r"(?<![A-Z])SDA(?![A-Z])", sda.upper()) or re.search(r"DDC|HDMI|EDID", sda.upper()):
             continue
         scl = next((n for n in (sda.replace('SDA', 'SCL'), sda.replace('sda', 'scl'), sda.replace('Sda', 'Scl'), sda.replace('SDA', 'SCK')) if n != sda and n in ctx.nets), None)
-        if scl and any(re.search(r"(?<![A-Z])(?:MISO|MOSI)(?![A-Z])", n.upper()) for p in ctx.nets[sda]['pins'] if (ctx.comp_lookup.get(p['component']) or {}).get('type') == 'connector'
+        if scl and 'SCK' in scl and any(re.search(r"(?<![A-Z])(?:MISO|MOSI|COPI|CIPO|SPI)(?![A-Z])", n.upper()) for p in ctx.nets[sda]['pins'] if (ctx.comp_lookup.get(p['component']) or {}).get('type') == 'connector'
                        for n, _ in (ctx.ref_pins.get(p['component']) or {}).values() if n):
             continue                                                       # a card reader on SPI, whose select pin is called SDA
         if not scl or {sda, scl} & known:
@@ -1803,6 +1816,9 @@ def validate_i2c_bus(ctx: AnalysisContext) -> list[dict]:
         shared_pull = any(n and not ctx.is_ground(n) and any(
             (ctx.comp_lookup.get(p['component']) or {}).get('type') not in (None, 'resistor', 'capacitor', 'test_point')
             for p in ctx.nets[n]['pins']) for n in switched - {sda, scl})      # something has to feed that net
+        # a resistor to a small supply of its own, fed from a rail through a few ohms or a bead
+        fed = lambda line: any(_fed_from_rail(ctx, n) for r in net_to_resistors.get(line, []) for n in resistor_nets[r] if n and n != line)
+        sda_pullups, scl_pullups = sda_pullups or fed(sda), scl_pullups or fed(scl)
         lines = (('SDA', sda, sda_pullups), ('SCL', scl, scl_pullups))
         if bus.get('one_line') and not sda_pullups and not scl_pullups:
             lines = (('SDA or SCL', sda, []),)
@@ -1828,7 +1844,7 @@ def validate_i2c_bus(ctx: AnalysisContext) -> list[dict]:
                 source=ctx.source, schema_era="v3.0",))
 
         for net_label, pullups in [('SDA', sda_pullups), ('SCL', scl_pullups)]:
-            for pu in pullups:
+            for pu in pullups if isinstance(pullups, list) else ():
                 if pu['ohms'] is not None and is_fitted(ctx.comp_lookup.get(pu['ref']) or {}):
                     low, high = _I2C_PULLUP_RANGES['standard']
                     if pu['ohms'] < low or pu['ohms'] > high:
