@@ -207,7 +207,7 @@ def _checked(url: str, allow_private: bool) -> tuple[str | None, list[str]]:
 
 
 def _allow_private_hosts() -> bool:
-    """True only when the user's own ``~/.kicad-happy.json`` sets
+    """True only when the user's own ``~/.gerber-gate.json`` sets
     ``datasheets.allow_private_hosts`` to ``true``."""
     try:
         kicad_scripts = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
@@ -517,7 +517,7 @@ def download_pdf(url: str, output_path: str, *, resolve_redirects: bool = True) 
         if _sync_playwright is not None and addresses:
             _note_once("playwright", "Note: the headless-browser fallback was not tried: the "
                        "browser resolves each host itself, so it runs only when "
-                       "datasheets.allow_private_hosts is set in ~/.kicad-happy.json")
+                       "datasheets.allow_private_hosts is set in ~/.gerber-gate.json")
         return False
     finally:
         _call.deadline = None

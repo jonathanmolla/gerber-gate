@@ -134,7 +134,7 @@ Output of `python3 skills/kicad/scripts/analyze_schematic.py <file>.kicad_sch`.
 | `capability_mode_ref` | `dict \| null` | no | Pointer to canonical analysis/capability_mode.json run-level record. Shape: {source, run_id}. |
 | `audience_summary` | `dict \| null` | no | Designer/reviewer/manager summary views; only present when output filters ran. |
 | `design_intent` | `dict \| null` | no | Resolved design intent: approved_manufacturers, ipc_class, target_market, operating_temp_range, preferred_passive_size, product_class, test_coverage_target, expected_lifetime_years, detection_signals, source, confidence. |
-| `project_config` | `dict \| null` | no | Copy of the resolved project block from .kicad-happy.json (when present). |
+| `project_config` | `dict \| null` | no | Copy of the resolved project block from .gerber-gate.json (when present). |
 | `project_settings` | `dict \| null` | no | Selected KiCad project settings extracted from .kicad_pro (when present). |
 | `bom_lock` | `dict \| null` | no | BOM lock verification: status, lock_pct, components_with_mpn, missing_mpn, etc. |
 | `bom_optimization` | `dict \| null` | no | BOM optimization bag: single_use_passive_values, unique_value_counts, total_unique_footprints, consolidation_suggestions. |
@@ -209,7 +209,7 @@ Output of `python3 skills/kicad/scripts/analyze_pcb.py <file>.kicad_pcb`.
 | `capability_mode_ref` | `dict \| null` | no | Pointer to canonical analysis/capability_mode.json run-level record. Shape: {source, run_id}. |
 | `audience_summary` | `dict \| null` | no | Designer/reviewer/manager summary views; only present when output filters ran. |
 | `design_intent` | `dict \| null` | no | Resolved design intent: product_class, ipc_class, target_market, operating_temp_range, preferred_passive_size, test_coverage_target, approved_manufacturers, expected_lifetime_years, detection_signals, confidence, source. |
-| `project_config` | `dict \| null` | no | Copy of the resolved project block from .kicad-happy.json (when present). |
+| `project_config` | `dict \| null` | no | Copy of the resolved project block from .gerber-gate.json (when present). |
 | `connectivity_graph` | `dict \| null` | no | Per-net connectivity graph (island map). Emitted only in --full mode. |
 | `connectivity_graph_error` | `string \| null` | no | Present when --full connectivity graph construction failed; downstream cross-analysis checks that need it were skipped. |
 | `pad_to_pad_distances` | `dict \| null` | no | Pad-to-pad routing distances keyed by 'R1.2-D1.1' style endpoints. Emitted only in --full mode. |

@@ -355,7 +355,7 @@ Analysis outputs are stored in `analysis/` with timestamped run folders managed 
 
 | File Type | Location | Regenerable? | Commit to git? |
 |-----------|----------|-------------|----------------|
-| Analyzer JSON | `analysis/<timestamp>/*.json` | Yes (expensive) | Configured by `track_in_git` in `.kicad-happy.json` (default: no) |
+| Analyzer JSON | `analysis/<timestamp>/*.json` | Yes (expensive) | Configured by `track_in_git` in `.gerber-gate.json` (default: no) |
 | Manifest | `analysis/manifest.json` | Yes | Always (tracked by default) |
 | Design review report | User-chosen path | Yes | Optional |
 
@@ -365,7 +365,7 @@ See also the `bom` skill's cleanup section for datasheets, order CSVs, and backu
 
 ### Analysis Cache Configuration
 
-The `analysis` section in `.kicad-happy.json` controls the shared analysis output directory:
+The `analysis` section in `.gerber-gate.json` controls the shared analysis output directory:
 
 ```json
 {
@@ -834,7 +834,7 @@ Detailed methodology and format documentation lives in reference files. Read the
 | `design-intent.md` | 123 | Design intent resolution, target market / certification / power constraints that gate findings by context |
 | `diff-analysis.md` | 364 | How `diff_analysis.py` compares two analyzer runs and emits severity-ranked change reports |
 | `what-if.md` | 517 | How `what_if.py` patches component values, recalculates derived fields, and suggests fixes for feedback dividers / crystal load caps / cap derating |
-| `config-reference.md` | 405 | `.kicad-happy.json` schema — project config for analysis cache, suppressions, design intent, risk scoring |
+| `config-reference.md` | 405 | `.gerber-gate.json` schema — project config for analysis cache, suppressions, design intent, risk scoring |
 | `datasheet-verification.md` | 319 | Automated cross-check of schematic connections against structured datasheet extractions (pin voltage, required externals, decoupling adequacy) |
 
 For script internals, data structures, signal analysis patterns, and batch test suite documentation, see `scripts/README.md`.

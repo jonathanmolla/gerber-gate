@@ -45,7 +45,7 @@ class CliSnapshotTest(unittest.TestCase):
         proj = os.path.join(self.tmp, "proj")
         shutil.copytree(FX, proj)
         if config is not None:
-            Path(proj, ".kicad-happy.json").write_text(json.dumps(config), encoding="utf-8")
+            Path(proj, ".gerber-gate.json").write_text(json.dumps(config), encoding="utf-8")
         ad = os.path.join(proj, "analysis")
         self.sch = os.path.join(proj, "simple.kicad_sch")
         self.pcb = os.path.join(proj, "simple.kicad_pcb")

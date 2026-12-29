@@ -20,7 +20,7 @@ def cache_dir():
     else:
         base = os.environ.get("XDG_CACHE_HOME") or os.path.join(
             os.path.expanduser("~"), ".cache")
-    path = os.path.join(base, "kicad-happy")
+    path = os.path.join(base, "gerber-gate")
     os.makedirs(path, mode=0o700, exist_ok=True)
     return path
 

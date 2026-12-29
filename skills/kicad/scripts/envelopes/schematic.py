@@ -365,7 +365,7 @@ class SchematicEnvelope:
                        "detection_signals, source, confidence."})
     project_config: Optional[dict] = field(default=None, metadata={
         "description": "Copy of the resolved project block from "
-                       ".kicad-happy.json (when present)."})
+                       ".gerber-gate.json (when present)."})
     project_settings: Optional[dict] = field(default=None, metadata={
         "description": "Selected KiCad project settings extracted from "
                        ".kicad_pro (when present)."})

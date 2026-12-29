@@ -1,7 +1,7 @@
 # Third set of faults that makers found and fixed in their own boards, for the fair test of 2026-12-26 (second one).
 # Skill frozen at 9ffca46. Written from the makers' words alone, before any of these boards was downloaded and before any check ran on them.
 # How they were chosen: 60 GitHub commit searches (29 were refused by the rate limit), 313 commits that change a KiCad board or schematic, none from a repository seen in an earlier search.
-# Every commit whose words name a concrete electrical fault with its part or net is in. Left out: faults that the maker found with kicad-happy, boards whose schematic was never wired,
+# Every commit whose words name a concrete electrical fault with its part or net is in. Left out: faults that the maker found with the open source engine, boards whose schematic was never wired,
 # designs without a KiCad schematic, faults that only the firmware decides, changes of taste or value without a fault, and a third repository of the same owner.
 # A fault counts as caught only when an error or warning in the "before" version names the right part or net for the right reason.
 # Boards without a licence are for private testing only: never copy their files into this repository.

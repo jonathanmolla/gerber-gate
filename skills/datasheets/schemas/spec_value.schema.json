@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json",
+  "$id": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json",
   "title": "SpecValue",
   "description": "A single electrical or physical specification value with provenance. Every numeric datasheet fact is stored as an array of SpecValue entries (a field with one value still uses a one-element array).",
   "type": "object",

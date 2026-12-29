@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kicad-happy.local/datasheets/schemas/pinout.schema.json",
+  "$id": "https://gerber-gate.local/datasheets/schemas/pinout.schema.json",
   "title": "Pinout",
   "x-schema-version": "1.0",
   "description": "Array of Pin objects describing every pin on a package. Referenced from base.schema.json under base.pinout.",
@@ -81,17 +81,17 @@
         },
         "absolute_max": {
           "type": ["array", "null"],
-          "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+          "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
           "description": "Per-pin absolute-maximum ratings (voltage, current). null when the datasheet only publishes module-level absolute max."
         },
         "recommended": {
           "type": ["array", "null"],
-          "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+          "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
           "description": "Per-pin recommended operating ratings."
         },
         "drive_strength": {
           "type": ["array", "null"],
-          "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+          "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
           "description": "Per-pin output drive strength (IOH, IOL)."
         },
         "notes": {

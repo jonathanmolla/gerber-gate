@@ -1,4 +1,4 @@
-"""Unified detection type schema for kicad-happy signal analysis.
+"""Unified detection type schema for Gerber Gate signal analysis.
 
 Single source of truth for per-detection-type metadata consumed by:
 - what_if.py (derived fields, recalculation, inverse solvers)

@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT / "skills" / "kicad" / "scripts"))
 import datasheet_extract_cache as cache  # noqa: E402
 import datasheet_verify as dv  # noqa: E402
 
-CORPUS = Path(os.environ.get("KH_CORPUS", "/home/aklofas/Projects/kicad-happy-testharness/repos"))
+CORPUS = Path(os.environ.get("KH_CORPUS", "/nonexistent-corpus"))
 BUCK = CORPUS / "ikajdan" / "stm32-buck-converter" / "hardware"
 
 LM358 = {

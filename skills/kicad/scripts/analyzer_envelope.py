@@ -248,7 +248,7 @@ class InputsBlock:
     (schematic, pcb, gerber) emit an empty ``upstream_artifacts`` dict.
 
     ``run_id`` uniquely identifies this run (see ``run_id.py`` for
-    format). ``config_hash`` is sha256 of the merged ``.kicad-happy.json``
+    format). ``config_hash`` is sha256 of the merged ``.gerber-gate.json``
     settings (every layer that applied) when a config file was found, otherwise null.
     """
     source_files: list[str] = field(metadata={
@@ -265,7 +265,7 @@ class InputsBlock:
         "description": "Map: stage name ('schematic', 'pcb', ...) -> "
                        "UpstreamArtifact. Empty for raw-input analyzers."})
     config_hash: Optional[str] = field(default=None, metadata={
-        "description": "SHA-256 of the merged .kicad-happy.json settings (canonical JSON "
+        "description": "SHA-256 of the merged .gerber-gate.json settings (canonical JSON "
                        "of every layer that applied), or null when no config file was found."})
 
 

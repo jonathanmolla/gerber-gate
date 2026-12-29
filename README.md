@@ -13,7 +13,7 @@ A free Claude plugin that checks your finished KiCad board against how its parts
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/numbers-dark.svg">
-  <img alt="7 of 10 known mistakes found in the latest blind test. 280 of 306 findings confirmed by hand, and just one was false. 6,130 KiCad projects tested on the open-source engine it's built on. 232 real boards used to build and test it. 4,769 automated tests, all passing." src="docs/images/numbers-light.svg">
+  <img alt="7 of 10 known mistakes found in the latest blind test. 280 of 306 findings confirmed by hand, and just one was false. 6,130 KiCad projects tested on the open-source engine it's built on. 232 real boards used to build and test it. More than 4,500 automated tests, all passing." src="docs/images/numbers-light.svg">
 </picture>
 
 ## Try it in two minutes

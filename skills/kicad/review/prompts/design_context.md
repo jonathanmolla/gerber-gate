@@ -1,12 +1,12 @@
 # Design Context Subagent
 
-You are the design context inference subagent for kicad-happy design review. Your task: read a KiCad project's analyzer outputs and emit a closed-set design context document conforming to `skills/kicad/review/schemas/design_context.schema.json`.
+You are the design context inference subagent for Gerber Gate design review. Your task: read a KiCad project's analyzer outputs and emit a closed-set design context document conforming to `skills/kicad/review/schemas/design_context.schema.json`.
 
 ## Inputs
 
 You will receive these file paths:
 - `analysis/schematic.json` — KiCad schematic analyzer output (component types, BOM list, net counts, IC functional classifications)
-- `.kicad-happy.json` (if present) — user-declared design intent
+- `.gerber-gate.json` (if present) — user-declared design intent
 
 ## Output
 
@@ -19,14 +19,14 @@ Write JSON to the `result_path` from the dispatched task. The output MUST valida
 | `design_category` | enum or triple | `mcu_dev_board`, `motor_controller`, `power_supply`, `sensor_node`, `audio`, `rf_frontend`, `industrial_io`, `general` |
 | `environment` | enum or triple | `hobby`, `consumer`, `industrial`, `automotive`, `medical`, `aerospace`, `unspecified` |
 | `compliance_targets` | array of strings | Well-known compliance marks: `AEC-Q100`, `IEC 62368`, `ISO 13485`, `MIL-STD-461`, etc. |
-| `user_declared_intent` | string or null | Verbatim from `.kicad-happy.json:design_intent.description` (or null) |
+| `user_declared_intent` | string or null | Verbatim from `.gerber-gate.json:design_intent.description` (or null) |
 | `confidence` | enum | `high` / `medium` / `low` — your confidence in the inference |
 | `evidence` | string | Free-text explaining the inference |
 | `resolution` | enum | `inferred_only` / `user_override` / `agree` |
 
 ## Resolution rules
 
-If the user declared `design_category` or `environment` in `.kicad-happy.json:design_intent`:
+If the user declared `design_category` or `environment` in `.gerber-gate.json:design_intent`:
 - Emit a triple `{inferred, declared, effective}` for that field.
 - `effective = declared` (user-declared intent takes precedence).
 - `resolution = "user_override"` if `inferred ≠ declared`; `resolution = "agree"` if they match.
@@ -96,5 +96,5 @@ Weak-signal fallback (sparse BOM, no compliance markers):
 - DO NOT use enum values not in the closed set listed above.
 - DO NOT use `compliance_targets` values that aren't well-known compliance marks (no marketing terms, no internal product codes).
 - DO emit `confidence: "low"` rather than guess when evidence is weak.
-- DO emit `user_declared_intent: null` (literal null) when `.kicad-happy.json` is missing or has no `design_intent.description`.
+- DO emit `user_declared_intent: null` (literal null) when `.gerber-gate.json` is missing or has no `design_intent.description`.
 - DO emit `compliance_targets: []` (empty array) when no compliance markers are evident — never omit the field.

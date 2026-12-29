@@ -54,7 +54,7 @@ def run(c):
     if not os.path.exists(f"{d}/n.net"): return c,None,r.stderr[-200:],[]
     g=lambda x:set(subprocess.run([PY,"-I",f"{P}/nets.py",x],capture_output=True,text=True,encoding="utf-8").stdout.splitlines())
     diff=sorted(g(f"{d}/n.net")-g(f"{P}/{b}.net"))
-    subprocess.run([PY,f"{P}/dl/kicad-happy/skills/kicad/scripts/analyze_schematic.py",f"{d}/{n}.kicad_sch","--output",f"{d}/sch.json"],capture_output=True)
+    subprocess.run([PY,f"{P}/dl/engine/skills/kicad/scripts/analyze_schematic.py",f"{d}/{n}.kicad_sch","--output",f"{d}/sch.json"],capture_output=True)
     key=lambda x:(x.get("rule_id"),re.sub(r"__unnamed_\d+","_",x.get("summary") or ""),x.get("severity"))
     F=lambda p:[x for x in json.load(open(p,encoding="utf-8"))["findings"]]
     old={key(x) for x in F(f"{P}/before/{b}/sch.json")}; new=[key(x) for x in F(f"{d}/sch.json") if key(x) not in old]

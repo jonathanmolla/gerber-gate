@@ -1,9 +1,9 @@
 """
-Project configuration and suppression matching for kicad-happy.
+Project configuration and suppression matching for Gerber Gate.
 
-Loads .kicad-happy.json (JSONC with comment stripping) with cascading
+Loads .gerber-gate.json (JSONC with comment stripping) with cascading
 config: files found closer to the project override those farther away,
-and ~/.kicad-happy.json serves as a user-level base layer.
+and ~/.gerber-gate.json serves as a user-level base layer.
 
 Merge rules:
   - Dicts: deep-merged recursively, closer keys win
@@ -36,13 +36,12 @@ from kicad_core.model import ResolvedConfig
 from kicad_core.diagnostics import record
 from kicad_core.sexp import unescape_string
 from kicad_core.netnames import configured_rail_voltage, rail_matches
+from kicad_core.project import CONFIG_FILENAME, config_file_in  # noqa: F401 (CONFIG_FILENAME: for importers)
 
 
 # ---------------------------------------------------------------------------
 # Config discovery and loading
 # ---------------------------------------------------------------------------
-
-CONFIG_FILENAME = '.kicad-happy.json'
 
 # Recognized values for validated fields
 VALID_SUPPLIERS = {'digikey', 'mouser', 'lcsc', 'element14'}
@@ -109,29 +108,28 @@ def _deep_merge(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any
 # ---------------------------------------------------------------------------
 
 def _discover_config_paths(search_dir: str) -> List[str]:
-    """Walk upward from *search_dir* collecting all .kicad-happy.json paths.
+    """Walk upward from *search_dir* collecting all .gerber-gate.json paths.
 
     Returns paths ordered from farthest (most general) to closest
-    (most specific).  Also includes ~/.kicad-happy.json as the base
+    (most specific).  Also includes ~/.gerber-gate.json as the base
     layer if it exists and was not already found during the walk.
     """
     found: List[str] = []
     seen: set = set()
     d = os.path.abspath(search_dir)
     for _ in range(50):  # depth limit
-        candidate = os.path.join(d, CONFIG_FILENAME)
-        real = os.path.realpath(candidate)
-        if os.path.isfile(candidate) and real not in seen:
+        candidate = config_file_in(d)
+        if candidate and os.path.realpath(candidate) not in seen:
             found.append(candidate)
-            seen.add(real)
+            seen.add(os.path.realpath(candidate))
         parent = os.path.dirname(d)
         if parent == d:
             break
         d = parent
 
-    # Check ~/.kicad-happy.json as a user-level base layer
-    home_cfg = os.path.join(os.path.expanduser('~'), CONFIG_FILENAME)
-    if os.path.isfile(home_cfg) and os.path.realpath(home_cfg) not in seen:
+    # Check ~/.gerber-gate.json as a user-level base layer
+    home_cfg = config_file_in(os.path.expanduser('~'))
+    if home_cfg and os.path.realpath(home_cfg) not in seen:
         found.append(home_cfg)
 
     # Reverse: farthest first so closer layers override during merge
@@ -140,11 +138,11 @@ def _discover_config_paths(search_dir: str) -> List[str]:
 
 
 def load_config(search_dir: str) -> Dict[str, Any]:
-    """Discover and merge all .kicad-happy.json files from *search_dir* upward.
+    """Discover and merge all .gerber-gate.json files from *search_dir* upward.
 
     Config files are merged with cascading precedence: files closer to
     the project directory override those farther away.  The user-level
-    ~/.kicad-happy.json is the base layer (lowest precedence).
+    ~/.gerber-gate.json is the base layer (lowest precedence).
 
     Merge rules:
       - Dict values: deep-merged recursively, closer keys win.
@@ -186,7 +184,7 @@ def resolve_config(explicit_path: Optional[str], search_dir: str) -> ResolvedCon
 
     Explicit (``--config PATH``): that file only, no cascade -- ``load_config_from_path``.
     Discovered: the cascade ``load_config`` performs from *search_dir* (parent folders and
-    ``~/.kicad-happy.json`` included).
+    ``~/.gerber-gate.json`` included).
     ``config_hash`` is the SHA-256 of the merged settings as canonical JSON (sorted keys,
     no whitespace), so it covers every layer and ignores comments and key order; None when
     no config file was found.
@@ -445,7 +443,7 @@ def apply_power_rails_config(
     Args:
         rail_voltages: {net_name: voltage} dict from signal analysis.
         power_rails_list: [{name, voltage}] list from statistics.
-        config: Loaded .kicad-happy.json config.
+        config: Loaded .gerber-gate.json config.
 
     Returns:
         (filtered_rail_voltages, filtered_power_rails, flagged_rails)

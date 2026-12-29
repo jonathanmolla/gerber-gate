@@ -95,6 +95,6 @@ Planted mistakes, as proposed to the owner (not yet approved): the skill is froz
 - Second test, 27 new boards: `second-set.md`; gaps 18 to 26, all fixed.
 - Scripts used: `docs/study/` (first argument is the pivot folder).
 - `study/mini.py` builds small test schematics and `study/boards.py` edits board copies; both run the open source engine on them. `net.py`, `pads.py` and `cover.py` check a finding against KiCad's data.
-- Pivot folder (temporary): `C:/Users/Jonathan/AppData/Local/Temp/claude/s/842751786645/scratchpad/pivot`. It holds `dl/` (the clone of the open source engine), `orig/` (board copies), `before/` (results), `planted/`, and `study/open.md` (issue texts).
+- Pivot folder (temporary): `C:/Users/Jonathan/AppData/Local/Temp/claude/s/842751786645/scratchpad/pivot`. It holds `dl/engine` (the clone of the open source engine), `orig/` (board copies), `before/` (results), `planted/`, and `study/open.md` (issue texts).
 - Do not open or measure the hidden boards: lqrx-buck, luxdmx-carrier, sbuck-5v3a.
 - The old app is dropped (owner, 2026-12-25) and its files are out of the repo (owner's OK the same day). The installed copy in `~/.claude/pcb-tools` stays unless the owner says otherwise.

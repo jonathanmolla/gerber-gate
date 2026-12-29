@@ -1,6 +1,6 @@
-"""Design intent resolution for kicad-happy.
+"""Design intent resolution for Gerber Gate.
 
-Merges the explicit ``design_intent`` block of ``.kicad-happy.json`` with
+Merges the explicit ``design_intent`` block of ``.gerber-gate.json`` with
 signals auto-detected from the schematic and PCB (IPC class, product class,
 target market, operating environment). Pure computation, no file I/O.
 
@@ -56,7 +56,7 @@ def resolve_design_intent(config: Dict[str, Any],
                           ) -> Dict[str, Any]:
     """Resolve design intent from explicit config + auto-detected signals.
 
-    Merges explicit ``design_intent`` from ``.kicad-happy.json`` with
+    Merges explicit ``design_intent`` from ``.gerber-gate.json`` with
     heuristic auto-detection from raw schematic/PCB data.  Each field
     uses the highest-precedence source available:
 
@@ -66,7 +66,7 @@ def resolve_design_intent(config: Dict[str, Any],
     4. Auto-inference from design characteristics (``source: "auto"``)
 
     Args:
-        config: Loaded ``.kicad-happy.json`` (may contain ``design_intent``).
+        config: Loaded ``.gerber-gate.json`` (may contain ``design_intent``).
         schematic_data: Optional dict with keys: ``components`` (list),
             ``title_block`` (dict with text fields).
         pcb_data: Optional dict with keys: ``layers`` (list), ``text_items``

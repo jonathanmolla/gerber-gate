@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kicad-happy.local/datasheets/schemas/diode.schema.json",
+  "$id": "https://gerber-gate.local/datasheets/schemas/diode.schema.json",
   "title": "DiodeExtension",
   "description": "Category extension for diodes (signal, switching, Schottky, zener, TVS, rectifier, bridge, varicap). Layered on top of base per spec §7. Version 1.0. Field union from 1N4148 (signal switching) + MBRS540T3G (Schottky power rectifier).",
   "x-schema-version": "1.0",
@@ -15,57 +15,57 @@
     },
     "vf": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Forward voltage drop (V). Multiple SpecValues per part when datasheet publishes at multiple If test currents. Condition string carries the test If (e.g. 'IF=10mA', 'iF=5A, TC=25°C')."
     },
     "if_max": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Maximum forward current (A). Multiple SpecValues to disambiguate continuous (IF), average rectified (IF(AV)), and repetitive peak (IFRM) variants via condition string."
     },
     "ifsm": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Non-repetitive peak surge current (A). Single SpecValue per part typically. Condition carries pulse width or half-cycle spec."
     },
     "vr_max": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Maximum reverse voltage (V). Multiple SpecValues to disambiguate VRRM (peak repetitive), VR (DC blocking), and VRWM (working peak) via condition string."
     },
     "breakdown_voltage": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Reverse breakdown voltage V_BR (V). Distinct from vr_max — represents the measured avalanche threshold, not the maximum rated working voltage. Null when not explicitly specified."
     },
     "ir": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Reverse leakage current (A). Multiple SpecValues for different reverse voltage and junction temperature test conditions."
     },
     "trr": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Reverse recovery time (s). Most relevant for switching, signal, and Schottky diodes. Typically null for slow rectifiers and zeners."
     },
     "cd": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Junction capacitance (F). Condition carries reverse voltage and test frequency (e.g. 'VR=0V, f=1MHz'). Most relevant for varicap, signal, and switching diodes."
     },
     "vz": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Zener voltage (V). Null for all non-zener diode types. Condition carries test current Iz."
     },
     "power_dissipation": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Continuous power dissipation (W). Condition typically carries ambient temperature Ta or lead temperature TL."
     },
     "tj_max": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Maximum operating junction temperature (°C). Both min (storage lower bound) and max populated when datasheet specifies operating junction temperature range."
     },
     "thermal_resistance": {
@@ -75,17 +75,17 @@
       "properties": {
         "rtheta_ja": {
           "type": ["array", "null"],
-          "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+          "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
           "description": "Junction-to-ambient thermal resistance (K/W). Condition may specify board conditions (e.g. 'Min pad', 'l=4mm, TL=constant')."
         },
         "rtheta_jc": {
           "type": ["array", "null"],
-          "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+          "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
           "description": "Junction-to-case thermal resistance (K/W). Null when not specified."
         },
         "rtheta_jl": {
           "type": ["array", "null"],
-          "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+          "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
           "description": "Junction-to-lead thermal resistance (K/W). Common for SMD packages (e.g. SMC, SMA). Null for through-hole parts."
         }
       }
@@ -132,7 +132,7 @@
           "description": "True when the package has an exposed thermal pad on the bottom. Null when not determinable."
         },
         "evidence": {
-          "$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json#/properties/evidence"
+          "$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json#/properties/evidence"
         }
       }
     },

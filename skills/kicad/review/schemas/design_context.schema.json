@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kicad-happy.dev/schemas/design_context.schema.json",
+  "$id": "https://gerber-gate.local/schemas/design_context.schema.json",
   "title": "Layer 2 Design Context",
   "description": "Closed-set design context inferred by design_context subagent.",
   "type": "object",

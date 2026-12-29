@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pure diff engine for kicad-happy analysis outputs.
+"""Pure diff engine for Gerber Gate analysis outputs.
 
 Compares two parsed analyzer JSON documents and classifies the change.
 No I/O, no CLI, no rendering: diff_analysis.py (the CLI + text renderer)

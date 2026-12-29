@@ -47,7 +47,7 @@ def add_text_arg(parser, help: str) -> None:
 
 def add_config_arg(parser) -> None:
     parser.add_argument("--config", default=None,
-                        help="Path to .kicad-happy.json project config file")
+                        help="Path to .gerber-gate.json project config file")
 
 
 def utf8_stdio() -> None:

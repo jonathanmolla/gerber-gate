@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kicad-happy.local/datasheets/schemas/manifest.schema.json",
+  "$id": "https://gerber-gate.local/datasheets/schemas/manifest.schema.json",
   "title": "DatasheetsManifest",
   "description": "Shape of datasheets/manifest.json. Tracks BOTH the legacy 'extractions' cache index (v1.3 compatible) AND the new 'pdfs' SHA-dedup section (v1.4 Tier 1). Consumers tolerate additional keys (additionalProperties: true).",
   "type": "object",

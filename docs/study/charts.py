@@ -123,7 +123,7 @@ def board(c):
 # The 6,130 projects were run by the author of the engine on the original code, not by us on ours: the caption has to keep saying so.
 NUMBERS = [("7 of 10", "known mistakes found", "in the latest", "blind test"), ("280 of 306", "findings confirmed", "by hand, and just", "one was false"),
            ("6,130", "KiCad projects", "tested on the open-source", "engine it's built on"), ("232", "real boards", "used to build", "and test it"),
-           ("4,769", "automated tests", "all passing", "")]
+           ("4,500+", "automated tests", "all passing", "")]
 
 
 def numbers(c):

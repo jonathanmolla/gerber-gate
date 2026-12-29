@@ -1,6 +1,6 @@
 """Stdlib-only mini JSON Schema validator for Layer 2 review_annotations.
 
-Scope is intentionally narrow: this module exists so the kicad-happy
+Scope is intentionally narrow: this module exists so the Gerber Gate
 plugin does not need to take a hard runtime dependency on the
 third-party `jsonschema` package just to validate the small Layer 2
 review schema. The datasheets skill still uses the real `jsonschema`

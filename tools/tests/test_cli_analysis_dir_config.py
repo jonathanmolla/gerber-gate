@@ -1,5 +1,5 @@
 # tools/tests/test_cli_analysis_dir_config.py
-"""--analysis-dir must tolerate a non-dict ``analysis`` value in .kicad-happy.json (frozen exit-code contract)."""
+"""--analysis-dir must tolerate a non-dict ``analysis`` value in .gerber-gate.json (frozen exit-code contract)."""
 import json, os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from tools.tests._fixtures import fixture_path, have
@@ -18,7 +18,7 @@ class AnalysisDirConfig(unittest.TestCase):
             cwd = td / "cwd"; cwd.mkdir()
             sch = proj / "simple.kicad_sch"
             shutil.copy(FIXTURE, sch)
-            (proj / ".kicad-happy.json").write_text(
+            (proj / ".gerber-gate.json").write_text(
                 json.dumps({"version": 1, "analysis": analysis_value}), encoding="utf-8")
             adir = td / "adir"
             r = subprocess.run([sys.executable, str(CLI), str(sch), "--analysis-dir", str(adir)],

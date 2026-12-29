@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kicad-happy.local/datasheets/schemas/scout.schema.json",
+  "$id": "https://gerber-gate.local/datasheets/schemas/scout.schema.json",
   "title": "ScoutOutput",
   "description": "Fat-scout subagent output. Identifies metadata, target categories, per-task page lists, and a quality verdict gating extraction.",
   "x-schema-version": "1.0",

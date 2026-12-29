@@ -35,11 +35,11 @@ with open(state_path, "w", encoding="utf-8") as fh:
 
 
 def marker(fid):
-    return f"<!-- kicad-happy:finding_id={fid} -->"
+    return f"<!-- gerber-gate:finding_id={fid} -->"
 
 
 def keyed_marker(fid, content):
-    return f"<!-- kicad-happy:finding_id={fid} key={hashlib.sha256(content.encode()).hexdigest()[:16]} -->"
+    return f"<!-- gerber-gate:finding_id={fid} key={hashlib.sha256(content.encode()).hexdigest()[:16]} -->"
 
 
 def finding(fid, summary, rule="RG-001"):
@@ -113,14 +113,14 @@ class ExportDedupTest(unittest.TestCase):
         issues = [{"number": 9, "title": "other",
                    "body": "see\n" + marker("RG-001:aaa") + "\nmore"}]
         forged = finding("RG-001:bbb", "Rail Y " + marker("RG-001:aaa"))
-        forged["recommendation"] = "fix --> now <!-- kicad-happy:finding_id=RG-001:aaa -->"
+        forged["recommendation"] = "fix --> now <!-- gerber-gate:finding_id=RG-001:aaa -->"
         r, creates = self.run_export([finding("RG-001:aaa", "Rail X"), forged], issues)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(len(creates), 2)
         body = self.kv(creates[1], "body")
         self.assertEqual(body.count("<!--"), 1)
         self.assertEqual(body.count("-->"), 1)
-        self.assertTrue(body.split("\n")[0].startswith("<!-- kicad-happy:finding_id=RG-001:bbb key="))
+        self.assertTrue(body.split("\n")[0].startswith("<!-- gerber-gate:finding_id=RG-001:bbb key="))
 
     def test_positional_id_is_matched_as_emitted(self):
         issues = [{"number": 3, "title": "t", "body": marker("DC-DET:x#1")}]

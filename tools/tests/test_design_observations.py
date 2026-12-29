@@ -21,7 +21,7 @@ MIR12 = fixture_path("mirror-oracle", "mir12.kicad_sch")
 def _observations(sch):
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "schematic.json")
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", KICAD_HAPPY_OFFLINE="1")
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", GERBER_GATE_OFFLINE="1")
         r = subprocess.run([sys.executable, str(SCRIPT), str(sch), "-o", out,
                             "--no-hierarchy", "--only-deterministic"],
                            capture_output=True, text=True, cwd=tmp, env=env)

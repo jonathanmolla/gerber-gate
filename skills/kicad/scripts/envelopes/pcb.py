@@ -368,7 +368,7 @@ class PCBEnvelope:
                        "detection_signals, confidence, source."})
     project_config: Optional[dict] = field(default=None, metadata={
         "description": "Copy of the resolved project block from "
-                       ".kicad-happy.json (when present)."})
+                       ".gerber-gate.json (when present)."})
 
     # --- --full mode additions ---
     connectivity_graph: Optional[dict] = field(default=None, metadata={

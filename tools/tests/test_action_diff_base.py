@@ -25,6 +25,7 @@ def _bash(repo, script):
                           cwd=repo, capture_output=True, text=True, encoding="utf-8")
 
 
+@unittest.skipUnless(HELPER.is_file(), "action/diff_base.sh is not part of this repository")
 @unittest.skipIf(os.name == "nt", "POSIX paths through bash")
 @unittest.skipUnless(shutil.which("git") and shutil.which("bash") and shutil.which("tar"), "needs git, bash, tar")
 class DiffBaseTest(unittest.TestCase):
@@ -35,13 +36,13 @@ class DiffBaseTest(unittest.TestCase):
         _git(self.repo, "init", "-q")
         for rel, text in {"hw/top.kicad_sch": "top base", "hw/sub/child.kicad_sch": "child base",
                           "hw/top.kicad_pro": "pro base", "hw/top.kicad_pcb": "pcb base",
-                          ".kicad-happy.json": "cfg base", "hw/notes.txt": "not kicad", "shared/common.kicad_sch": "common base",
+                          ".gerber-gate.json": "cfg base", "hw/notes.txt": "not kicad", "shared/common.kicad_sch": "common base",
                           "docs/readme.md": "docs"}.items():
             _write(self.repo, rel, text)
         _git(self.repo, "add", "-A")
         _git(self.repo, "commit", "-qm", "base")
         _git(self.repo, "tag", "base")
-        for rel in ("hw/top.kicad_sch", "hw/sub/child.kicad_sch", "hw/top.kicad_pcb", ".kicad-happy.json"):
+        for rel in ("hw/top.kicad_sch", "hw/sub/child.kicad_sch", "hw/top.kicad_pcb", ".gerber-gate.json"):
             _write(self.repo, rel, rel + " head")
         _write(self.repo, "shared/common.kicad_sch", "common head")
         _write(self.repo, "hw/sub/new.kicad_sch", "new in head")
@@ -56,13 +57,13 @@ class DiffBaseTest(unittest.TestCase):
         return (Path(self.dest) / rel).read_text(encoding="utf-8")
 
     def test_sub_sheets_pcb_and_config_come_from_base(self):
-        r = _bash(self.repo, f'kh_extract_base base "{self.dest}" hw/top.kicad_sch hw/top.kicad_pcb ./.kicad-happy.json')
+        r = _bash(self.repo, f'kh_extract_base base "{self.dest}" hw/top.kicad_sch hw/top.kicad_pcb ./.gerber-gate.json')
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self._read("hw/top.kicad_sch"), "top base")
         self.assertEqual(self._read("hw/sub/child.kicad_sch"), "child base")
         self.assertEqual(self._read("hw/top.kicad_pro"), "pro base")
         self.assertEqual(self._read("hw/top.kicad_pcb"), "pcb base")
-        self.assertEqual(self._read(".kicad-happy.json"), "cfg base")
+        self.assertEqual(self._read(".gerber-gate.json"), "cfg base")
         self.assertFalse((Path(self.dest) / "hw/sub/new.kicad_sch").exists())
         self.assertFalse((Path(self.dest) / "hw/notes.txt").exists())
         self.assertFalse((Path(self.dest) / "docs/readme.md").exists())

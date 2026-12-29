@@ -600,7 +600,7 @@ When standards checking is triggered, add this section to the report (after the 
 
 ## Fab House Capabilities (for comparison only)
 
-The scripts never judge a board by this table. They use only the limits the person imports (`fab_limits` in `.kicad-happy.json`, see `config-reference.md`). Without an import, DFM-001 is one note that lists the board's smallest sizes. A size that one manufacturer cannot make is a note about who can make the board, not a fault of the board.
+The scripts never judge a board by this table. They use only the limits the person imports (`fab_limits` in `.gerber-gate.json`, see `config-reference.md`). Without an import, DFM-001 is one note that lists the board's smallest sizes. A size that one manufacturer cannot make is a note about who can make the board, not a fault of the board.
 
 **Source:** JLCPCB capabilities page (verified 2025-01), PCBWay capabilities page (verified 2025-01). They change: read the manufacturer's current page before you fill in `fab_limits`, and put that page and date in `source`.
 

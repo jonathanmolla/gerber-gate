@@ -31,7 +31,7 @@ class ConfigKnobs(unittest.TestCase):
         self._tmp.cleanup()
 
     def config(self, analysis):
-        (self.proj / ".kicad-happy.json").write_text(json.dumps({"version": 1, "analysis": analysis}),
+        (self.proj / ".gerber-gate.json").write_text(json.dumps({"version": 1, "analysis": analysis}),
                                                      encoding="utf-8")
 
     def set_resistor(self, value):
@@ -115,7 +115,7 @@ class KnobValidation(unittest.TestCase):
         import contextlib, io
         from project_config import load_config_from_path
         with tempfile.TemporaryDirectory() as d:
-            cfg = Path(d) / ".kicad-happy.json"
+            cfg = Path(d) / ".gerber-gate.json"
             cfg.write_text(json.dumps({"analysis": {"retention": "abc", "diff_threshold": ["x"], "output_dir": "",
                                                     "track_in_git": True}}), encoding="utf-8")
             err = io.StringIO()

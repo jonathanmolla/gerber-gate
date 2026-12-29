@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kicad-happy.local/datasheets/schemas/base.schema.json",
+  "$id": "https://gerber-gate.local/datasheets/schemas/base.schema.json",
   "title": "BaseBlock",
   "x-schema-version": "1.0",
   "description": "Universal per-IC facts present for every datasheet regardless of category. Referenced from extraction.schema.json under the 'base' key. Category-specific facts live in <category>.schema.json extensions.",
@@ -55,7 +55,7 @@
       "description": "Thermal characteristics keyed by parameter name (e.g. 'theta_ja', 'theta_jc', 'psi_jt'). Values are SpecValue[] in K or °C.",
       "additionalProperties": {
         "type": "array",
-        "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"}
+        "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"}
       }
     },
     "absolute_max": {
@@ -63,7 +63,7 @@
       "description": "Absolute-maximum ratings keyed by parameter name (e.g. 'VIN_max', 'TJ_max', 'IOUT_max'). Values are SpecValue[]. Exceeding these kills the part.",
       "additionalProperties": {
         "type": "array",
-        "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"}
+        "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"}
       }
     },
     "recommended_operating": {
@@ -71,7 +71,7 @@
       "description": "Recommended operating conditions keyed by parameter name (e.g. 'VIN', 'TA', 'VDDIO'). Values are SpecValue[]. Spec behavior guaranteed only within these.",
       "additionalProperties": {
         "type": "array",
-        "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"}
+        "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"}
       }
     },
     "esd": {
@@ -79,7 +79,7 @@
       "description": "ESD ratings keyed by test model (e.g. 'HBM', 'CDM', 'MM'). Values are SpecValue[] in V.",
       "additionalProperties": {
         "type": "array",
-        "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"}
+        "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"}
       }
     },
     "moisture_sensitivity": {
@@ -136,7 +136,7 @@
       }
     },
     "pinout": {
-      "$ref": "https://kicad-happy.local/datasheets/schemas/pinout.schema.json",
+      "$ref": "https://gerber-gate.local/datasheets/schemas/pinout.schema.json",
       "description": "Full pinout array. Defers to pinout.schema.json so pin shape evolves independently."
     },
     "pin_relationships": {

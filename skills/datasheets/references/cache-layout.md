@@ -156,8 +156,7 @@ Two distinct directories that look similar but serve different purposes:
 
 The extraction audit trail (per-stage `.scout.*`,
 `.base.*`, `.<category>.*`, `.pinout.*`, `.plan.*` files for the six
-canonical MPNs) lives in the harness repo
-(`kicad-happy-testharness`) as test fixtures, not in this product
+canonical MPNs) is not kept in this
 repo. This product repo only ships the final merged JSONs as static
 examples.
 

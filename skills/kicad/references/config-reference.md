@@ -1,6 +1,6 @@
-# .kicad-happy.json Config Reference
+# .gerber-gate.json Config Reference
 
-Configuration file for kicad-happy. Placed in the project directory (or any parent directory). The schematic, PCB, thermal and EMC analyzers and the BOM skill read this file automatically; the Gerber and cross-analysis tools do not.
+Configuration file for Gerber Gate. Placed in the project directory (or any parent directory). The schematic, PCB, thermal and EMC analyzers and the BOM skill read this file automatically; the Gerber and cross-analysis tools do not.
 
 ## File Format
 
@@ -18,13 +18,15 @@ JSONC — JSON with `//` and `/* */` comments, and trailing commas allowed. The 
 
 ## Discovery and Merge Order
 
-The loader walks upward from the project directory, collecting every `.kicad-happy.json` it finds, then includes `~/.kicad-happy.json` as the base layer (lowest precedence). Files are merged closest-wins:
+The loader walks upward from the project directory, collecting every `.gerber-gate.json` it finds, then includes `~/.gerber-gate.json` as the base layer (lowest precedence). Files are merged closest-wins:
 
 ```
-~/.kicad-happy.json          ← base layer (user-wide defaults)
-/home/user/hw/.kicad-happy.json   ← workspace layer
-/home/user/hw/myboard/.kicad-happy.json  ← project layer (wins)
+~/.gerber-gate.json          ← base layer (user-wide defaults)
+/home/user/hw/.gerber-gate.json   ← workspace layer
+/home/user/hw/myboard/.gerber-gate.json  ← project layer (wins)
 ```
+
+**Old file name:** `.kicad-happy.json` is still read, but only in a folder that has no `.gerber-gate.json`.
 
 **Merge rules:**
 - Dict values: deep-merged recursively; closer keys win on conflict.
@@ -33,7 +35,7 @@ The loader walks upward from the project directory, collecting every `.kicad-hap
 
 **Error handling:** Parse errors print a warning to stderr and skip that layer. The loader never crashes. Invalid field values are warned and skipped individually.
 
-**Explicit config:** These rules apply only when no `--config` is given. `analyze_schematic.py`, `analyze_pcb.py`, `analyze_thermal.py` and `analyze_emc.py` accept `--config PATH`: that file replaces discovery, so parent-directory files and `~/.kicad-happy.json` do not contribute. A missing explicit file is not an error: the run uses the built-in defaults and prints a warning on stderr.
+**Explicit config:** These rules apply only when no `--config` is given. `analyze_schematic.py`, `analyze_pcb.py`, `analyze_thermal.py` and `analyze_emc.py` accept `--config PATH`: that file replaces discovery, so parent-directory files and `~/.gerber-gate.json` do not contribute. A missing explicit file is not an error: the run uses the built-in defaults and prints a warning on stderr.
 
 ## Schema
 
@@ -255,7 +257,7 @@ The limits of the manufacturer the person chose, in mm. The board's sizes are ju
 
 ### `datasheets` (object) — user-level only
 
-Read only from `~/.kicad-happy.json`. A project or workspace `.kicad-happy.json` cannot set it; the value there is ignored.
+Read only from `~/.gerber-gate.json`. A project or workspace `.gerber-gate.json` cannot set it; the value there is ignored.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
@@ -264,7 +266,7 @@ Read only from `~/.kicad-happy.json`. A project or workspace `.kicad-happy.json`
 Without it, a datasheet download accepts only `http` and `https` URLs whose host resolves to public addresses, and every redirect is checked the same way. Each connection goes to the address the check approved, so a host cannot switch to a private address after the check; through a proxy, the proxy resolves the host. A `requests` older than 2.32.2 cannot be held to that address, so downloads use urllib instead. The browser fallback (playwright) resolves each host itself, so it runs only when this option is set; the run notes once when it was skipped.
 
 ```jsonc
-// ~/.kicad-happy.json
+// ~/.gerber-gate.json
 {
   "datasheets": { "allow_private_hosts": true }  // e.g. an internal datasheet mirror
 }
@@ -281,7 +283,7 @@ The eight `sync_datasheets_<distributor>.py` and `fetch_datasheet_<distributor>.
 
 ### `spice` (object) — user-level only
 
-Read only from `~/.kicad-happy.json`. A project or workspace `.kicad-happy.json` cannot set it; the value there is ignored.
+Read only from `~/.gerber-gate.json`. A project or workspace `.gerber-gate.json` cannot set it; the value there is ignored.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
@@ -290,7 +292,7 @@ Read only from `~/.kicad-happy.json`. A project or workspace `.kicad-happy.json`
 Without it, `simulate_subcircuits.py` uses a cached model only when its dot-cards are model-library cards (`.subckt`, `.ends`, `.model`, `.param`, `.func`, `.global`), plus a final `.end`, which is dropped. It skips a model with any other dot-card (a control block, an output, analysis or option card such as `.print`, `.tran` or `.option`, or an `.end` before the last line), a `shell` or `source` line, an include of any file (`.include`, `.inc`, `.lib`), or an XSPICE code model that reads a file (`file=`, `input_file=`, `state_file=`). The part falls back to the next model source (distributor data, the built-in table, or the ideal model) and the report's `diagnostics` gets one `project model skipped` record. The skipped file and its manifest entry are left as they are; the fallback model is not cached over them.
 
 ```jsonc
-// ~/.kicad-happy.json
+// ~/.gerber-gate.json
 {
   "spice": { "trust_project_models": true }  // e.g. vendor models you reviewed
 }

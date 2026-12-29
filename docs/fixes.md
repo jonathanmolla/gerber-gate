@@ -120,7 +120,7 @@ Two Sonnet testers ran about 830 made-up cases, then about 150 new ones in one r
 
 | Gap | What changed | Rules | Tests |
 |---|---|---|---|
-| 22 | No built-in manufacturer limits. Only `fab_limits` in the project's settings file count; without them one note lists the board's smallest sizes. An IPC class that nobody named gives a note | DFM-001, DFM-002 | `test_fab_limits` |
+| 22 | No built-in manufacturer limits. Only `fab_limits` in `.gerber-gate.json` count; without them one note lists the board's smallest sizes. An IPC class that nobody named gives a note | DFM-001, DFM-002 | `test_fab_limits` |
 | 24 | Parts marked "exclude from board", logos beside the board and half-holes are notes. For each pair of grounds it says what joins them: one joint, a shield or isolation is a note; none, a ring, or isolation that is bridged is a warning | XV-001, PM-002, GP-005 | `test_deliberate_choices` |
 | 26 | A supply is followed through fuses, coils, diodes, transistors and jumpers to where it comes in. "Possible" when only a small header reaches a 3.3 V supply on a board powered elsewhere | RS-001 | `test_supply_source` |
 | 23 | Selector switches, links to a supply pin, other chips and timing pins can hold a pin. A push button cannot | PU-001 | `test_pull_ups` |

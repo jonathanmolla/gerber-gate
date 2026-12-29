@@ -47,7 +47,7 @@ def build_plan(analysis_dir):
                 "result_schema": "skills/kicad/review/schemas/design_context.schema.json",
                 "input_artifacts": [
                     str(run_dir / "schematic.json"),
-                    ".kicad-happy.json",
+                    ".gerber-gate.json",
                 ],
             },
         ],

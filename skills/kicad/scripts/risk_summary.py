@@ -1,4 +1,4 @@
-"""Risk scoring and the top-risk summary for kicad-happy.
+"""Risk scoring and the top-risk summary for Gerber Gate.
 
 Scores findings from any analyzer into the respin, bring-up and
 manufacturing risk buckets and picks the top few per bucket.

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kicad-happy.local/datasheets/schemas/mcu.schema.json",
+  "$id": "https://gerber-gate.local/datasheets/schemas/mcu.schema.json",
   "title": "MCUExtension",
   "description": "Category extension for microcontrollers — catalog tier (identity-level facts: core, memory, peripheral counts, package, supply, debug interface, reset pin, temperature grades). Per-peripheral instance and pin-mux detail is Tier 2, not modeled (mcu_peripherals.schema.json). Layered on top of base per spec §7. Version 1.0. Field union from ATmega328P-AU (Atmel/Microchip 8-bit AVR, TQFP-32, 32K flash) + STM32F103C8T6 (ST Cortex-M3 32-bit, LQFP-48, 64K flash).",
   "x-schema-version": "1.0",
@@ -42,17 +42,17 @@
     },
     "vdd_range": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Main power supply voltage range (unit: V). For most MCUs this is VDD or VCC. Condition carries operating frequency dependencies when relevant (e.g. AVR 20MHz requires 4.5–5.5V)."
     },
     "vddio_range": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Separate I/O supply voltage range (unit: V), when the I/O power domain is independent of VDD. Null when I/O supply is shared with VDD (most single-supply MCUs)."
     },
     "vdda_range": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Analog supply voltage range (unit: V) for ADC/DAC/PLL supplies (AVCC, VDDA, AVDD). Null when analog supply is shared with VDD and no separate spec is given."
     },
     "peripheral_counts": {
@@ -187,17 +187,17 @@
       "properties": {
         "rtheta_ja": {
           "type": ["array", "null"],
-          "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+          "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
           "description": "Junction-to-ambient thermal resistance (K/W or °C/W). Condition may specify board and copper area conditions."
         },
         "rtheta_jc": {
           "type": ["array", "null"],
-          "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+          "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
           "description": "Junction-to-case thermal resistance (K/W or °C/W). Null when not specified."
         },
         "rtheta_jl": {
           "type": ["array", "null"],
-          "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+          "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
           "description": "Junction-to-lead thermal resistance (K/W or °C/W). Common for some SMD packages. Null for most MCU packages."
         }
       }
@@ -244,7 +244,7 @@
           "description": "True when the package has an exposed thermal pad on the bottom (common for QFN). Null when not determinable."
         },
         "evidence": {
-          "$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json#/properties/evidence"
+          "$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json#/properties/evidence"
         }
       }
     }

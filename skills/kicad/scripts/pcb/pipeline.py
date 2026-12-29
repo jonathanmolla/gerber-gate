@@ -653,7 +653,7 @@ def analyze_pcb(path: str, *, proximity: bool = False,
             rails (overrides name heuristics). Takes priority over rails
             auto-read from `schematic_data`; when neither is given, net
             classification falls back to name-based heuristics alone.
-        config: Optional loaded ``.kicad-happy.json``; its ``design_intent.ipc_class``
+        config: Optional loaded ``.gerber-gate.json``; its ``design_intent.ipc_class``
             sets the IPC class DFM judges against (else the fab notes or title block, else 2).
     """
     # One reader state per call — nothing survives into the next analyze_pcb()

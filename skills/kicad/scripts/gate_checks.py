@@ -1,4 +1,4 @@
-"""Gerber Gate's own schematic checks, added to kicad-happy's.
+"""Gerber Gate's own schematic checks, added to the open source engine's.
 
 PO-001  polarised capacitor backwards          PO-004  transistor drain/source or collector/emitter reversed
 PO-002  diode, zener or TVS backwards          PO-005  symbol and footprint disagree about pin 1

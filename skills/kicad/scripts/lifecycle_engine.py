@@ -527,7 +527,7 @@ def query_lifecycle_lcsc(mpn: str) -> dict | None:
     """Query LCSC for availability and temperature data."""
     try:
         url = f"https://jlcsearch.tscircuit.com/api/search?q={urllib.parse.quote(mpn)}&limit=3&full=true"
-        req = urllib.request.Request(url, headers={"User-Agent": "kicad-happy-lifecycle/1.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "gerber-gate-lifecycle/1.0"})
         with urllib.request.urlopen(req, timeout=10) as resp:
             data = json_loads(resp.read())
     except (urllib.error.URLError, OSError, json.JSONDecodeError):
@@ -922,7 +922,7 @@ def find_alternatives(mpn: str,
             try:
                 time.sleep(delay)
                 url = f"https://jlcsearch.tscircuit.com/api/search?q={urllib.parse.quote(base_mpn)}&limit=5&full=true"
-                req = urllib.request.Request(url, headers={"User-Agent": "kicad-happy-lifecycle/1.0"})
+                req = urllib.request.Request(url, headers={"User-Agent": "gerber-gate-lifecycle/1.0"})
                 with urllib.request.urlopen(req, timeout=10) as resp:
                     data = json_loads(resp.read())
                 for comp in data.get("components", []):

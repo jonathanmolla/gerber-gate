@@ -87,7 +87,7 @@ _VOLATILE = {"inputs", "run_id", "elapsed_s", "timings", "total_elapsed_s", "cap
 def _run(script, args, cwd):
     env = {k: v for k, v in os.environ.items()
            if k not in ("DIGIKEY_CLIENT_ID", "DIGIKEY_CLIENT_SECRET", "MOUSER_SEARCH_API_KEY")}
-    env.update(KICAD_HAPPY_OFFLINE="1", PYTHONHASHSEED="0", PYTHONDONTWRITEBYTECODE="1")
+    env.update(GERBER_GATE_OFFLINE="1", PYTHONHASHSEED="0", PYTHONDONTWRITEBYTECODE="1")
     r = subprocess.run([sys.executable, "-B", str(script), *args], cwd=cwd, env=env,
                        capture_output=True, text=True, timeout=300)
     assert r.returncode in (0, 1), r.stderr[-400:]

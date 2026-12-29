@@ -17,7 +17,7 @@ from design_intent import resolve_design_intent  # noqa: E402
 
 def _load(cfg):
     with tempfile.TemporaryDirectory() as tmp:
-        p = os.path.join(tmp, ".kicad-happy.json")
+        p = os.path.join(tmp, ".gerber-gate.json")
         with open(p, "w", encoding="utf-8") as f:
             json.dump(cfg, f)
         err = io.StringIO()
@@ -65,7 +65,7 @@ class SuppressionStringTest(unittest.TestCase):
 class UnreadableConfigTest(unittest.TestCase):
     def _check(self, data):
         with tempfile.TemporaryDirectory() as tmp:
-            p = os.path.join(tmp, ".kicad-happy.json")
+            p = os.path.join(tmp, ".gerber-gate.json")
             Path(p).write_bytes(data)
             err = io.StringIO()
             with redirect_stderr(err):
@@ -123,7 +123,7 @@ class ConfigShapeTest(unittest.TestCase):
         self.assertNotIn("analysis", out)
         self.assertIn("project_config._load_and_validate", err)
         with tempfile.TemporaryDirectory() as tmp:
-            with open(os.path.join(tmp, ".kicad-happy.json"), "w", encoding="utf-8") as f:
+            with open(os.path.join(tmp, ".gerber-gate.json"), "w", encoding="utf-8") as f:
                 json.dump({"analysis": None}, f)
             with redirect_stderr(io.StringIO()):
                 cfg = load_config(tmp)
@@ -144,7 +144,7 @@ class ConfigShapeTest(unittest.TestCase):
 
     def test_home_config_output_dir_outside_the_working_directory_falls_back_to_default(self):
         with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as proj:
-            with open(os.path.join(home, ".kicad-happy.json"), "w", encoding="utf-8") as f:
+            with open(os.path.join(home, ".gerber-gate.json"), "w", encoding="utf-8") as f:
                 json.dump({"analysis": {"output_dir": "/elsewhere"}}, f)
             err = io.StringIO()
             with mock.patch("os.path.expanduser", return_value=home), redirect_stderr(err):
@@ -167,7 +167,7 @@ class ConfigShapeTest(unittest.TestCase):
 
     def test_bom_config_loads(self):
         with tempfile.TemporaryDirectory() as tmp:
-            p = os.path.join(tmp, ".kicad-happy.json")
+            p = os.path.join(tmp, ".gerber-gate.json")
             with open(p, "wb") as f:
                 f.write(b"\xef\xbb\xbf" + json.dumps(
                     {"analysis": {"power_rails": {"ignore": ["VBAT"]}}}).encode())
@@ -199,7 +199,7 @@ class CliTest(unittest.TestCase):
                 Path(tmp, name).write_bytes((FX / name).read_bytes())
             for cfg, _label in WrongTypeTest.CASES:
                 with self.subTest(cfg=cfg):
-                    Path(tmp, ".kicad-happy.json").write_text(json.dumps(cfg), encoding="utf-8")
+                    Path(tmp, ".gerber-gate.json").write_text(json.dumps(cfg), encoding="utf-8")
                     for script, src in (("analyze_schematic.py", "simple.kicad_sch"),
                                         ("analyze_pcb.py", "simple.kicad_pcb")):
                         r = self._run(script, src, "-o", os.path.join(tmp, "o.json"), cwd=tmp)

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kicad-happy.dev/schemas/review_annotations.schema.json",
+  "$id": "https://gerber-gate.local/schemas/review_annotations.schema.json",
   "title": "Layer 2 Review Annotations",
   "description": "Output of reviewer subagent.",
   "type": "object",

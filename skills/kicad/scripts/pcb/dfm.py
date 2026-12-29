@@ -312,7 +312,7 @@ def _emit_fab_findings(sizes: dict, board: dict, fab_limits: dict | None) -> lis
             "DFM-001", "info", text,
             text + ". Not judged, because no limits of a manufacturer were given for them.",
             "Compare them with the manufacturer's capabilities page, or put its limits in fab_limits "
-            "in .kicad-happy.json", parameter="smallest_sizes"))
+            "in .gerber-gate.json", parameter="smallest_sizes"))
     if unmeasured:
         text = f"Not checked against {maker}'s limits, as the board file has nothing to measure: " + ", ".join(unmeasured)
         out.append(_dfm_finding("DFM-001", "info", text, text + ".", "Finish the board and run the check again",

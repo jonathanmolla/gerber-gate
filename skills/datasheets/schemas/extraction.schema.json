@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kicad-happy.local/datasheets/schemas/extraction.schema.json",
+  "$id": "https://gerber-gate.local/datasheets/schemas/extraction.schema.json",
   "title": "DatasheetExtraction",
   "x-schema-version": "1.0",
   "description": "Top-level per-MPN extraction file. One file per part in datasheets/extracted/<sanitized_mpn>.json. Composes base + zero-or-more category extensions.",
@@ -63,7 +63,7 @@
         },
         "extractor_scout": {
           "type": ["string", "null"],
-          "description": "Identifier of the scout subagent / model that produced the orchestration plan. Opaque string (tier mapping lives in .kicad-happy.json)."
+          "description": "Identifier of the scout subagent / model that produced the orchestration plan. Opaque string (tier mapping lives in .gerber-gate.json)."
         },
         "extractor_schema_version": {
           "type": "string",
@@ -81,12 +81,12 @@
         }
       }
     },
-    "base": {"$ref": "https://kicad-happy.local/datasheets/schemas/base.schema.json"},
+    "base": {"$ref": "https://gerber-gate.local/datasheets/schemas/base.schema.json"},
     "categories": {
       "type": "array",
       "items": {"type": "string"},
       "description": "List of active category extensions for this MPN (e.g. ['regulator'] or ['regulator', 'supervisor'] for a PMIC). Each entry must match a sibling key carrying that category's extension payload."
     },
-    "regulator": {"$ref": "https://kicad-happy.local/datasheets/schemas/regulator.schema.json"}
+    "regulator": {"$ref": "https://gerber-gate.local/datasheets/schemas/regulator.schema.json"}
   }
 }

@@ -1,4 +1,4 @@
-"""Datasheet verification bridge for kicad-happy.
+"""Datasheet verification bridge for Gerber Gate.
 
 Compares extracted datasheet specifications against actual schematic
 connections. Produces findings for voltage violations, missing required

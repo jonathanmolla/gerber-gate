@@ -1,5 +1,5 @@
 """
-Shared analysis cache management for kicad-happy.
+Shared analysis cache management for Gerber Gate.
 
 Manages the analysis/ directory convention: timestamped run folders,
 manifest.json for freshness tracking, source file hashing, retention

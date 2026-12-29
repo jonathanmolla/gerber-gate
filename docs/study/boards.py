@@ -1,7 +1,7 @@
 # Board-file tests on edited copies of servo and robot. First argument: the pivot folder.
 import re,sys,os,json,subprocess,shutil
 from concurrent.futures import ThreadPoolExecutor
-P=sys.argv[1]; S=P+"/dl/kicad-happy/skills/"; CLI="C:/Users/Jonathan/AppData/Local/Programs/KiCad/10.0/bin/kicad-cli.exe"
+P=sys.argv[1]; S=P+"/dl/engine/skills/"; CLI="C:/Users/Jonathan/AppData/Local/Programs/KiCad/10.0/bin/kicad-cli.exe"
 N={"servo":"servo_manager","robot":"motor-driver"}
 def val(t,ref,v):
     for m in re.finditer(r'\(footprint "',t):

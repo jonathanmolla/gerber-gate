@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kicad-happy.local/datasheets/schemas/regulator.schema.json",
+  "$id": "https://gerber-gate.local/datasheets/schemas/regulator.schema.json",
   "title": "RegulatorExtension",
   "description": "Category extension for voltage regulators (LDO, switching, charge pump, isolated). Layered on top of base per spec §7. Version 0.4 — many fields may be added in v0.x.",
   "x-schema-version": "0.4",
@@ -15,22 +15,22 @@
     },
     "vin_range": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Input voltage operating range. Typically a single SpecValue with min/max populated."
     },
     "vout_range": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Output voltage range (fixed parts: single value; adjustable: min→max)."
     },
     "iout_max": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Maximum output current. May carry multiple SpecValues for different conditions (ambient temp, package variants)."
     },
     "reference_voltage": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Feedback reference voltage (adjustable parts only). Consumed by FS-001 and FB divider math."
     },
     "feedback_pin": {
@@ -51,42 +51,42 @@
     },
     "cin_min": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Minimum input-capacitor value required for stable operation (datasheet app-info). Consumed by EX-001."
     },
     "cout_min": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Minimum output-capacitor value required for stability."
     },
     "inductor_range": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Recommended inductor value range (switching topologies only; null for LDO/charge-pump)."
     },
     "switching_freq": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Nominal switching frequency (switching topologies only)."
     },
     "dropout": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Dropout voltage (LDO only). null for switching topologies."
     },
     "psrr": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Power-supply rejection ratio across frequency. May carry multiple SpecValues for different frequencies."
     },
     "line_regulation": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Line regulation across input-voltage range."
     },
     "load_regulation": {
       "type": ["array", "null"],
-      "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"},
+      "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"},
       "description": "Load regulation across output-current range."
     },
     "stability_conditions": {
@@ -102,7 +102,7 @@
         "esr_range": {
           "type": ["array", "null"],
           "description": "Permitted output-capacitor ESR window for stable operation. null when datasheet doesn't publish an ESR constraint (modern ceramic-friendly LDOs).",
-          "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"}
+          "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"}
         },
         "notes": {"type": ["string", "null"]},
         "evidence": {
@@ -136,7 +136,7 @@
         "max_inter_rail_delay": {
           "type": ["array", "null"],
           "description": "Maximum allowed time gap between the rail this rail depends on and this rail coming into regulation. Consumed by ST-001 when the datasheet publishes an explicit max-delay constraint.",
-          "items": {"$ref": "https://kicad-happy.local/datasheets/schemas/spec_value.schema.json"}
+          "items": {"$ref": "https://gerber-gate.local/datasheets/schemas/spec_value.schema.json"}
         },
         "notes": {"type": ["string", "null"]},
         "evidence": {

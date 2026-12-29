@@ -25,7 +25,7 @@ def _home(path):
 class ResolveConfig(unittest.TestCase):
     def test_discovered_mode_matches_load_config_and_hash_rule(self):
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as home, _home(home):
-            cfg = Path(d) / ".kicad-happy.json"
+            cfg = Path(d) / ".gerber-gate.json"
             cfg.write_text(json.dumps({"version": 1, "project": {"name": "x"}}), encoding="utf-8")
             r = pc.resolve_config(None, d)
             self.assertEqual(r.effective, pc.load_config(d))
@@ -53,7 +53,7 @@ class ResolveConfig(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as home, _home(home):
             child = Path(d) / "child"
             child.mkdir()
-            (Path(d) / ".kicad-happy.json").write_text('{"version":1,"project":{"name":"a"}}',
+            (Path(d) / ".gerber-gate.json").write_text('{"version":1,"project":{"name":"a"}}',
                                                        encoding="utf-8")
             r = pc.resolve_config(None, str(child))
             self.assertEqual(r.effective["project"], {"name": "a"})
@@ -64,7 +64,7 @@ class ResolveConfig(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             for name in ("a", "b"):
                 with tempfile.TemporaryDirectory() as home, _home(home):
-                    Path(home, ".kicad-happy.json").write_text(
+                    Path(home, ".gerber-gate.json").write_text(
                         json.dumps({"version": 1, "project": {"name": name}}), encoding="utf-8")
                     hashes.append(pc.resolve_config(None, d).config_hash)
         self.assertIsNotNone(hashes[0])
@@ -78,18 +78,18 @@ class ResolveConfig(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home, _home(home):
             for text in layouts:
                 with tempfile.TemporaryDirectory() as d:
-                    Path(d, ".kicad-happy.json").write_text(text, encoding="utf-8")
+                    Path(d, ".gerber-gate.json").write_text(text, encoding="utf-8")
                     hashes.append(pc.resolve_config(None, d).config_hash)
         self.assertIsNotNone(hashes[0])
         self.assertEqual(hashes[0], hashes[1])
 
     def test_home_only_config_hash_is_stable(self):
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as home, _home(home):
-            Path(home, ".kicad-happy.json").write_text(
+            Path(home, ".gerber-gate.json").write_text(
                 '{"version": 1, "analysis": {"retention": 3}, "project": {"name": "h"}}', encoding="utf-8")
             first = pc.resolve_config(None, d).config_hash
             second = pc.resolve_config(None, d).config_hash
-            Path(home, ".kicad-happy.json").write_text(
+            Path(home, ".gerber-gate.json").write_text(
                 '{"project": {"name": "h"}, "analysis": {"retention": 3}, "version": 1}', encoding="utf-8")
             reordered = pc.resolve_config(None, d).config_hash
         self.assertIsNotNone(first)
@@ -157,7 +157,7 @@ class CliConfigHashTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as home:
             project = Path(d) / "board"
             project.mkdir()
-            Path(d, ".kicad-happy.json").write_text('{"version": 1, "project": {"name": "p"}}',
+            Path(d, ".gerber-gate.json").write_text('{"version": 1, "project": {"name": "p"}}',
                                                     encoding="utf-8")
             with _home(home):
                 want = _canonical_hash(pc.load_config(str(project)))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refactor checker for kicad-happy.
+"""Refactor checker for Gerber Gate.
 
 Subcommands:
   compare   strict-field JSON comparison of two snapshot directories

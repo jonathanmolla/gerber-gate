@@ -55,7 +55,7 @@ class FabLimits(unittest.TestCase):
 
     def test_config_drops_what_is_not_a_size(self):
         with tempfile.TemporaryDirectory() as tmp:
-            p = os.path.join(tmp, ".kicad-happy.json")
+            p = os.path.join(tmp, ".gerber-gate.json")
             with open(p, "w", encoding="utf-8") as f:
                 f.write('{"fab_limits": {"manufacturer": "A", "min_drill": 0.3, "min_track_width": "5mil", '
                         '"min_annular_ring": -1, "layers": 4}}')

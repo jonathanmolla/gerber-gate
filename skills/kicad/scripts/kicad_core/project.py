@@ -123,11 +123,26 @@ def load_jsonc(path: str) -> dict:
     return json_loads(_strip_jsonc(raw))
 
 
+CONFIG_FILENAME = ".gerber-gate.json"
+OLD_CONFIG_FILENAME = ".kicad-happy.json"  # still read in a folder that has no CONFIG_FILENAME
+
+
+def config_file_in(folder: str) -> str | None:
+    """The settings file of ``folder``: the current name first, the old one only without it."""
+    for name in (CONFIG_FILENAME, OLD_CONFIG_FILENAME):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            return path
+    return None
+
+
 def load_user_config() -> dict:
-    """The user's own ``~/.kicad-happy.json`` and nothing else: a project file never
+    """The user's own ``~/.gerber-gate.json`` and nothing else: a project file never
     reaches a setting read from here. ``{}`` when the file is missing, unreadable,
     invalid or not an object."""
-    path = os.path.join(os.path.expanduser("~"), ".kicad-happy.json")
+    path = config_file_in(os.path.expanduser("~"))
+    if path is None:
+        return {}
     try:
         data = load_jsonc(path)
     except Exception:
