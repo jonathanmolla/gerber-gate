@@ -302,8 +302,10 @@ class FifthList(unittest.TestCase):
     def test_battery_switch(self):                                                     # nixos Q1
         q = lambda value: nmos("Q1", "VBUS", "VSEL", "VBAT", value)
         down = R("R3", "100k", "VBUS", "GND")
-        self.assertEqual(len(said("PO-009", q("DMG2302U"), down)), 1)
-        self.assertEqual(said("PO-009", q("DMG2305UX"), down), [])
+        load = part("U2", "ic", {"1": ("VIN", "VSEL"), "2": ("GND", "GND")}, "AMS1117")
+        self.assertEqual(len(said("PO-009", q("DMG2302U"), down, load)), 1)
+        self.assertEqual(said("PO-009", q("DMG2305UX"), down, load), [])
+        self.assertEqual(said("PO-009", q("DMG2302U"), down, R("R4", "100k", "VSEL", "ADC")), [])      # only measures the battery
         self.assertEqual(said("PO-009", q("DMG2302U")), [])
 
     def test_programming_header(self):                                                 # nanoleaf J2
@@ -328,14 +330,33 @@ class FifthList(unittest.TestCase):
 
     def test_crystal_load_in_the_part_number(self):
         from signal_detectors import crystal_load_by_part as load
-        self.assertEqual([load(x) for x in ("X322524MOB4SI", "ABM8G-14.7456MHZ-18-D2Y-T", "ABM8W-24.0000MHZ-4-D1X-T3", "12MHz")], [12.0, 18.0, None, None])
+        self.assertEqual([load(x) for x in ("X322524MOB4SI", "ABM8G-14.7456MHZ-18-D2Y-T", "ABM8W-24.0000MHZ-4-D1X-T3", "12MHz")], [12.0, 18.0, 4.0, None])
+
+    def test_what_the_tester_found(self):
+        mcu = esp(IO4="PWM", INT="nINT", TXD0="TX0", RXD0="RX0", GND="GND")
+        self.assertEqual(said("SP-003", mcu, npn("Q1", "PWM", "GND", "LOAD", "PDTC114ET")), [])                      # a resistor inside
+        self.assertEqual(len(said("RV-011", mcu, npn("Q1", "B", "OUT", "+12V"), R("R1", "1k", "PWM", "B"))), 1)
+        two = [plug("J1", "nINT"), plug("J2", "nINT")]
+        self.assertEqual(len(said("XP-009", mcu, *two, cap("C1", "nINT", "100p"))), 1)
+        self.assertEqual(said("XP-009", part("U3", "ic", {"4": ("Y", "nINT", "output")}, "74LVC1G125"), *two), [])
+        self.assertEqual(len(said("XP-009", esp(IO4="X", GND="GND"), *two, R("R1", "100", "nINT", "X"))), 1)
+        self.assertEqual(said("XP-009", esp(IO4="X", GND="GND"), *two, R("R1", "100", "nINT", "X"), R("R2", "10k", "X", "+3V3")), [])
+        head = plug("J3", "RX0", "TX0", "G", lib="Connector_Generic:Conn_01x03")
+        self.assertEqual(len(said("XP-010", mcu, head)), 1)
+        self.assertEqual(said("XP-010", mcu, head, R("R1", "0", "G", "GND")), [])
+        bridge = part("U4", "ic", {"2": ("TXD", "UTX"), "3": ("RXD", "URX"), "1": ("GND", "GND")}, "CH340C")
+        self.assertEqual(said("XP-010", mcu, bridge, plug("J4", "TX0", "URX", "RX0", "UTX", lib="Connector_Generic:Conn_02x02")), [])
+        self.assertEqual(len(said("PW-015", diode("D1", "GND", "+12V", "1.5KE33A"), diode("D2", "+12V", "VP", "SS34"), cap("C1", "VP", "10uF 35V"))), 1)
+        xt = plug("J1", "Net-(F1-Pad1)", "GND", footprint="Connector_AMASS:AMASS_XT30U-M_1x02_P5.0mm_Vertical")
+        self.assertEqual(len(said("PO-010", xt, part("F1", "fuse", {"1": ("~", "Net-(F1-Pad1)"), "2": ("~", "VBAT")}, "10A"))), 1)
 
     def test_i2c_line_to_a_plug(self):                                                 # vandimmer: chip pins called IO8, IO9
         from validation_detectors import validate_i2c_bus
         mcu = esp(IO8="I2C_SDA", IO9="I2C_SCL", GND="GND")
         run = lambda *p: [f["summary"] for f in validate_i2c_bus(circuit(mcu, *p, rails=RAILS))]
         out = plug("J1", "I2C_SDA", "I2C_SCL", "+3V3", "GND")
-        self.assertEqual(len(run(out)), 2)
+        self.assertEqual(len(run(out)), 1)
+        self.assertIn("SDA or SCL", run(out)[0])
         self.assertEqual(len(run(out, R("R1", "4k7", "I2C_SDA", "+3V3"))), 1)
         self.assertEqual(run(out, R("R1", "4k7", "I2C_SDA", "+3V3"), R("R2", "4k7", "I2C_SCL", "+3V3")), [])
         self.assertEqual(run(), [])

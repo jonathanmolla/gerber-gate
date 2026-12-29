@@ -37,6 +37,7 @@ _LISTS = {
     "CG-AUD": (3, "{n} connectors have {kind}", None),
     "BE-001": (3, "{n} signals run close to the board edge", None),
     "SJ-DET": (3, "{n} solder jumpers are open as the board is made", None),
+    "ES-003": (3, "{n} surge protectors are passed by the tracks they should protect", "Lead each track from its connector straight over the pad of the protector and only then on to the chip."),
     "PU-001": (4, "{kind}", None),
     "PO-008": (3, "{n} double diodes have a supply on the middle pin and the signal on an end", None),
     "HP-009": (3, "{n} transistors switch a coil without a diode", None),

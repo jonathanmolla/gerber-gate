@@ -156,7 +156,7 @@ def stale_copper(report: dict) -> dict | None:
     def bad(violations):
         out = {}
         for v in violations or []:
-            if not isinstance(v, dict) or v.get("type") not in ("clearance", "hole_clearance", "shorting_items", "copper_edge_clearance"):
+            if not isinstance(v, dict) or v.get("type") not in ("clearance", "hole_clearance", "shorting_items", "copper_edge_clearance", "zones_intersect"):
                 continue
             items = [i for i in v.get("items") or [] if isinstance(i, dict)]
             names = [re.sub(r", length [\d.]+ mm", "", str(i.get("description") or "")) for i in items]
@@ -168,7 +168,7 @@ def stale_copper(report: dict) -> dict | None:
         return None
     now = bad(report["violations"])
     new = {k: x for k, x in bad(report["_saved"]).items() if k not in now}
-    touch = [v for _, a, v in new.values() if v["type"] != "copper_edge_clearance" and len(_nets(v["items"])) > 1 and (v["type"] == "shorting_items" or a is not None and a <= 0.001)]
+    touch = [v for _, a, v in new.values() if v["type"] != "copper_edge_clearance" and len(_nets(v["items"])) > 1 and (v["type"] in ("shorting_items", "zones_intersect") or a is not None and a <= 0.001)]
     close = [v for l, a, v in new.values() if a is not None and l and a < l / 2]
     if not touch and not close:
         return None

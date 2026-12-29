@@ -12,14 +12,14 @@ import math
 import re
 
 from finding_schema import make_finding
-from pcb.geometry import _point_segment_distance, segment_to_pad_distance
+from pcb.geometry import _point_segment_distance, arc_points, segment_to_pad_distance
 
 MOST_SEGMENTS = 500         # a net with more is a supply or a bus, no single line
-_PROTECTOR = re.compile(r"USBLC6|PRTR5|TPD\d+[ES]|(?<![A-Z])SP05|SRV05|RCLAMP|PESD|ESDA|ESD\d|IP42[0-9]|TPD\dE|ECMF|CDSOT|SMF05|NUP\d|USB6B|D3V3|SP3\d\d\d|LESD|ESDS", re.I)
+_PROTECTOR = re.compile(r"USBLC6|PRTR5|TPD\d+[ES]|(?<![A-Z])SP05|SRV05|RCLAMP|PESD|ESDA|ESD\d|IP42[0-9]|TPD\dE|ECMF|CDSOT|SMF05|NUP\d|USB6B|D3V3|SP3\d\d\d|LESD|ESDS|H5VL|TVS", re.I)
 _CONNECTOR = re.compile(r"(?:J|P|USB|CN|CON|X)\d", re.I)
 _CHIP = re.compile(r"(?:U|IC|M|MCU|A)\d", re.I)
 _CRYSTAL_REF = re.compile(r"(?:Y|X|XT|XTAL|Q)\d", re.I)
-_SUPPLY = re.compile(r"\+?\d+V\d*.*|[+-].*|V(?:BUS|CC|DD|IN|BAT|SYS|OUT|USB|S|M|PP)[A-Z0-9_]*|.*(?<![A-Z])(?:PWR|POWER|GND|VBUS|5V|3V3|12V|24V)")
+_SUPPLY = re.compile(r"\+?\d+V\d*.*|[+-].*|V(?:BUS|CC|DD|IN|BAT|SYS|OUT|USB)[A-Z0-9_]*|V(?:S|M|PP|MOT)\d*|.*(?<![A-Z])(?:PWR|POWER|GND|VBUS|5V|3V3|12V|24V)")
 _GROUND = re.compile(r"(?:.*/)?(?:[ADPS]?GND\w*|VSS\w*|GROUND)", re.I)
 _FLASH_CLOCK = r"QSPI_(?:SD_)?(?:S?CLK|SCK)"
 BRANCH_MM = 5.0
@@ -113,8 +113,8 @@ def _nets(footprints, tracks, vias, names=None):
             out[name(s)][0].append(s)
     for a in tracks.get("arcs") or []:
         if name(a) in out and a.get("start") and a.get("end"):
-            (x1, y1), (x2, y2) = a["start"][:2], a["end"][:2]
-            out[name(a)][0].append({"x1": x1, "y1": y1, "x2": x2, "y2": y2, "width": a.get("width"), "layer": a.get("layer")})
+            points = arc_points(a["start"][:2], a.get("mid"), a["end"][:2], tol=0.02, max_chords=24)
+            out[name(a)][0].extend({"x1": x1, "y1": y1, "x2": x2, "y2": y2, "width": a.get("width"), "layer": a.get("layer")} for (x1, y1), (x2, y2) in zip(points, points[1:]))
     for v in vias.get("vias") or []:
         if name(v) in out:
             out[name(v)][1].append(v)
@@ -146,8 +146,11 @@ def analyze_protection_paths(footprints, tracks, vias, names=None) -> list[dict]
             kind = "guard" if _PROTECTOR.search(text) else "plug" if _CONNECTOR.match(ref) else "chip" if re.match(r"(?:U|IC|R|RN|L|FL|MCU|A)\d", ref) else None
             if kind and not fp.get("dnp"):
                 pads[kind].append(((ref, pad["_i"]), fp))
-        if not all(pads.values()) or len({fp["reference"] for _, fp in pads["plug"]}) > 1:
+        if not all(pads.values()):
             continue
+        spot = {(ref, pad["_i"]): (pad["abs_x"], pad["abs_y"]) for ref, _, pad in x[2]}
+        guarded = min((n for n, _ in pads["plug"]), key=lambda n: min(math.dist(spot[n], spot[g]) for g, _ in pads["guard"]))[0]
+        pads["plug"] = [row for row in pads["plug"] if row[0][0] == guarded]              # with several connectors, it belongs to the nearest one
         copper = _graph(x)
         way = copper.way([n for n, _ in pads["plug"]], [n for n, _ in pads["chip"]])
         if not way or any(n in {g for g, _ in pads["guard"]} for n in way[2]):
@@ -172,6 +175,7 @@ def analyze_protection_paths(footprints, tracks, vias, names=None) -> list[dict]
 def analyze_clock_paths(footprints, tracks, vias, names=None) -> list[dict]:
     """Crystal: ST AN2867 and Raspberry Pi's hardware design guides ask for short tracks beside the chip; flash: RP2040 hardware design guide, 2.2 'Flash storage'."""
     crystals: dict = {}
+    clock = re.compile(rf"(?:.*/)?{_FLASH_CLOCK}(?:_\d+|/.*)?")                # KiCad adds the pad's number when a name occurs twice
     out = []
     for net, x in _nets(footprints, tracks, vias, names).items():
         chips = [(ref, pad) for ref, fp, pad in x[2] if _CHIP.match(ref) and len(fp.get("pads") or []) > 5]
@@ -179,7 +183,9 @@ def analyze_clock_paths(footprints, tracks, vias, names=None) -> list[dict]:
             continue
         crystal = [(ref, pad) for ref, fp, pad in x[2] if _CRYSTAL_REF.match(ref) and re.search(r"crystal|xtal|resonator|(?<![a-z])osc", f"{fp.get('library')} {fp.get('value')} {fp.get('footprint')}", re.I)
                    or _CRYSTAL_REF.match(ref) and re.search(r"\d ?[MK]Hz", str(fp.get("value")), re.I)]
-        fast = [(ref, pad) for ref, pad in chips if (re.fullmatch(_FLASH_CLOCK, str(pad.get("pinfunction") or "").upper()) or re.search(rf"(?:^|[-/]){_FLASH_CLOCK}\)?$", net.upper()))]
+        if any(re.search(r"oscillator:|(?<![A-Z])(?:OSC|TCXO|VCXO|OCXO)(?![A-Z])", f"{fp.get('library')} {fp.get('value')}", re.I) for ref, fp, _ in x[2] if _CRYSTAL_REF.match(ref)):
+            continue                                                    # an oscillator has a strong output of its own
+        fast = [(ref, pad) for ref, pad in chips if (clock.fullmatch(str(pad.get("pinfunction") or "").upper()) or re.search(rf"(?:^|[-/]){_FLASH_CLOCK}\)?$", net.upper()))]
         if not crystal and not (fast and len({r for r, _ in chips}) > 1):
             continue
         copper = _graph(x)

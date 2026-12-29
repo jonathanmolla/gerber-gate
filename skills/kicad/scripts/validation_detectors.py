@@ -1738,12 +1738,15 @@ def _bus_to_a_plug(ctx: AnalysisContext, known: set) -> list[tuple]:
     for sda in ctx.nets:
         if not re.search(r"(?<![A-Z])SDA(?![A-Z])", sda.upper()) or re.search(r"DDC|HDMI|EDID", sda.upper()):
             continue
-        scl = next((n for n in (sda.replace('SDA', 'SCL'), sda.replace('SDA', 'SCK'), sda.replace('sda', 'scl')) if n != sda and n in ctx.nets), None)
+        scl = next((n for n in (sda.replace('SDA', 'SCL'), sda.replace('sda', 'scl'), sda.replace('Sda', 'Scl'), sda.replace('SDA', 'SCK')) if n != sda and n in ctx.nets), None)
+        if scl and any(re.search(r"(?<![A-Z])(?:MISO|MOSI)(?![A-Z])", n.upper()) for p in ctx.nets[sda]['pins'] if (ctx.comp_lookup.get(p['component']) or {}).get('type') == 'connector'
+                       for n, _ in (ctx.ref_pins.get(p['component']) or {}).values() if n):
+            continue                                                       # a card reader on SPI, whose select pin is called SDA
         if not scl or {sda, scl} & known:
             continue
         kinds = [{(c['type'], c['reference']) for p in ctx.nets[n]['pins'] if (c := ctx.comp_lookup.get(p['component'])) and is_fitted(c)} for n in (sda, scl)]
         both = kinds[0] & kinds[1]
-        chips = sorted(r for k, r in both if k == 'ic')
+        chips = sorted(r for k, r in both if k in ('ic', 'module'))
         if chips and any(k == 'connector' for k, _ in both):
             out.append((chips[0], sda, scl))
     return out
@@ -1787,7 +1790,7 @@ def validate_i2c_bus(ctx: AnalysisContext) -> list[dict]:
 
     known = {n for bus in i2c_buses.values() for n in (bus['sda_net'], bus['scl_net'])}
     for ref, sda_net, scl_net in _bus_to_a_plug(ctx, known):
-        i2c_buses[f'{sda_net}:{scl_net}'] = {'sda_net': sda_net, 'scl_net': scl_net, 'devices': [ref], 'by_name': True}
+        i2c_buses[f'{sda_net}:{scl_net}'] = {'sda_net': sda_net, 'scl_net': scl_net, 'devices': [ref], 'by_name': True, 'one_line': True}
 
     for bus_key, bus in i2c_buses.items():
         sda, scl = bus['sda_net'], bus['scl_net']
@@ -1800,7 +1803,10 @@ def validate_i2c_bus(ctx: AnalysisContext) -> list[dict]:
         shared_pull = any(n and not ctx.is_ground(n) and any(
             (ctx.comp_lookup.get(p['component']) or {}).get('type') not in (None, 'resistor', 'capacitor', 'test_point')
             for p in ctx.nets[n]['pins']) for n in switched - {sda, scl})      # something has to feed that net
-        for line, net, found in (('SDA', sda, sda_pullups), ('SCL', scl, scl_pullups)):
+        lines = (('SDA', sda, sda_pullups), ('SCL', scl, scl_pullups))
+        if bus.get('one_line') and not sda_pullups and not scl_pullups:
+            lines = (('SDA or SCL', sda, []),)
+        for line, net, found in lines:
             others = _who_else(ctx, line_nets(ctx, net), '')
             if found or 'array' in others or shared_pull or _on_line(ctx, line_nets(ctx, net), _PULLED_UP_INSIDE):
                 continue
@@ -1811,11 +1817,11 @@ def validate_i2c_bus(ctx: AnalysisContext) -> list[dict]:
                 summary=(f'Possible: I2C bus {sda}/{scl} has no {line} pull-up on this board' if away
                          else f'Possible: I2C bus {sda}/{scl}: {line} missing pull-up' if unsure
                          else f'I2C bus {sda}/{scl}: {line} missing pull-up'),
-                description=f'I2C bus with {len(refs)} device(s) ({", ".join(refs)}) has no pull-up on {line} net {net}.'
+                description=f'I2C bus with {len(refs)} device(s) ({", ".join(refs)}) has no pull-up on {line} net {net}.'.replace(f'SDA or SCL net {net}', f'{sda} or {scl}')
                             + (f' The bus leaves the board at {away}, so the pull-ups may be on the other side.' if away else ''),
                 severity='warning' if unsure else 'error', confidence='heuristic' if unsure else 'deterministic', evidence_source='topology',
                 components=refs, nets=[sda, scl],
-                recommendation=f'Add a 4.7k pull-up resistor from {line} to VDD' + (', unless the other board has one.' if away else '.'),
+                recommendation=f'Add a 4.7k pull-up resistor from {line} to VDD'.replace('SDA or SCL', 'each of the two lines') + (', unless the other board has one.' if away else '.'),
                 fix_params={'type': 'add_component', 'components': [{'type': 'resistor', 'value': '4.7k', 'net_from': net, 'net_to': '<VDD>'}], 'basis': f'I2C spec requires pull-ups on {line}'},
                 standard_ref='I2C specification UM10204 section 3.1.1', impact='I2C bus non-functional',
                 provenance=make_provenance('pr_i2c_spec', 'deterministic'),

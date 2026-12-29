@@ -45,6 +45,13 @@ class Protector(unittest.TestCase):
         t = board(tracks("DP", (0, 0), (40, 0), (55, 0)))
         self.assertIn("reaches U1 first", self.rules(fp("D1", "USBLC6-2SC6", pad(55, 0, "DP")), *t)[0])
 
+    def test_it_belongs_to_the_nearest_connector(self):
+        far = fp("J2", "HDR", pad(45, 30, "DP"))
+        t = board(tracks("DP", (0, 0), (10, 0), (40, 0), (45, 30)))
+        self.assertEqual(analyze_protection_paths([self.PLUG, self.CHIP, far, fp("D1", "USBLC6-2SC6", pad(10, 0, "DP"))], *t), [])
+        t = board(tracks("DP", (0, 0), (40, 0), (45, 30)), tracks("DP", (15, 0), (15, 9)))
+        self.assertEqual(len(analyze_protection_paths([self.PLUG, self.CHIP, far, fp("D1", "USBLC6-2SC6", pad(15, 9, "DP"))], *t)), 1)
+
     def test_not_a_signal_or_not_routed(self):
         guard = fp("D1", "USBLC6-2SC6", pad(20, 12, "DP"))
         self.assertEqual(self.rules(guard, *board(tracks("DP", (0, 0), (5, 0)))), [])
@@ -79,6 +86,13 @@ class Clocks(unittest.TestCase):
         self.assertEqual(run(35, "", "Net-(U1-QSPI_SCLK)"), ["CL-002"])
         self.assertEqual(run(20), [])
         self.assertEqual(run(35, "GPIO5"), [])
+
+    def test_an_arc_is_measured_along_its_curve(self):                                # half a circle, 22 mm across, 35 mm long
+        parts = [fp("Y1", "12MHz", pad(0, 0, "XIN")), self.chip("U1", 22, "XIN")]
+        arc = {"start": [0, 0], "mid": [11, 11], "end": [22, 0], "width": 0.2, "layer": "F.Cu", "_net_name": "XIN"}
+        self.assertIn("35 mm long", analyze_clock_paths(parts, {"segments": [], "arcs": [arc]}, {"vias": []})[0]["summary"])
+        parts[0].update(value="24MHz OSC", library="Oscillator:Oscillator_SMD")       # has a strong output
+        self.assertEqual(analyze_clock_paths(parts, {"segments": [], "arcs": [arc]}, {"vias": []}), [])
 
     def test_names_from_the_boards_net_list(self):
         t = {"segments": [{"x1": 0, "y1": 0, "x2": 30, "y2": 0, "width": 0.2, "layer": "F.Cu", "net": 7}]}

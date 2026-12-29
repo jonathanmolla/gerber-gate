@@ -341,6 +341,8 @@ PO-010 also finds three XT plugs on older boards. Two makers (tarsus, alia) late
 
 The search in KiCad's symbol libraries is kept for the run and skips libraries that cannot fit: the tests of `test_common_mistakes.py` take 8 s instead of 50.
 
+**Independent test (2026-12-29):** a new tester built 285 circuits: 220 judged rightly, 55 mistakes missed, 9 right circuits reported, one crash (a transistor without a value). After the repairs its cases stand at 275 of 286. Left as they are: capacitors behind a MOSFET used as a diode, supplies of unknown voltage, surge diodes below 10 V, pull-downs in resistor arrays, a 10-pin SWD header without ground, a crystal behind a series resistor, pull-ups drawn but not fitted, and a pull-up behind an open jumper.
+
 Sources: clamping voltages from Littelfuse's SMAJ, SMBJ and SMCJ tables; polarity from KiCad 10's Connector_AMASS footprints; crystal C70590 from LCSC's page; Abracon's code from distributor listings (ABM8G-14.7456MHZ-18-D2Y-T is 18 pF).
 
 ## Limits we chose

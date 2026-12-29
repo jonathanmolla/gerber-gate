@@ -33,6 +33,9 @@ class Pads(unittest.TestCase):
         said = both(sch, board, {**KIND, "D2": "ic", "R6": "resistor", "R7": "resistor"})[0]["summary"]
         self.assertIn("D2.1", said)
         self.assertNotIn("R6", said)
+        two = both({**sch, "D3": sch["D2"]}, {**board, "D3": board["D2"]}, {**KIND, "R6": "resistor", "R7": "resistor"})[0]["summary"]
+        self.assertIn("D3.1", two)                                    # two wrong parts do not outvote one right resistor
+        self.assertNotIn("R6", two)
 
     def test_one_pad_on_another_net(self):
         got = both(SCH, {**SCH, "U3": {"1": "A", "2": "GND", "3": "GND"}}, KIND)
