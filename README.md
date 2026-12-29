@@ -4,7 +4,11 @@
 
 KiCad checks that your board matches your schematic. It doesn't know what your chips need. Gerber Gate does the part a friend with experience would do: it reads your finished design, compares it with how the parts really work, and tells you what to fix, in plain words, before you order.
 
-It is a free skill for Claude. Ask it "check my board before I order it", and it does the rest.
+It is a free plugin for Claude. Ask it "check my board before I order it", and it does the rest.
+
+| **389** | **232** | **100,340** | **7 of 10** | **1 in 306** |
+|:---:|:---:|:---:|:---:|:---:|
+| real mistakes it learned from | real boards it was built and tested on | pin connections read | known mistakes found in the latest blind test | findings that turned out false |
 
 ## The kind of mistake it finds
 
@@ -14,6 +18,10 @@ All of these come from real boards that people had designed and shared:
 - A MOSFET placed **backwards**, so the battery was charged straight through it with no control.
 - A battery charger whose heat pad was wired to **5 V instead of ground**.
 - Five pull-up resistors with **both ends on the same net**, which joined the 3.3 V supply to the data lines.
+- A pet feeder with its **battery shorted** by a track that touches the plug, ahead of the fuse.
+- A processor module whose footprint was **mirrored**, so every pin would land on the wrong side.
+- A USB hub with a **3.3 V clock on a pin that takes 2.45 V** at most.
+- A four-digit display of the **wrong polarity** for its driver chip. No digit could ever light up.
 - A connector wired in **reverse order**, so every plug-in module would get its power on the wrong pin.
 - A smart ring whose motion sensor had its **data and clock lines on the wrong pins**. The maker hadn't noticed.
 - A motor board that tied its own 5 V to **your computer's USB port**.
@@ -21,6 +29,8 @@ All of these come from real boards that people had designed and shared:
 - A board that could **hang after USB is unplugged**. The review worked out a stuck supply of about 2.6 V from the datasheets. The maker's own figure was 2.57 V.
 
 ## Watch it check a board
+
+### A wireless cup warmer
 
 This is a real review, shortened. The board is a wireless cup warmer with 58 parts that its maker shared on GitHub.
 
@@ -54,24 +64,87 @@ The full list has six more points. It also says what was fine (all 40 pins of th
 
 **Was it right?** Claude was given the board as it was before the maker's own repair, and wasn't told that anything was wrong. It pointed at the same three diodes that the maker went on to turn round. On the repaired board, all three alerts are gone.
 
+### A pet feeder with a battery
+
+39 parts, also shared on GitHub. These are some of the alerts that the automatic checks raise in seconds, before Claude even starts to read:
+
+```
+error    Different nets touch each other: pad 1 [BATT_P] of J1
+         and track [BATT_N] near (52.0, 34.0)
+error    Tracks of different nets cross on one layer:
+         [BATT_N] and [OD_GATE] near (17.0, 33.3)
+error    Possible: the footprint of U1 is the mirror image of the
+         Waveshare ESP32-C6-Zero: its two pin rows have changed places
+error    Possible: U2 (TP4056) has other pin numbers than its datasheet:
+         pin 7 is CE here and CHRG in the datasheet; pin 1 is CHRG here
+         and TEMP in the datasheet ...
+warning  Possible: LED_CHG1 (RED) is backwards
+```
+
+In plain words:
+
+| What is wrong | What would happen | What to do |
+|---|---|---|
+| A battery track touches the other battery pin | The battery is shorted the moment you plug it in | Move the track away from the plug |
+| Two tracks cross on the same layer | The battery's protection circuit is shorted as well | Move one of them |
+| The processor module's footprint is mirrored | Every pin of the module meets the wrong wire | Exchange the two rows of pads |
+| The charger's symbol has the wrong pin numbers | The charger can't work as drawn | Correct the symbol from the datasheet |
+
+**Was it right?** The maker later fixed the two shorts, and on the repaired board both alerts are gone. The other two **weren't on the maker's list**: they are still in the repaired version.
+
+## Better with every test
+
+Three times, Claude used Gerber Gate to review ten boards it had never seen, without being told that anything was wrong. We had written the known mistakes down beforehand, in the makers' own words.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
+  <img alt="Known mistakes found on boards it had never seen: 61 percent in the first test, 67 percent in the second, 71 percent in the third. The goal is 70 percent." src="docs/images/progress-light.svg">
+</picture>
+
+And it finds more than the makers did. In the latest test alone it reported **43 real problems that weren't on the makers' lists**.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/findings-dark.svg">
+  <img alt="Of 306 findings, 280 were confirmed by hand, 25 could not be settled from the files, and 1 was false." src="docs/images/findings-light.svg">
+</picture>
+
 ## Built on real boards, not on theory
 
-Its checks were developed and tested on **139 real KiCad boards** that people shared, from small sensor boards to motor controllers and flight electronics. Together they hold **16,770 parts and 68,236 pin connections**.
+Gerber Gate was developed and tested on **232 real KiCad boards** that people shared, from small sensor boards to motor controllers and flight electronics. Together they hold **24,632 parts and 100,340 pin connections**.
 
-What sets it apart is what it learned from: **307 mistakes that makers found and fixed in their own boards**. They shaped the checks it runs today, and more than 4,700 automated tests make sure that what it has learned stays learned.
+What sets it apart is what it learned from: **389 mistakes that makers found and fixed in their own boards**.
 
-Then Claude used it to review thirty boards it had never seen, without being told that anything was wrong:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/learned-dark.svg">
+  <img alt="Real mistakes it has learned from, added up over six rounds: 17, 62, 204, 307, 352 and 389." src="docs/images/learned-light.svg">
+</picture>
 
-- it caught **two out of three mistakes** that the makers themselves later fixed (37 of 56)
-- it reported dozens of real ones that **no maker had listed**
-- of its 306 findings, we confirmed 280 by hand, and **only one turned out to be false**
+It also knows the pins and limits of **159 common parts** by heart, and looks up the rest in their datasheets. More than **4,700 automated tests** make sure that what it has learned stays learned.
+
+## How it compares
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/compare-dark.svg">
+  <img alt="What each tool looks at. Gerber Gate covers all seven points: wiring rules, datasheets, layout, schematic against board, EMC, open source, and a published test on unseen boards. KiCad's own checks cover wiring rules, layout, schematic against board and are open source. JLCPCB's DFM check covers the layout. Traceformer covers datasheets and has an open source KiCad plugin. PCBSignoff covers wiring, and datasheets and layout in its paid reviews." src="docs/images/compare-light.svg">
+</picture>
+
+| | Made for | What it costs |
+|---|---|---|
+| **Gerber Gate** | The whole design: will this board do its job? | Free. It runs in your own Claude plan, on as many boards as your plan allows |
+| [KiCad's own checks](https://docs.kicad.org/9.0/en/) | Connections, distances and board rules | Free |
+| [JLCPCB's DFM check](https://jlcpcb.com/blog/free-dfm-tool) | Can the factory make it? | Free |
+| [Traceformer](https://traceformer.io/) | Schematics against datasheets | One free review a month, then from $20 a month |
+| [PCBSignoff](https://pcbsignoff.com/) | AI review, and paid reviews by engineers | One free AI review a month; engineers' reviews from $99 |
+
+They go well together. KiCad and your board maker check that the board can be **made**. Gerber Gate looks for the reasons why it wouldn't **work**.
 
 ## Why you'll want it next to KiCad
 
 - **It explains itself.** Every finding says what is wrong, where, and what to do about it.
 - **It's honest.** What it can't prove, it calls "possible". It never stamps your board "passed" or "failed".
-- **It gets to the point.** On a typical board its automatic checks raise about a dozen alerts, not hundreds.
+- **It gets to the point.** On a typical board its automatic checks raise about a dozen alerts, so you read what matters.
 - **It keeps its hands off your design.** It reads your files and never changes your board.
+- **It knows more than wiring.** Datasheet limits, heat, fast signals and radio interference are part of the same check.
 - **It's free and open.** MIT licence, for KiCad 5 to 10.
 
 ## Try it in two minutes

@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="What each tool looks at" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="800" height="420" rx="8" fill="#0d1117"/>
+<text x="24" y="34" fill="#efefef" font-size="17" text-anchor="start" font-weight="600">What each tool looks at</text>
+<text x="24" y="56" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="400">Read on each tool&#x27;s own website on 29 December 2026.</text>
+<rect x="330" y="66" width="84" height="312" rx="8" fill="#338ced" opacity="0.1"/>
+<text x="372" y="98" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">Gerber Gate</text>
+<text x="460" y="83" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">KiCad&#x27;s</text>
+<text x="460" y="98" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">own checks</text>
+<text x="548" y="83" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">JLCPCB&#x27;s</text>
+<text x="548" y="98" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">DFM check</text>
+<text x="636" y="98" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">Traceformer</text>
+<text x="724" y="98" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">PCBSignoff</text>
+<line x1="24" x2="776" y1="112" y2="112" stroke="#30363d"/>
+<text x="24" y="136" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">Wiring rules in the schematic</text>
+<circle cx="372" cy="131" r="8" fill="#338ced"/>
+<circle cx="460" cy="131" r="8" fill="#338ced"/>
+<line x1="543" x2="553" y1="131" y2="131" stroke="#9c9c9c" stroke-width="2"/>
+<line x1="631" x2="641" y1="131" y2="131" stroke="#9c9c9c" stroke-width="2"/>
+<circle cx="724" cy="131" r="8" fill="#338ced"/>
+<line x1="24" x2="776" y1="150" y2="150" stroke="#30363d"/>
+<text x="24" y="174" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">Parts compared with their datasheets</text>
+<circle cx="372" cy="169" r="8" fill="#338ced"/>
+<line x1="455" x2="465" y1="169" y2="169" stroke="#9c9c9c" stroke-width="2"/>
+<line x1="543" x2="553" y1="169" y2="169" stroke="#9c9c9c" stroke-width="2"/>
+<circle cx="636" cy="169" r="8" fill="#338ced"/>
+<circle cx="724" cy="169" r="7" fill="none" stroke="#338ced" stroke-width="2"/><path d="M724 162a7 7 0 0 0 0 14z" fill="#338ced"/>
+<line x1="24" x2="776" y1="188" y2="188" stroke="#30363d"/>
+<text x="24" y="212" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">Layout of the board</text>
+<circle cx="372" cy="207" r="8" fill="#338ced"/>
+<circle cx="460" cy="207" r="8" fill="#338ced"/>
+<circle cx="548" cy="207" r="8" fill="#338ced"/>
+<line x1="631" x2="641" y1="207" y2="207" stroke="#9c9c9c" stroke-width="2"/>
+<circle cx="724" cy="207" r="7" fill="none" stroke="#338ced" stroke-width="2"/><path d="M724 200a7 7 0 0 0 0 14z" fill="#338ced"/>
+<line x1="24" x2="776" y1="226" y2="226" stroke="#30363d"/>
+<text x="24" y="250" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">Schematic compared with the board</text>
+<circle cx="372" cy="245" r="8" fill="#338ced"/>
+<circle cx="460" cy="245" r="8" fill="#338ced"/>
+<line x1="543" x2="553" y1="245" y2="245" stroke="#9c9c9c" stroke-width="2"/>
+<line x1="631" x2="641" y1="245" y2="245" stroke="#9c9c9c" stroke-width="2"/>
+<line x1="719" x2="729" y1="245" y2="245" stroke="#9c9c9c" stroke-width="2"/>
+<line x1="24" x2="776" y1="264" y2="264" stroke="#30363d"/>
+<text x="24" y="288" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">Radio interference (EMC)</text>
+<circle cx="372" cy="283" r="8" fill="#338ced"/>
+<line x1="455" x2="465" y1="283" y2="283" stroke="#9c9c9c" stroke-width="2"/>
+<line x1="543" x2="553" y1="283" y2="283" stroke="#9c9c9c" stroke-width="2"/>
+<line x1="631" x2="641" y1="283" y2="283" stroke="#9c9c9c" stroke-width="2"/>
+<line x1="719" x2="729" y1="283" y2="283" stroke="#9c9c9c" stroke-width="2"/>
+<line x1="24" x2="776" y1="302" y2="302" stroke="#30363d"/>
+<text x="24" y="326" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">Open source</text>
+<circle cx="372" cy="321" r="8" fill="#338ced"/>
+<circle cx="460" cy="321" r="8" fill="#338ced"/>
+<line x1="543" x2="553" y1="321" y2="321" stroke="#9c9c9c" stroke-width="2"/>
+<circle cx="636" cy="321" r="7" fill="none" stroke="#338ced" stroke-width="2"/><path d="M636 314a7 7 0 0 0 0 14z" fill="#338ced"/>
+<line x1="719" x2="729" y1="321" y2="321" stroke="#9c9c9c" stroke-width="2"/>
+<line x1="24" x2="776" y1="340" y2="340" stroke="#30363d"/>
+<text x="24" y="364" fill="#efefef" font-size="14" text-anchor="start" font-weight="400">Published test on unseen boards</text>
+<circle cx="372" cy="359" r="8" fill="#338ced"/>
+<line x1="455" x2="465" y1="359" y2="359" stroke="#9c9c9c" stroke-width="2"/>
+<line x1="543" x2="553" y1="359" y2="359" stroke="#9c9c9c" stroke-width="2"/>
+<line x1="631" x2="641" y1="359" y2="359" stroke="#9c9c9c" stroke-width="2"/>
+<line x1="719" x2="729" y1="359" y2="359" stroke="#9c9c9c" stroke-width="2"/>
+<circle cx="32" cy="401" r="8" fill="#338ced"/>
+<text x="48" y="406" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="400">yes</text>
+<circle cx="98" cy="401" r="7" fill="none" stroke="#338ced" stroke-width="2"/><path d="M98 394a7 7 0 0 0 0 14z" fill="#338ced"/>
+<text x="114" y="406" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="400">in part, or in the paid version</text>
+<line x1="319" x2="329" y1="401" y2="401" stroke="#9c9c9c" stroke-width="2"/>
+<text x="340" y="406" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="400">no, or not mentioned</text>
+</svg>

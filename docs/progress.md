@@ -34,7 +34,7 @@ From the test before: a smart ring whose motion sensor cannot work, a motor boar
 
 ## What has been built
 
-- **Checks shaped by 307 real mistakes** that makers found and fixed in their own boards.
+- **Checks shaped by 389 real mistakes** that makers found and fixed in their own boards.
 - **Datasheet figures for 159 common parts**, so that the scripts know their pins and limits.
 - **Checks for the classic mistakes:** missing diodes on relays, reversed protection chips, too much voltage on a transistor's gate, processor pins that cannot do their job, and more.
 - **Checks of the wiring on the board itself:** clock tracks that are too long, tracks that go round a protection chip, shorts in the copper as it is saved, and pads whose wiring differs from the schematic.
