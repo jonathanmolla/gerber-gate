@@ -104,6 +104,10 @@ The full list has six more points. It also says what was fine (all 40 pins of th
 - **Hands off.** It never changes your design.
 - **Quick.** About seven minutes for a full review.
 
+## Help make it better
+
+Did it miss a mistake, raise a false alarm, or do you have an idea for a new check? **[Open an issue](https://github.com/jonathanmolla/gerber-gate/issues/new)** and tell us. The most useful reports say which part or net it was about, and what you expected. Only attach board files that you're happy to make public.
+
 ## How it works, in depth
 
 <picture>
