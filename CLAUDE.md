@@ -15,7 +15,7 @@ Every figure keeps its source (document, table, page). Never fill a gap with an 
 
 ## End of every session
 
-Commit the session's work and push it to `origin` (private repo `jonathanmolla/gerber-gate`), without being asked again. If tests fail or work is unfinished, push it on a branch and say so in the commit message. Never force-push. Keep the repo private unless the owner says otherwise.
+Commit the session's work and push it to `origin` (`jonathanmolla/gerber-gate`, public since 2026-12-29), without being asked again. If tests fail or work is unfinished, push it on a branch and say so in the commit message. Never force-push. The repo is public, so nothing private goes into it.
 
 `charging-board/` is a private design. It stays on this computer and out of Git.
 
