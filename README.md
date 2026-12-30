@@ -2,7 +2,7 @@
 
 **Find the mistake before you pay for the board.**
 
-A free Claude plugin that checks your finished KiCad board against how its parts really work.
+KiCad PCB design review with Claude: a free plugin that checks your schematic and board against the datasheets before you order.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.svg">
